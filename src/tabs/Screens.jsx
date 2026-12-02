@@ -24,7 +24,7 @@ import { MedsCard } from './life/Meds.jsx';
 import { DatesCard, PeopleCard } from './life/People.jsx';
 import { ListsCard, NotesCard } from './life/Lists.jsx';
 import { BooksCard } from './life/Books.jsx';
-import { visibleMeals } from '../data/meals.js';
+import { myRecipes } from '../lib/recipes.js';
 import { recipeCoverage, usablePantry } from '../lib/pantry.js';
 
 // Two or three short views on one screen instead of one long scroll.
@@ -58,7 +58,7 @@ function PickDinner() {
   const { state } = useStore();
   const pick = () => {
     const pantry = usablePantry(state.pantry);
-    const pool = [...state.recipes, ...visibleMeals(state).filter((r) => r.prep !== 'out')].map((r) => ({ r, c: recipeCoverage(r, pantry) }));
+    const pool = myRecipes(state).filter((r) => !(r.cats || []).some((c) => c === 'desserts' || c === 'snacks' || c === 'drinks')).map((r) => ({ r, c: recipeCoverage(r, pantry) }));
     const best = pool.sort((a, b) => b.c.soon - a.c.soon || b.c.pct - a.c.pct).slice(0, pantry.length ? 5 : pool.length);
     const one = best[Math.floor(Math.random() * best.length)];
     toast(`Tonight: ${one.r.name}${one.c.have.length ? `. You have ${one.c.have.length} of ${one.c.total}` : ''}`);

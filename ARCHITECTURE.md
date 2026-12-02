@@ -20,7 +20,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 - `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`).
 - `components/`: shared UI (`ui.jsx`: cards, sheets, toasts), the dock, timers, `QuickAdd.jsx` and `TellApex.jsx`.
 - `lib/`: logic without UI. `claude.js` holds every Claude API call. `tell.js` is Tell APEX. Also `quickadd.js` (offline plain-words parser), `workout.js`, `kitchen.js`, `pantry.js`, `tasks.js`, `recur.js`, `health.js` (Apple Health links) and `util.js`.
-- `data/`: built-in content: exercises, starter recipes (`meals.js`, with `visibleMeals(state)` to hide removed ones), gyms, poses and demo data.
+- `data/`: built-in content: exercises, starter recipes (`meals.js`, with `visibleMeals(state)` to hide removed ones and eating-out guides), the recipe library (`data/library/`), gyms, poses and demo data.
 
 ## AI
 - `lib/claude.js` calls `api.anthropic.com` straight from the browser with the user's own key, which is stored only on the phone. It asks for JSON matching a schema.
@@ -30,7 +30,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 iOS Shortcuts can't open a Home Screen web app or write to its storage. The "Tell APEX" shortcut copies `APEX-TELL: <what you said>` to the clipboard. `SiriPastePill` (in `components/TellApex.jsx`) reads the clipboard when you tap it and hands the text to Tell APEX. `lib/siri.js` holds the marker, the parser and the duplicate guard.
 
 ## Cross-screen events
-Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe`, `apex-plan-recipe` and `apex-tell` (`openTell({ text, listen, run })`).
+Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe` (`{ id, servings? }`), `apex-plan-recipe`, `apex-open-library` (`openLibrary({ cat, focus, pick, prepOnly })`), `apex-open-prep` and `apex-tell` (`openTell({ text, listen, run })`).
 
 ## Gestures (`components/gestures.jsx`, `components/AppGestures.jsx`)
 - `SwipeRow`: wrap a list row. Props: `onDelete`, `onEdit`, `actions` (extra swipe buttons), `menu` (extra hold-menu items), `title`. Uses pointer events with `touch-action: pan-y`, so vertical scrolling stays native. New list rows should use it.
@@ -73,3 +73,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Ways in: presets and `DrinkSheet` (in `drinks.jsx`); the `drink` mode in `SCAN_MODES` (`lib/claude.js`) plus `abv`/`oz` on meal and label items (`scannedToLog` in `food.jsx`); barcode `product.drink` from `toProduct` in `lib/pantry.js` and `drinkFromProduct`; Tell APEX food items with `abv > 0` (kind `drink` in `planItems`).
 - Autopilot tips `drinkLimit`, `drinkWater`, `drinkMorning`. `autoFavorite` and `usualFood` skip drinks on purpose.
 
+
+## Recipe library (`data/library/`, `lib/recipes.js`, `tabs/horizons/RecipeLibrary.jsx`)
+- 1,000 recipes generated at load time from short notes. `ing.js` is the ingredient table (shopping name, aisle, macros per 100 g, grams per unit, diet flags). `build.js` turns notes into the normal recipe shape: `ing("1½ lb chicken-thigh, note")`, `st(text, 'medhigh 8m #Label', done, tip)`, macros, diet tags (keto, carnivore, low-carb, high-protein, healthy...), categories, storage (`store: { prep: 'great'|'good'|'fresh', fridge, freeze, reheat }`) and beginner explanations (`learn`). Builders: `mains.js` (protein × flavor × side), `wok.js`, `mexican.js`, `fried.js`, `everyday.js`, `classics1.js`, `classics2.js` (hand-written). `index.js` assembles exactly 1,000 (`LIBRARY`), dropping the heaviest generated mains.
+- Library recipes have ids `lib-<slug>` (from the name: renaming a recipe changes its id, so don't rename) and `library: true, builtIn: true`, plus `blurb`, `cuisine`, `cats`, `level`, `store`.
+- `index.js` is only reached through `loadLibrary()` (a dynamic import, its own chunk). `App.jsx` preloads it 1.2 s after start; `useLibrary()` re-renders when it arrives. Always look recipes up with `findRecipe(state, id)` (own recipes, then `MEALS`, then the library) and choose from `myRecipes(state)` (imports + saved library + visible starters, no eating out).
+- Saving stores only ids in `state.savedLibrary`. The prep session is `state.prepSession`; `addToPrep(d, recipe, servings)`; "Shop for everything" calls `addIngredientsToGrocery` per recipe, which merges matching items.
+- Browsing: `searchLibrary(lib, { q, cat, diets, prepOnly, sort })`, categories `LIB_CATS`, diets `LIB_DIETS`. `prepOrder()` puts oven dishes first, then stovetop, then no-cook.
+- To add recipes: write notes in a builder (or a new file added to `index.js`), keep the total at 1,000 (the trim in `index.js` handles generated mains), add any new ingredient to `ing.js` with grams for every unit used. An unknown key or unit throws while building.

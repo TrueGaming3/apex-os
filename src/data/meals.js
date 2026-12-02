@@ -621,13 +621,14 @@ export const MEALS = [
 ];
 
 // Starter recipes you haven't removed. Removed ones stay restorable in the Kitchen.
-export const visibleMeals = (state) => MEALS.filter((m) => !(state.hiddenMeals || []).includes(m.id));
+// The Eating out guides (prep: 'out') stay in MEALS so meals you already
+// planned or opened still show, but they are no longer listed anywhere.
+export const visibleMeals = (state) => MEALS.filter((m) => m.prep !== 'out' && !(state.hiddenMeals || []).includes(m.id));
 
 export const PREP_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'quick', label: '<10 min' },
   { key: 'batch', label: 'Batch prep' },
-  { key: 'out', label: 'Eating out' },
 ];
 
 export const DIET_FILTERS = [

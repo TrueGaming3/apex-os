@@ -2,6 +2,26 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Recipe library (1,000 recipes) and meal prep
+**Added**
+- Food › Kitchen › Recipe library: 1,000 ready-made recipes that come with the app. Category tiles (meal prep, keto, carnivore, steak dishes, healthy, fried foods, exotic, chicken, seafood, pork and lamb, air fryer, grill, 20 minutes or less, one pan, slow cooker, soups, Mexican, pasta, salads and bowls, burgers and sandwiches, breakfast, comfort food, vegetarian, snacks and sides, desserts, shakes), a search that looks in names, cuisines and ingredients, diet filters (high protein, low carb, keto, carnivore, gluten-free, dairy-free, vegetarian, vegan), a "Preps well" filter and sorting by protein, calories or time.
+- Every library recipe is written for beginners: equipment list, heat level and oven temperature on each step, timers, a "done when" check, and short explanations the first time a technique comes up (sear, simmer, rest, fold, frying safely and more). Per-serving calories, protein, carbs and fat are worked out from the ingredients.
+- Recipe pages now show a short description, difficulty, cuisine, and a storage card: how many days it keeps in the fridge, months in the freezer, and how to reheat it.
+- Save a library recipe to My recipes (bookmark). Saved ones show in My recipes, Pick dinner for me, Cook from pantry and Autopilot's dinner planning.
+- Meal prep: a "Batch for the week" row (4, 6, 8, 10 servings) under the servings stepper, a Prep button on every recipe, and a Meal prep session sheet: pick several recipes (the picker starts on recipes that prep well), set portions for each, see total portions and average calories and protein, a cooking order (oven dishes first), when to eat each one by, and "Shop for everything", which adds one combined grocery list and skips what's in the pantry.
+- The week planner's recipe search and Cook from pantry also search the library.
+- Demo data: 4 saved library recipes, a prep session (teriyaki chicken bowls and chipotle chicken burrito bowls, 9 portions) and 2 library dinners on the week plan. "Remove demo data" takes out only what the demo added.
+
+**Changed**
+- Eating out is retired: its filter is gone and the 6 eating-out guides no longer show in lists. They stay in the app's data so anything you already planned or logged still opens.
+- Long times read as hours ("8 hr", "1 hr 15 min").
+- Shopping list names pluralize more carefully ("2 chipotle peppers (canned in adobo sauce)", "fresh thyme", "ears of corn").
+
+**Data (backward compatible)**
+- The library is not stored in your data. It's a separate file (about 90 KB zipped) the app loads a second after opening, and the offline cache keeps it after the first load.
+- New `savedLibrary: []` (library recipe ids you saved) and `prepSession: null` (`{ id, items: [{ id, servings }], createdAt, shopped }`), filled in for older saves by the default merge.
+- Meal plan entries can point at library ids (`lib-...`). Until the library has loaded they wait instead of disappearing, and Autopilot won't suggest planning dinners for days that already have one.
+
 ## 2026-12-02: Running, goals and progress (ideas from top fitness apps)
 **Added**
 - Train › Run (new): run plans for a first 5K, a faster 5K, a 10K or a half marathon, with your own run days. Today's run shows up with a colored outline of the workout. "Start with voice coach" talks you through it out loud (run, walk, fast, halfway, last one, 10 seconds), keeps the screen on and catches up if the phone locked. When it ends it asks how hard the run was (1 to 10).

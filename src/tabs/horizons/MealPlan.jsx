@@ -3,7 +3,7 @@ import { CalendarDays, Plus, X, ShoppingBasket, Clock3, Store, Search } from 'lu
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
-import { MEALS, visibleMeals } from '../../data/meals.js';
+import { findRecipe, fmtMinutes, myRecipes, searchLibrary, useLibrary } from '../../lib/recipes.js';
 import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
 import { findInPantry, usablePantry } from '../../lib/pantry.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
@@ -31,7 +31,8 @@ export function PlanRecipeHost() {
   const { state } = useStore();
   const [id, setId] = useState(null);
   const add = useAddMeal();
-  const recipe = id ? [...(state.recipes || []), ...MEALS].find((r) => r.id === id) : null;
+  useLibrary();
+  const recipe = id ? findRecipe(state, id) : null;
   useEffect(() => {
     const on = (e) => setId(e.detail.id);
     window.addEventListener('apex-plan-recipe', on);
@@ -56,8 +57,10 @@ export function WeekCard() {
   const [pickDay, setPickDay] = useState(null); // a day to add a recipe to
   const days = Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i));
   const plan = state.mealPlan || {};
-  const all = useMemo(() => [...(state.recipes || []), ...visibleMeals(state)], [state.recipes, state.hiddenMeals]); // eslint-disable-line react-hooks/exhaustive-deps
-  const byId = (id) => all.find((r) => r.id === id);
+  const lib = useLibrary();
+  const all = useMemo(() => myRecipes(state), [state.recipes, state.hiddenMeals, state.savedLibrary, lib]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Any recipe, including removed starters and library recipes, so nothing planned disappears.
+  const byId = (id) => findRecipe(state, id);
   const entries = days.flatMap((k) => (plan[k] || []).map((e) => ({ ...e, day: k, recipe: byId(e.recipeId) }))).filter((e) => e.recipe);
   const emptyDays = days.filter((k) => !(plan[k] || []).some((e) => byId(e.recipeId))).length;
 
@@ -109,7 +112,7 @@ export function WeekCard() {
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#BF5AF2]" aria-hidden />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-foot">{e.recipe.name}</span>
-                          <span className="block font-round text-cap tabular-nums text-label3">{isOut(e.recipe) ? 'Eating out' : `${e.recipe.minutes} min, makes ${e.servings}`}</span>
+                          <span className="block font-round text-cap tabular-nums text-label3">{isOut(e.recipe) ? 'Eating out' : `${fmtMinutes(e.recipe.minutes)}, makes ${e.servings}`}</span>
                         </span>
                       </button>
                       <IconBtn icon={X} label={`Remove ${e.recipe.name} from ${dayLabel(k)}`} filled={false} size={16} tone="text-label3" onClick={() => remove(k, e.id)} />
@@ -130,6 +133,7 @@ export function WeekCard() {
       <RecipePicker
         day={pickDay}
         recipes={all}
+        lib={lib}
         onClose={() => setPickDay(null)}
         onPick={(r) => {
           add(pickDay, r);
@@ -140,15 +144,20 @@ export function WeekCard() {
   );
 }
 
-function RecipePicker({ day, recipes, onClose, onPick }) {
+function RecipePicker({ day, recipes, lib, onClose, onPick }) {
   const [q, setQ] = useState('');
   useEffect(() => setQ(''), [day]);
-  const list = recipes.filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const query = q.trim().toLowerCase();
+  const mine = recipes.filter((r) => r.name.toLowerCase().includes(query));
+  // Typing also searches the 1000-recipe library.
+  const ids = new Set(mine.map((r) => r.id));
+  const more = query && lib ? searchLibrary(lib, { q: query }).filter((r) => !ids.has(r.id)).slice(0, 40) : [];
+  const list = [...mine, ...more];
   return (
     <Sheet open={!!day} onClose={onClose} title={day ? `Plan a meal for ${dayPhrase(day)}` : ''}>
       <div className="relative mb-3">
         <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-label3" aria-hidden />
-        <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recipes" className="pl-10" />
+        <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your recipes and the library" className="pl-10" />
       </div>
       <ul className="space-y-1.5">
         {list.map((r) => (
@@ -158,7 +167,7 @@ function RecipePicker({ day, recipes, onClose, onPick }) {
                 <span className="block text-sub font-semibold">{r.name}</span>
                 <span className="mt-0.5 flex items-center gap-1 font-round text-cap tabular-nums text-label2">
                   {isOut(r) ? <Store size={12} aria-hidden /> : <Clock3 size={12} aria-hidden />}
-                  {isOut(r) ? 'Eating out' : `${r.minutes} min${r.servings > 1 ? `, makes ${r.servings}` : ''}`}, {Math.round(r.kcal)} kcal, <span className="text-vital">P {Math.round(r.p)}</span>
+                  {isOut(r) ? 'Eating out' : `${fmtMinutes(r.minutes)}${r.servings > 1 ? `, makes ${r.servings}` : ''}`}, {Math.round(r.kcal)} kcal, <span className="text-vital">P {Math.round(r.p)}</span>
                 </span>
               </span>
               <Plus size={18} className="shrink-0 text-[#BF5AF2]" aria-hidden />

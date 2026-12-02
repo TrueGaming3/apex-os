@@ -49,13 +49,16 @@ export const unitLabel = (unit, qty) => (qty > 1 && PLURAL_UNITS[unit] ? PLURAL_
 
 export function pluralize(word, qty) {
   if (!(qty > 1) || !word) return word;
+  // Already plural, an "x or y" / "ears of corn" phrase, or a word with no plural.
+  const bare = word.replace(/\([^)]*\)/g, '').split(',')[0].trim();
+  if (/s$/i.test(bare) || /\b(of|or)\b/i.test(bare) || /(thyme|basil|bread|lettuce|bok choy|zucchini|parsley|cilantro|rosemary|mint|dill|sage|spinach|kale)$/i.test(bare)) return word;
   // Only the first noun phrase before a comma or parenthesis gets pluralized.
   const m = word.match(/^([^,(]*?)(\s*[,(].*)?$/);
   const head = m ? m[1] : word;
   const tail = m && m[2] ? m[2] : '';
   if (/(s|sh|ch|x)$/i.test(head)) return `${head}${/s$/i.test(head) ? '' : 'es'}${tail}`;
   if (/[^aeiou]y$/i.test(head)) return `${head.slice(0, -1)}ies${tail}`;
-  if (/(potato|tomato)$/i.test(head)) return `${head}es${tail}`;
+  if (/(potato|tomato|mango)$/i.test(head)) return `${head}es${tail}`;
   if (/leaf$/i.test(head)) return `${head.slice(0, -1)}ves${tail}`;
   return `${head}s${tail}`;
 }
