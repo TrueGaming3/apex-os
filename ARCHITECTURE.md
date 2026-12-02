@@ -107,6 +107,10 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `workoutScore(state, w)` → `{ score, label, parts }` (4 × 25 points), memoized per `state.workouts` array. `dayXP` adds `round(score / 5)` per workout as the "Workout score" part; the levels game reads that part instead of re-deriving effort.
 - `targetFor` (lib/workout.js) reads the top sets' `feel` from last time.
 
+## Health shortcut install link (`lib/health.js`, `HealthInstall` in `tabs/insights/Settings.jsx`)
+- `healthInstallLink(state)` = `settings.shortcutLinks.health` if set, else the built-in `HEALTH_SHORTCUT_LINK`. `cleanShortcutLink(text)` extracts and normalizes an `https://www.icloud.com/shortcuts/<32 hex>` link. `installShortcut(link)` opens it.
+- Unsigned `.shortcut` files can't be imported on iOS, and signing needs a Mac signed into iCloud, so APEX can't generate the shortcut file itself.
+
 ## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
 - `parseWorkouts(text | URLSearchParams)` reads `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
 - `importWorkouts(draft, list, source)` adds finished cardio workouts in the same shape as `makeRunWorkout` (lib/fitness.js), deduped by `healthId` or same exercise ending within 20 minutes.

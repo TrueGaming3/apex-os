@@ -65,6 +65,30 @@ export function runHealthShortcut() {
   window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
 }
 
+// One-tap install. iPhone only installs shortcuts Apple has signed, and the
+// only way to get one without a Mac is an iCloud link made on the iPhone
+// (Shortcuts › press and hold › Share › Copy iCloud Link). When that link is
+// pasted in Settings › Apple Health it's kept in settings.shortcutLinks.health
+// (and in backups), so a new phone or a deleted shortcut is one tap away.
+// HEALTH_SHORTCUT_LINK is the same link built into the app for everyone.
+export const HEALTH_SHORTCUT_LINK = '';
+const ICLOUD_SHORTCUT = /https:\/\/(?:www\.)?icloud\.com\/shortcuts\/[0-9a-f]{32}/i;
+
+// Pulls the iCloud shortcut link out of whatever was pasted (Share sheets
+// sometimes add the name or extra text). Returns '' when there isn't one.
+export function cleanShortcutLink(text) {
+  const m = String(text || '').match(ICLOUD_SHORTCUT);
+  return m ? m[0].replace(/^https:\/\/icloud/i, 'https://www.icloud') : '';
+}
+
+export function healthInstallLink(state) {
+  return cleanShortcutLink(state?.settings?.shortcutLinks?.health) || HEALTH_SHORTCUT_LINK;
+}
+
+export function installShortcut(link) {
+  if (link) window.location.href = link;
+}
+
 export function healthShortcutURL() {
   const base = window.location.origin + window.location.pathname;
   return `${base}?steps=&weight=&sleep=&active_cal=&autosave=1`;
