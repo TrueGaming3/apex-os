@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Plus, X, ShoppingBasket, Clock3, Store, Search } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx } from '../../components/ui.jsx';
-import { MEALS } from '../../data/meals.js';
+import { MEALS, visibleMeals } from '../../data/meals.js';
 import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
 import { findInPantry, usablePantry } from '../../lib/pantry.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
@@ -55,7 +55,7 @@ export function WeekCard() {
   const [pickDay, setPickDay] = useState(null); // a day to add a recipe to
   const days = Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i));
   const plan = state.mealPlan || {};
-  const all = useMemo(() => [...(state.recipes || []), ...MEALS], [state.recipes]);
+  const all = useMemo(() => [...(state.recipes || []), ...visibleMeals(state)], [state.recipes, state.hiddenMeals]); // eslint-disable-line react-hooks/exhaustive-deps
   const byId = (id) => all.find((r) => r.id === id);
   const entries = days.flatMap((k) => (plan[k] || []).map((e) => ({ ...e, day: k, recipe: byId(e.recipeId) }))).filter((e) => e.recipe);
   const emptyDays = days.filter((k) => !(plan[k] || []).some((e) => byId(e.recipeId))).length;

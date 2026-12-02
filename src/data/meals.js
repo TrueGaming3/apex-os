@@ -620,6 +620,9 @@ export const MEALS = [
   }),
 ];
 
+// Starter recipes you haven't removed. Removed ones stay restorable in the Kitchen.
+export const visibleMeals = (state) => MEALS.filter((m) => !(state.hiddenMeals || []).includes(m.id));
+
 export const PREP_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'quick', label: '<10 min' },

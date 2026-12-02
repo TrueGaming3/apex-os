@@ -15,6 +15,7 @@ import More from './tabs/More.jsx';
 import { Screen } from './tabs/Screens.jsx';
 import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
+import { TellHost } from './components/TellApex.jsx';
 
 function Orbs() {
   return (
@@ -168,6 +169,7 @@ function Shell() {
       {unlocked && <Dock cats={cats} nav={here} go={go} badges={badges} />}
       {unlocked && <RecipeHost />}
       {unlocked && <PlanRecipeHost />}
+      {unlocked && <TellHost />}
       <ToastHost />
       <ConfirmHost />
       <FlashHost />

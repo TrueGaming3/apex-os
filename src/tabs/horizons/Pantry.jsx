@@ -5,7 +5,7 @@ import { useStore, getDay } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
-import { MEALS } from '../../data/meals.js';
+import { visibleMeals } from '../../data/meals.js';
 import { LOCATIONS, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
 import { UNITS, fmtAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
@@ -659,12 +659,12 @@ function CookFromPantrySheet({ open, onClose }) {
 
   const ready = useMemo(() => {
     if (!open) return [];
-    return [...(state.recipes || []), ...MEALS.filter((m) => m.prep !== 'out')]
+    return [...(state.recipes || []), ...visibleMeals(state).filter((m) => m.prep !== 'out')]
       .map((r) => ({ r, cov: recipeCoverage(r, pantry) }))
       .filter((x) => x.cov.have.length > 0 && x.cov.missing.length <= 3 && x.cov.pct >= 0.4)
       .sort((a, b) => a.cov.missing.length - b.cov.missing.length || b.cov.soon - a.cov.soon || b.cov.pct - a.cov.pct)
       .slice(0, 6);
-  }, [open, state.recipes, state.pantry]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, state.recipes, state.pantry, state.hiddenMeals]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leftovers = pantry.filter((x) => x.leftover && x.nutrition).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9'));
   const eatLeftover = (x) => {

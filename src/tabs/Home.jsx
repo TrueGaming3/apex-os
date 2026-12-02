@@ -98,7 +98,7 @@ export default function Home() {
         </h1>
       </header>
 
-      {listOn && <QuickAdd plain={m.inboxCapture ? 'inbox' : 'today'} />}
+      <QuickAdd plain={m.inboxCapture ? 'inbox' : 'today'} smart />
 
       {m.fitbodWorkouts && state.activeWorkout && (
         <button type="button" onClick={() => go('train', 'workout')} className="flex min-h-[56px] w-full items-center gap-3 rounded-full bg-signal px-5 text-left text-body font-semibold active:scale-[0.98]">

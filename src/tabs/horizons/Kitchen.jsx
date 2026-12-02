@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChefHat, Clock3, Plus, Minus, ChevronRight, ChevronLeft, ClipboardPaste, Images, Type, Link2, ShoppingBasket, Utensils, Flame, Thermometer, Timer,
-  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus,
+  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus, RotateCcw, BookmarkCheck,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { addFoodItems } from '../../components/food.jsx';
-import { MEALS, PREP_FILTERS, DIET_FILTERS } from '../../data/meals.js';
+import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
 import { compressImage } from '../../lib/image.js';
 import { AfterCookSheet } from './AfterCook.jsx';
@@ -35,10 +35,12 @@ export function KitchenCard() {
   const [diet, setDiet] = useState([]);
   const [more, setMore] = useState(false);
   const [importReq, setImportReq] = useState(null);
+  const [removedOpen, setRemovedOpen] = useState(false);
   const mine = state.recipes || [];
+  const removed = MEALS.filter((m) => (state.hiddenMeals || []).includes(m.id));
   const match = (r) => (prep === 'all' || r.prep === prep) && diet.every((d) => (r.tags || []).includes(d));
   const mineShown = mine.filter(match);
-  const builtShown = MEALS.filter(match);
+  const builtShown = visibleMeals(state).filter(match);
   const pasteLink = async () => {
     let text = '';
     let blocked = false;
@@ -79,7 +81,7 @@ export function KitchenCard() {
 
       {mineShown.length > 0 && (
         <>
-          <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Your recipes</h4>
+          <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Your saved recipes</h4>
           <RecipeList list={mineShown} onOpen={showRecipe} onLog={(r) => logServing(updateMasterState, r)} />
           <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Starter recipes</h4>
         </>
@@ -93,6 +95,13 @@ export function KitchenCard() {
         </Button>
       )}
       {!mineShown.length && !builtShown.length && <Empty icon={ChefHat} title="No recipes match" text="Remove a filter to see more." />}
+      {removed.length > 0 && (
+        <button type="button" onClick={() => setRemovedOpen(true)} className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 text-foot font-semibold text-label2">
+          <RotateCcw size={14} aria-hidden />
+          {removed.length} removed starter {removed.length === 1 ? 'recipe' : 'recipes'}
+        </button>
+      )}
+      <RemovedSheet open={removedOpen} list={removed} onClose={() => setRemovedOpen(false)} />
 
       <ImportSheet
         req={importReq}
@@ -105,6 +114,51 @@ export function KitchenCard() {
         }}
       />
     </Card>
+  );
+}
+
+// Starter recipes can be taken off your list and put back any time.
+export const hideMeal = (d, id) => {
+  d.hiddenMeals = [...new Set([...(d.hiddenMeals || []), id])];
+};
+export const restoreMeal = (d, id) => {
+  d.hiddenMeals = (d.hiddenMeals || []).filter((x) => x !== id);
+};
+
+function RemovedSheet({ open, list, onClose }) {
+  const { updateMasterState } = useStore();
+  const restore = (r) => {
+    updateMasterState((d) => restoreMeal(d, r.id));
+    toast(`${r.name} is back in your recipes`);
+    if (list.length <= 1) onClose();
+  };
+  return (
+    <Sheet
+      open={open && list.length > 0}
+      onClose={onClose}
+      title="Removed starter recipes"
+      footer={
+        list.length > 1 && (
+          <Button full icon={RotateCcw} onClick={() => { updateMasterState((d) => { d.hiddenMeals = []; }); toast('All starter recipes are back'); onClose(); }}>
+            Put them all back
+          </Button>
+        )
+      }
+    >
+      <ul className="space-y-2">
+        {list.map((r) => (
+          <li key={r.id} className="flex items-center gap-2 rounded-[20px] bg-pill py-1.5 pl-3.5 pr-1.5">
+            <button type="button" onClick={() => showRecipe(r.id)} className="min-h-[48px] min-w-0 flex-1 text-left">
+              <span className="block truncate text-sub font-semibold">{r.name}</span>
+              <span className="block font-round text-cap tabular-nums text-label2">{Math.round(r.kcal)} kcal, P {Math.round(r.p)}</span>
+            </button>
+            <Button size="sm" icon={RotateCcw} onClick={() => restore(r)}>
+              Add back
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
   );
 }
 
@@ -431,6 +485,24 @@ function RecipeSheet({ recipe: r, onClose, onCook }) {
           <p className="flex gap-2 rounded-2xl bg-pill p-3 text-foot text-label2">
             <Refrigerator size={16} className="mt-0.5 shrink-0" aria-hidden />
             <span>{r.keeps}</span>
+          </p>
+        )}
+
+        {r.builtIn && (
+          (state.hiddenMeals || []).includes(r.id) ? (
+            <Button full icon={RotateCcw} onClick={() => { updateMasterState((d) => restoreMeal(d, r.id)); toast(`${r.name} is back in your recipes`); }}>
+              Add back to my recipes
+            </Button>
+          ) : (
+            <Button full icon={Trash2} className="text-[#FF7A70]" onClick={() => { updateMasterState((d) => hideMeal(d, r.id)); toast(`Removed ${r.name}`, { action: { label: 'Undo', onClick: () => updateMasterState((d) => restoreMeal(d, r.id)) } }); onClose(); }}>
+              Remove from my recipes
+            </Button>
+          )
+        )}
+
+        {!r.builtIn && (state.recipes || []).some((x) => x.id === r.id) && (
+          <p className="flex items-center gap-1.5 px-1 text-foot text-vital">
+            <BookmarkCheck size={15} aria-hidden /> Saved in your recipes
           </p>
         )}
 

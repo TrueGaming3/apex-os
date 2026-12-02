@@ -270,3 +270,13 @@ More kitchen tools (requested 2026-12-01)
 8. **PIN:** hides your screens on launch; it does not encrypt the saved data.
 9. **AI features (scanner, task breakdown)** need your Anthropic API key; without one they show a clear "add your key in Settings" state.
 10. **Vibration:** iPhone web apps can't vibrate, so the web rest timer alerts with sound and a screen flash; real vibration comes with H3.
+
+## P. Tell APEX and recipe list (requested 2026-12-02)
+`[x]` means checked in a browser at iPhone width with a simulated Claude reply on 2026-12-02.
+- [x] P1 Home box: anything typed goes to Tell APEX when an API key is saved (offline quick add without one)
+- [x] P2 Claude sorts one message into mood, energy, tags (new ones like "Anxious" are added), journal, food with macros, water, weight, sleep, steps, workout sets and cardio, tasks, groceries, habits and notes
+- [x] P3 Review list before saving: remove anything wrong, then Add all
+- [x] P4 Workouts said out loud are saved as a finished workout with volume, PRs and calories; unknown exercises become custom exercises
+- [~] P5 Talk with the mic button (built-in speech recognition) *(needs an iPhone test; the keyboard's own mic always works)*
+- [x] P6 Starter recipes can be removed (with Undo) and added back from "removed starter recipes"; removed ones also leave meal plan, pantry ideas and pick-dinner
+- [x] P7 Imported recipes show "Saved in your recipes" and appear under "Your saved recipes"

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowUp, CalendarDays, Clock3, Repeat, ShoppingBasket, Star, NotebookPen, Inbox as InboxIcon } from 'lucide-react';
+import { Mic, Sparkles, ArrowUp, CalendarDays, Clock3, Repeat, ShoppingBasket, Star, NotebookPen, Inbox as InboxIcon } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { TextInput, toast, cx } from './ui.jsx';
 import { parseQuick } from '../lib/quickadd.js';
 import { describeRepeat } from '../lib/recur.js';
 import { makeTask } from '../lib/tasks.js';
 import { groceryKey, guessAisle } from '../lib/kitchen.js';
+import { openTell } from './TellApex.jsx';
 import { addDays, fmtDay, fmtMinutes, fmtTime, todayKey, uid } from '../lib/util.js';
 
 const dayWord = (k) => (k === todayKey() ? 'Today' : k === addDays(todayKey(), 1) ? 'Tomorrow' : fmtDay(k));
@@ -33,12 +34,20 @@ export function saveQuick(draft, text, { plain = 'inbox' } = {}) {
   return `Added for ${dayWord(date).replace(/^T(oday|omorrow)$/, 't$1')}`;
 }
 
-export function QuickAdd({ plain = 'inbox', placeholder = '“Call mom tomorrow 5pm”' }) {
+// smart: with an API key, anything typed here goes to Tell APEX, which sorts it
+// into mood, food, workouts, tasks and the rest for you to check.
+export function QuickAdd({ plain = 'inbox', placeholder = '“Call mom tomorrow 5pm”', smart = false }) {
   const { state, updateMasterState } = useStore();
   const [text, setText] = useState('');
-  const q = text.trim() ? parseQuick(text) : null;
+  const ai = smart && !!state.settings.apiKey;
+  const q = text.trim() && !ai ? parseQuick(text) : null;
   const add = () => {
     if (!text.trim()) return;
+    if (ai) {
+      openTell({ text, run: true });
+      setText('');
+      return;
+    }
     const line = text;
     updateMasterState((d) => {
       saveQuick(d, line, { plain });
@@ -61,10 +70,15 @@ export function QuickAdd({ plain = 'inbox', placeholder = '“Call mom tomorrow 
   return (
     <div>
       <div className="relative">
-        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label="Quick add" enterKeyHint="done" className="rounded-full pr-14" onKeyDown={(e) => e.key === 'Enter' && add()} />
+        {smart && (
+          <button type="button" aria-label="Talk to APEX" onClick={() => openTell({ text, listen: true })} className="absolute left-0.5 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center text-signal">
+            <Mic size={19} aria-hidden />
+          </button>
+        )}
+        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder={ai ? '“Feeling anxious, had eggs, did 3 sets of bench”' : placeholder} aria-label={ai ? 'Tell APEX anything' : 'Quick add'} enterKeyHint={ai ? 'go' : 'done'} className={cx('rounded-full pr-14', smart && 'pl-11')} onKeyDown={(e) => e.key === 'Enter' && add()} />
         <button type="button" aria-label="Add" disabled={!text.trim()} onClick={add} className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center">
           <span className={cx('grid h-8 w-8 place-items-center rounded-full transition-colors', text.trim() ? 'bg-signal text-white' : 'bg-white/10 text-label3')}>
-            <ArrowUp size={18} strokeWidth={2.6} aria-hidden />
+            {ai ? <Sparkles size={16} strokeWidth={2.4} aria-hidden /> : <ArrowUp size={18} strokeWidth={2.6} aria-hidden />}
           </span>
         </button>
       </div>

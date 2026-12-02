@@ -173,6 +173,7 @@ export const defaultState = () => {
     favorites: [],
     grocery: [],
     recipes: [],
+    hiddenMeals: [],
     pantry: [],
     staples: [],
     mealPlan: {},
