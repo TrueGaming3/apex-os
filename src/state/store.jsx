@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { STORAGE_KEY, SCHEMA_VERSION, defaultState, emptyDay } from './defaults.js';
 import { idbGetMaster, idbSetMaster, idbClearAll, lsSetMaster, lsClearAll, migrateSnapshots, putSnapshot, readSnapshots } from './persist.js';
 import { todayKey } from '../lib/util.js';
+import { normalizeGym } from '../data/gyms.js';
 
 // ---------- persistence ----------
 
@@ -27,6 +28,14 @@ export function normalize(raw) {
   const merged = deepMerge(defaultState(), raw || {});
   // Fill in day fields added in later versions without touching existing values.
   for (const k of Object.keys(merged.days || {})) merged.days[k] = deepMerge(emptyDay(), merged.days[k]);
+  // Gyms live in an array, which the merge doesn't reach: fill in gym fields
+  // added later (details, location radius, …) without changing saved values.
+  if (Array.isArray(merged.gyms) && merged.gyms.length) merged.gyms = merged.gyms.map(normalizeGym);
+  else {
+    const fresh = defaultState();
+    merged.gyms = fresh.gyms;
+    merged.activeGymId = fresh.activeGymId;
+  }
   merged.version = SCHEMA_VERSION;
   return merged;
 }

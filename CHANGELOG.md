@@ -2,6 +2,24 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Detailed gym editor, 94 pieces of equipment with pictures, and gym locations you can set by hand
+**Added**
+- The gym editor is now three tabs: Equipment, Weights and Location.
+- Equipment: 94 pieces (up from 32), each with its own drawing, grouped into free weights, racks and benches, pin machines, plate-loaded machines, cables, cardio, functional gear and small gear. Search, "Have" and "Don't have" filters, "Select all" per group, and presets for commercial, home, dumbbells only, bodyweight, hotel, apartment or office, strength, and CrossFit gyms.
+- A live count of how many exercises the gym unlocks, so you can see what each machine adds.
+- Tap ⓘ on any machine for a big picture, what it is, which exercises it unlocks, an "Out of order for now" switch (workouts skip it until you turn it back on), a note (seat setting, where it is, busy times) and, for weight machines, the heaviest setting and the weight jumps. Workouts round machine weights to those jumps and never suggest more than the heaviest setting. The note shows under the exercise during a workout.
+- Weights: lightest dumbbell, which kettlebells the gym has, bar weight, plates (now including 100, 15 and 1.25), and the usual machine jumps.
+- Location: search by gym name or address, paste a Google or Apple Maps link or coordinates, or use where you are. A small map shows the pin; tap it to move the pin. Choose how close you need to be (150 to 800 m) for "Pick my gym by location" to switch to it. Open the spot in Apple Maps.
+- 41 new exercises that use the new equipment (T-bar row, pendulum squat, belt squat, safety bar squat, assisted pull-up, machine lateral raise, glute-ham raise, sled push, ski erg and more). Some existing ones now also accept matching equipment, for example the preacher curl works with dumbbells and the preacher bench.
+- New gyms open straight into the editor.
+- Gyms saved before this update show "APEX now knows 62 more machines" until you review them once.
+- Demo data adds a second sample gym with a pinned location, notes, per-machine weights and one machine out of order. Remove demo data takes it out again.
+
+**Data (backward compatible)**
+- New gym fields, filled in on load for older saves: `dbMin` (5), `kbWeights` (null = all), `details` ({}), `radius` (400), `eqVersion` (1 for old gyms, 2 after a save). `location` may now also carry `address` and `source`; old `{ lat, lng }` locations still work.
+- No equipment id was renamed or removed, and nothing in an existing gym's list is changed on load.
+- Location search and the map use OpenStreetMap over the internet. Nothing else is sent anywhere.
+
 ## 2026-12-02: Calendar on Home (Google and iPhone), without duplicates
 **Added**
 - Settings › Calendar. Google Calendar syncs on its own after a one-time, 5-minute setup: paste a small read-only script at script.google.com, deploy it as a web app, and paste its link into APEX. APEX then fetches every calendar on open and every 15 minutes while open.
