@@ -42,7 +42,7 @@ const summary = (state, w) => {
   const set = it?.sets?.[0] || {};
   const ex = getExercise(it?.exId, state.customExercises);
   const kind = CARDIO_KINDS.find((k) => k.exId === it?.exId);
-  return { ex, kind, mins: set.minutes, miles: set.distance, label: `${kind?.emoji || '🏃'} ${[set.distance ? `${set.distance} mi` : null, set.minutes ? `${set.minutes} min` : null].filter(Boolean).join(', ')} ${(kind?.label || ex?.name || 'session').toLowerCase()}` };
+  return { ex, kind, mins: set.minutes, miles: set.distance, label: `${kind?.emoji || '🏃'} ${[set.distance ? `${set.distance} mi` : null, set.minutes ? `${Math.round(set.minutes)} min` : null].filter(Boolean).join(', ')} ${(kind?.label || ex?.name || 'session').toLowerCase()}` };
 };
 
 // Floating "how hard was it?" card for imported or quick-logged cardio.
