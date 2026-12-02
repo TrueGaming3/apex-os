@@ -8,10 +8,28 @@ const getDayRaw = (state, key) => state.days[key] || emptyDay();
 
 // ---------- body & nutrition ----------
 
+// A frozen days object can't change, so its sorted weigh-in dates are cached.
+// Game mode's replay freezes a copy so long histories stay fast.
+const weightKeysCache = new WeakMap();
+
 export function latestWeight(state, uptoKey = todayKey()) {
-  const keys = Object.keys(state.days).filter((k) => k <= uptoKey && state.days[k].weight).sort();
+  const days = state.days;
+  if (Object.isFrozen(days)) {
+    let keys = weightKeysCache.get(days);
+    if (!keys) weightKeysCache.set(days, (keys = Object.keys(days).filter((k) => days[k].weight).sort()));
+    let lo = 0;
+    let hi = keys.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (keys[mid] <= uptoKey) (found = mid), (lo = mid + 1);
+      else hi = mid - 1;
+    }
+    return found >= 0 ? days[keys[found]].weight : state.profile.weightLbs;
+  }
+  const keys = Object.keys(days).filter((k) => k <= uptoKey && days[k].weight).sort();
   const k = keys[keys.length - 1];
-  return k ? state.days[k].weight : state.profile.weightLbs;
+  return k ? days[k].weight : state.profile.weightLbs;
 }
 
 // Mifflin-St Jeor BMR x activity multiplier, then the goal phase adjustment.

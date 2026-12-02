@@ -14,6 +14,7 @@ import { addIngredientsToGrocery, groceryKey, guessAisle, isOut } from './kitche
 import { findInPantry, makePantryItem, missingStaples, restock, usablePantry, isStaple, isStapleItem } from './pantry.js';
 import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upkeepStatus, SLOTS } from './life.js';
 import { MEALS, visibleMeals } from '../data/meals.js';
+import { nudge as gameNudge } from './game.js';
 import { emptyDay } from '../state/defaults.js';
 import { activeHabits, dayTotals, goalProgress, habitDue, habitStatus, habitStreak, readiness, streak, targets, tasksOn, workoutsOn, finishedWorkouts } from '../state/derive.js';
 
@@ -25,6 +26,7 @@ export const RULES = [
   ['rollover', 'plan', 'auto', 'Unfinished tasks move to today', 'Anything left from earlier days moves to today. Tasks with no date stay in Someday.'],
   ['repeatSkip', 'plan', 'auto', 'Missed repeats don’t pile up', 'If you missed a repeating task more than once, you get one copy today, not a backlog.'],
   ['staleTask', 'plan', 'tip', 'Flag tasks you keep pushing', 'After a task moves 3 times, APEX asks: Someday, break it down, or let it go.'],
+  ['gameNudge', 'plan', 'tip', 'Evening quest nudge', 'In Game mode, after 6 PM: which quests are left and what you lose if you skip them.'],
   ['top3', 'plan', 'tip', 'Pick my top 3', 'In the morning with nothing starred, one tap stars the 3 that matter most.'],
   ['weeklyReview', 'plan', 'auto', 'Weekly review task', 'Adds “Weekly review” to Sunday’s plan.'],
   ['oldInbox', 'plan', 'tip', 'Old inbox nudge', 'Reminds you when inbox items are more than 3 days old.'],
@@ -480,6 +482,10 @@ export function tips(state, now = new Date()) {
   const out = [];
   const add = (rule, tip) => ruleOn(s, rule) && out.push({ rule, ...tip, id: tip.id || `${rule}:${today}` });
   const planOn = m.tickTickTimeline || m.inboxCapture || m.horizonGoals || m.lumasGentleGuide;
+
+  // ----- game -----
+  const gn = gameNudge(s, now);
+  if (gn) add('gameNudge', { tone: 'ember', icon: 'Swords', title: gn.title, sub: gn.sub, weight: 55, actions: [{ label: 'See quests', primary: true, fn: 'game' }] });
 
   // ----- plan -----
   if (planOn) {

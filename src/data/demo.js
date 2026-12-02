@@ -2,8 +2,8 @@
 // data so every chart and insight can be tried. Everything it adds is tagged
 // so "Remove demo data" takes it all back out. Days that already have your own
 // data are never touched.
-import { emptyDay } from '../state/defaults.js';
-import { addDays, todayKey } from '../lib/util.js';
+import { emptyDay, gameDefaults } from '../state/defaults.js';
+import { addDays, todayKey, weekStartKey } from '../lib/util.js';
 
 const r = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.round(r(a, b));
@@ -79,7 +79,7 @@ export function loadDemo(d) {
           rest: 90,
           note: '',
           group: null,
-          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [] })),
+          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [], feel: ['good', 'hard', j === 0 ? 'max' : 'hard'][s] })),
         })),
         notes: '',
         prCount: workoutN > 3 ? 1 : 0,
@@ -88,6 +88,36 @@ export function loadDemo(d) {
       });
     }
   }
+  // A run on a rest day, so Endurance and the cardio quest show something.
+  const runDay = addDays(today, -3);
+  if (!d.workouts.some((w) => w.id === `demo-run-${runDay}`)) {
+    const st = new Date(`${runDay}T07:10:00`);
+    d.workouts.push({ id: `demo-run-${runDay}`, date: runDay, startedAt: st.toISOString(), endedAt: new Date(st.getTime() + 32 * 60000).toISOString(), source: 'manual', type: 'cardio', title: 'Morning run', exercises: [], durationMin: 32, distanceMi: 3.4, effort: 7, prCount: 0, demo: true });
+  }
+  // Game mode: start it two weeks back and give each demo day its quests, so
+  // levels, stats, the weekly boss, coins and HP all have history to show.
+  d.game = { ...gameDefaults(), ...(d.game || {}) };
+  tag.game = { startedAt: d.game.startedAt, quests: [] };
+  const gStart = addDays(today, -13);
+  if (!d.game.startedAt || d.game.startedAt > gStart) d.game.startedAt = gStart;
+  for (let i = 13; i >= 0; i--) {
+    const k = addDays(today, -i);
+    if (d.game.quests[k]) continue;
+    d.game.quests[k] = i % 2 === 0 ? ['train', 'meals', 'checkin'] : i === 3 ? ['cardio', 'focus', 'journal'] : ['recover', 'focus', 'journal'];
+    tag.game.quests.push(k);
+  }
+  // Last week's boss was beatable, so the demo shows a win as well as an escape.
+  const lastWk = weekStartKey(addDays(today, -7));
+  if (!d.game.bosses[lastWk]) {
+    d.game.bosses[lastWk] = { name: 'Sugar Wraith', lore: 'Haunts the snack drawer after 9 PM.', parts: [{ key: 'workouts', target: 3 }, { key: 'quests', target: 10 }] };
+    tag.game.boss = lastWk;
+  }
+  const rewards = [
+    ['demo-rw-1', 'Cheat meal', 300],
+    ['demo-rw-2', 'Movie night', 200],
+    ['demo-rw-3', 'New running shoes', 1500],
+  ];
+  for (const [id, name, cost] of rewards) if (!d.game.rewards.some((r) => r.id === id)) d.game.rewards.push({ id, name, cost });
   if (!d.goals.some((g) => g.id === 'demo-g1')) {
     d.goals.push({ id: 'demo-g1', title: 'Train 4 times', horizon: 'week', kind: 'numeric', target: 4, unit: 'sessions', perTask: 1, manual: 2, milestones: [], archived: false, anchor: today, createdAt: tag.at });
     d.goals.push({ id: 'demo-g2', title: 'Launch side project', horizon: 'month', kind: 'milestone', target: 0, unit: '', perTask: 1, manual: 0, milestones: [{ id: 'demo-m1', text: 'Write the plan', done: true }, { id: 'demo-m2', text: 'Build the first version', done: false }, { id: 'demo-m3', text: 'Share with 5 people', done: false }], archived: false, anchor: today, createdAt: tag.at });
@@ -109,6 +139,16 @@ export function removeDemo(d) {
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
+  const tg = d.meta.demo?.game;
+  if (d.game) {
+    if (tg) {
+      for (const k of tg.quests || []) delete d.game.quests[k];
+      if (tg.boss) delete d.game.bosses[tg.boss];
+      if ('startedAt' in tg) d.game.startedAt = tg.startedAt;
+    }
+    d.game.rewards = (d.game.rewards || []).filter(notDemo);
+    d.game.redeemed = (d.game.redeemed || []).filter((r) => !String(r.rewardId || '').startsWith('demo-'));
+  }
   d.meta.demo = null;
   return d;
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, X, Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays,
-  Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Undo2, Play, BellOff,
+  Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Undo2, Play, BellOff, Swords,
 } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
@@ -13,9 +13,10 @@ import { openRecipe } from '../tabs/horizons/Pantry.jsx';
 import { runHealthShortcut } from '../lib/health.js';
 import { GROUPS, RULES, previewAutopilot, runAutopilot, tips, undoEntry, ruleOn } from '../lib/autopilot.js';
 import { shareBackup } from '../lib/backup.js';
+import { openGame } from '../lib/game.js';
 import { addDays, relDay, todayKey } from '../lib/util.js';
 
-const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck };
+const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Swords };
 const TONE = { signal: '#0A84FF', vital: '#30D158', ember: '#FF9F0A', flare: '#FF453A' };
 
 // ---------- backup without secrets (keys and PIN are stripped by shareBackup) ----------
@@ -132,6 +133,7 @@ export function TipsCard() {
     if (a.fn === 'health') return runHealthShortcut();
     if (a.fn === 'backup') return saveBackup(state, updateMasterState);
     if (a.fn === 'tell') return openTell({ text: a.text || '' });
+    if (a.fn === 'game') return openGame('today');
     return undefined;
   };
   const shown = all ? list : list.slice(0, 3);

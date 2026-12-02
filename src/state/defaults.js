@@ -103,6 +103,26 @@ export const defaultRoutines = () => [
   },
 ];
 
+// Game mode (Settings › Game mode, lib/game.js). Only settings and picks are
+// stored; levels, stats, coins, HP and badges are worked out from history.
+// quests: { date: [quest ids] } frozen once shown; rerolls: { date: true };
+// bosses: { weekStart: { name, lore, parts } }; rewards: your own shop items
+// { id, name, cost }; redeemed: { id, rewardId, name, cost, date, at };
+// seen: what celebrations were already shown.
+export const gameDefaults = () => ({
+  enabled: true,
+  intensity: 'normal',
+  calm: false,
+  nudge: true,
+  startedAt: null,
+  quests: {},
+  rerolls: {},
+  bosses: {},
+  rewards: [],
+  redeemed: [],
+  seen: { level: 0, badges: {}, bosses: {} },
+});
+
 export const emptyDay = () => ({
   weight: null,
   steps: null,
@@ -209,5 +229,6 @@ export const defaultState = () => {
     // sources: { google|apple: { lastSync, lastTry, count, error } }; keep: event keys marked
     // "not a duplicate" (value: the event's date); apple: iPhone Calendar shortcut set up.
     calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
+    game: gameDefaults(),
   };
 };
