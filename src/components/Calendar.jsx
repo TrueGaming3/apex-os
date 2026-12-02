@@ -5,6 +5,7 @@ import { Card, CardHeader, Button, Sheet, Toggle, TextInput, Field, toast, confi
 import { CopyChip, T } from '../tabs/insights/Settings.jsx';
 import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
 import { addDays, daysBetween, fmtDay, fmtTime, todayKey } from '../lib/util.js';
+import { googleProblem } from '../lib/calendar.js';
 
 const AWAIT_KEY = 'apex_await_calendar';
 const dayLabel = (k, today = todayKey()) => {
@@ -18,9 +19,19 @@ const KIND = { birthday: 'birthday', date: 'date', task: 'task', upkeep: 'chore'
 let running = null;
 // Fetches Google and saves the result. Shared so Settings, Home and the host don't overlap.
 export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
-  if (running) return running;
+  if (running) {
+    if (!quiet) toast('Already syncing with Google…');
+    return running;
+  }
   const url = getState().calendar?.googleUrl;
   if (!url) return Promise.resolve(false);
+  // iPhone pauses a Home Screen app in the background, which can stall the request.
+  // A try that overlaps time in the background doesn't count as a failure.
+  let wasHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') wasHidden = true;
+  };
+  document.addEventListener('visibilitychange', onVis);
   running = (async () => {
     try {
       const events = await fetchGoogle(url);
@@ -32,14 +43,20 @@ export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
       return true;
     } catch (e) {
       const msg = e?.message || 'Couldn’t sync Google Calendar.';
+      const paused = wasHidden && e?.slow;
       updateMasterState((d) => {
         const g = d.calendar.sources.google || (d.calendar.sources.google = {});
-        g.lastTry = new Date().toISOString();
-        g.error = msg;
+        // Paused in the background: try again as soon as APEX is back on screen.
+        g.lastTry = paused ? null : new Date().toISOString();
+        if (!paused) {
+          g.fails = (g.fails || 0) + 1;
+          g.error = msg;
+        }
       });
       if (!quiet) toast(msg);
       return false;
     } finally {
+      document.removeEventListener('visibilitychange', onVis);
       running = null;
     }
   })();
@@ -152,7 +169,7 @@ export function CalendarCard() {
   const hour = new Date().getHours();
   const tomorrow = hour >= 18 ? eventsOn(list, addDays(today, 1)).filter((e) => !todays.includes(e)) : [];
   const hidden = list.filter((e) => e.dup && e.date <= today && (e.endDate || e.date) >= today).length;
-  const err = cal.sources?.google?.error;
+  const err = googleProblem(state);
   if (!cal.googleUrl && !cal.apple && !(cal.events || []).length) return null;
   const shown = todays.slice(0, 4);
   return (

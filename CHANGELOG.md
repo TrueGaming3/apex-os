@@ -2,6 +2,16 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Google Calendar keeps syncing when Google is slow
+**Fixed**
+- After the first sync, Google Calendar could keep failing with "took too long". APEX gave Google's script only 20 seconds, and on a full calendar the script often needs longer. It now waits up to 90 seconds.
+- A sync that was interrupted because APEX went to the background no longer counts as a failure. APEX tries again as soon as it's back on screen.
+- After a failed sync APEX tries again in 2 minutes, then 5, then every 15, instead of waiting 15 minutes each time. Your last events stay on Home the whole time.
+- Home only shows a Google problem after 3 failed syncs in a row. Settings › Calendar still shows the latest one.
+- Tapping Sync now while a sync is already running says so instead of doing nothing.
+
+**Data (backward compatible)**
+- New optional `calendar.sources.google.fails` (failed syncs in a row, reset on success). Older saves without it work as before.
 ## 2026-12-02: Watch workouts from a day of Health data
 **Changed**
 - The Apple Watch workout part of the Health shortcut now filters "Start Date is in the last 1 day" (Shortcuts has no hours option). The setup steps say so.
