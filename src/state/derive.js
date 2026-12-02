@@ -1,6 +1,7 @@
 // Everything the app calculates from saved data lives here, so the numbers on
 // screen and in the CSV export always come from one place.
 import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
+import { alcoholOn } from '../lib/alcohol.js';
 import { MUSCLES, getExercise } from '../data/exercises.js';
 import { addDays, avg, clamp, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
 
@@ -505,7 +506,7 @@ export function correlations(state) {
 
 // ---------- CSV ----------
 
-export const CSV_COLUMNS = ['Date', 'Phase', 'Weight_lbs', 'Steps', 'Sleep_Hrs', 'Calories', 'Protein_g', 'Carbs_g', 'Fat_g', 'Mood_Score', 'Energy_Score', 'Habits_Completed', 'Tasks_Completed', 'Focus_Minutes', 'Workouts_Completed', 'XP_Earned', 'Daily_Note'];
+export const CSV_COLUMNS = ['Date', 'Phase', 'Weight_lbs', 'Steps', 'Sleep_Hrs', 'Calories', 'Protein_g', 'Carbs_g', 'Fat_g', 'Mood_Score', 'Energy_Score', 'Habits_Completed', 'Tasks_Completed', 'Focus_Minutes', 'Workouts_Completed', 'XP_Earned', 'Daily_Note', 'Alcohol_Drinks', 'Alcohol_kcal'];
 
 const csvCell = (v) => {
   if (v == null) return '';
@@ -517,6 +518,7 @@ export function csvRow(state, key) {
   const day = getDayRaw(state, key);
   const t = dayTotals(day);
   const phase = day.phase || state.profile.phase;
+  const alc = alcoholOn(day);
   return [
     key,
     PHASES[phase]?.label || phase,
@@ -535,6 +537,8 @@ export function csvRow(state, key) {
     workoutsOn(state, key).length,
     dayXP(state, key).total,
     day.note || '',
+    alc.drinks.length ? alc.std : '',
+    alc.drinks.length ? alc.kcal : '',
   ];
 }
 
