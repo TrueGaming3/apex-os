@@ -12,6 +12,15 @@ Newest first. Dates are when the change was made.
 
 **Data (backward compatible)**
 - New optional `calendar.sources.google.fails` (failed syncs in a row, reset on success). Older saves without it work as before.
+## 2026-12-02: Watch workouts from a day of Health data
+**Changed**
+- The Apple Watch workout part of the Health shortcut now filters "Start Date is in the last 1 day" (Shortcuts has no hours option). The setup steps say so.
+- APEX turns that day total into at most one Watch workout per day: it first takes off every workout that ended in the last 24 hours (lifts and runs logged in APEX, yesterday's Watch workout), ignores under 10 minutes left over, and grows the same entry when you sync again instead of adding another. Nothing is added while a workout is in progress.
+- The kind (run or walk) is a guess, since the distance includes everyday walking. When the pace isn't believable it's saved as a walk with no distance, and the effort card lets you fix it. Calories aren't copied, because a day's active energy isn't the workout's.
+- The sync toasts now count only workouts that were really added.
+
+**Data (backward compatible)**
+- New optional fields on imported Watch workouts: `healthWindow: true` and `healthId: "window:<date>"`. Older workouts don't have them and are left as they are.
 
 ## 2026-12-02: All Apple Health logging in one shortcut
 **Changed**
