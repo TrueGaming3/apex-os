@@ -177,14 +177,18 @@ export const groceryAmount = (g) => (g.amounts || []).map((a) => fmtAmount(a.qty
 
 // Adds a recipe's ingredients (scaled) to the grocery list, merging duplicates
 // into one line. Returns how many lines were added or updated.
-// skip(ing) returning true leaves an ingredient off (e.g. it is already in the pantry).
+// skip(ing, qty) returning true leaves an ingredient off (e.g. it is already in
+// the pantry). Returning { qty } adds only that much (the pantry has some).
 export function addIngredientsToGrocery(draft, ingredients, recipeName, factor = 1, skip = null) {
   let n = 0;
   for (const ing of ingredients) {
-    if (ing.have || (skip && skip(ing))) continue;
+    if (ing.have) continue;
+    const need = ing.qty == null ? null : ing.qty * factor;
+    const s = skip ? skip(ing, need) : false;
+    if (s === true) continue;
     const key = groceryKey(ing.item);
     if (!key) continue;
-    const qty = ing.qty == null ? null : ing.qty * factor;
+    const qty = s && typeof s === 'object' && s.qty != null ? s.qty : need;
     const existing = draft.grocery.find((g) => !g.checked && (g.key || groceryKey(g.name)) === key);
     if (existing) {
       existing.key = key;

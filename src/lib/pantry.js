@@ -3,6 +3,7 @@
 // data, no key); only the barcode number is sent.
 import { addDays, daysBetween, todayKey, uid } from './util.js';
 import { convert, guessAisle, groceryKey } from './kitchen.js';
+import { pieceOf } from './portions.js';
 
 export const LOCATIONS = [
   { value: 'fridge', label: 'Fridge' },
@@ -171,8 +172,28 @@ export function isBasic(basics = DEFAULT_BASICS, name = '') {
 // one of your basics. Older callers that pass no list get the defaults.
 export const isStaple = (ing, basics = DEFAULT_BASICS) => !!ing.have || isBasic(basics, ing.item || '');
 
-// What to leave off a shopping trip: basics, and anything already in the pantry.
-export const shopSkip = (pantry, basics) => (ing) => isStaple(ing, basics) || !!findInPantry(pantry, ing.item);
+// What to leave off a shopping trip: basics, and anything already in the
+// pantry. When the pantry has some but not enough (1 lb of salmon, recipe
+// needs 2), returns { qty } so only the rest goes on the list.
+export const shopSkip = (pantry, basics) => (ing, need) => {
+  if (isStaple(ing, basics)) return true;
+  const p = findInPantry(pantry, ing.item);
+  if (!p) return false;
+  if (need == null || p.qty == null) return true;
+  const have = convertFor(p, p.qty, p.unit || '', ing.unit || '');
+  if (have == null || have >= need * 0.95) return true;
+  // Counted things (fillets, eggs) round up: you can't buy half a fillet.
+  return { qty: ing.unit ? need - have : Math.ceil(need - have - 0.05) };
+};
+
+// How far a pantry amount goes in a recipe: what you have in the recipe's
+// unit, and how many servings that covers. null when the units don't mix.
+export function stretch(p, ing, baseServings = 1) {
+  if (!p || p.qty == null || ing.qty == null || !ing.qty) return null;
+  const have = convertFor(p, p.qty, p.unit || '', ing.unit || '');
+  if (have == null) return null;
+  return { have, servings: have / (ing.qty / (baseServings || 1)) };
+}
 
 // How much of a recipe the pantry covers.
 export function recipeCoverage(recipe, pantry, basics = DEFAULT_BASICS) {
@@ -317,7 +338,7 @@ export function cupGrams(serving = '', grams = null) {
   return cups > 0 ? Math.round(g / cups) : null;
 }
 
-const G_PER = { g: 1, oz: 28.3495, lb: 453.592 };
+const G_PER = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
 const ML_PER = { ml: 1, tsp: 4.929, tbsp: 14.787, cup: 236.588 };
 
 // Converts an amount of one pantry item. Besides normal units it knows what one
@@ -332,6 +353,9 @@ export function convertFor(p, qty, from = '', to = '') {
     if (base === 'ml') return ML_PER[u] || null;
     if (u in G_PER) return G_PER[u];
     if (u in ML_PER && pack?.cupG) return (ML_PER[u] / ML_PER.cup) * pack.cupG;
+    // Pieces of a food that comes in pieces: 1 salmon fillet is about 6 oz.
+    const piece = pieceOf(p.item || p.name || '');
+    if (piece && (!u || u === 'count' || u === piece.piece)) return piece.oz * G_PER.oz;
     return null;
   };
   const a = size(from);

@@ -142,3 +142,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Every shopping path uses `shopSkip(pantry, basics)`: recipe sheet "Add to groceries", prep session "Shop for everything", Week "Shop". Autopilot `planShop` also skips basics unless the item is on the always-in-stock `staples` list (that one restocks separately).
 - `recipeCoverage(recipe, pantry, basics)` powers Cook with what I have and Pick dinner.
 - Test the matcher against the whole library before changing the word lists; false "In your pantry" is worse than a missed match.
+
+## Amounts, pieces and servings (`lib/portions.js`)
+- `pieceOf(name)` gives a typical piece for foods sold in pieces (`PIECES`: salmon fillet 6 oz, chicken breast 8 oz, boneless thigh 4 oz, ribeye 14 oz, egg, potato...). `NOT_PIECES` (powder, broth, ground, smoked...) rules out things that aren't whole pieces.
+- `convertFor` in `lib/pantry.js` uses it, so pantry and recipe amounts convert between weight and count ("1.67 lb" ↔ fillets). AfterCook's "what's left" uses this too.
+- `portionNote(qty, unit, name)`: "about 4 to 5 fillets (6 oz each)" for a weight, "about 1.5 lb" for a count. Shown on pantry rows, the pantry Amount field and recipe ingredient rows.
+- `fmtHave(qty, unit)` shows a typed amount as typed (1.67 lb, not 1¾ lb).
+- `stretch(pantryItem, ing, baseServings)` = what you have in the recipe's unit and how many servings it covers. RecipeSheet shows it on each pantry ingredient, plus "Cook what I have: N servings" (the smallest coverage among pantry ingredients with amounts).
+- `shopSkip(pantry, basics)(ing, need)` returns `{ qty }` when the pantry has some but not enough; `addIngredientsToGrocery` then adds only the shortfall (counted items round up).

@@ -15,6 +15,7 @@ import { compressImage } from '../../lib/image.js';
 import { dayTotals, targets } from '../../state/derive.js';
 import { addDays, todayKey, uid } from '../../lib/util.js';
 import { toRecipe } from './Kitchen.jsx';
+import { fmtHave, portionNote } from '../../lib/portions.js';
 import { drinkFromProduct, drinkLine } from '../../lib/alcohol.js';
 
 const Spin = (props) => <LoaderCircle {...props} className="animate-spin" />;
@@ -160,7 +161,8 @@ function BasicsSheet({ open, onClose }) {
 function PantryRow({ p, onOpen }) {
   const { updateMasterState } = useStore();
   const s = useByStatus(p.expires);
-  const amount = fmtAmount(p.qty, p.unit, { tidyUp: true });
+  const amount = fmtHave(p.qty, p.unit);
+  const pieces = portionNote(p.qty, p.unit, p.item || p.name);
   const usedUp = () =>
     withUndo(updateMasterState, `Used up ${p.name}`, (d) => {
       d.pantry = d.pantry.filter((x) => x.id !== p.id);
@@ -183,7 +185,7 @@ function PantryRow({ p, onOpen }) {
             {amount && <span className="mr-1.5 font-round font-semibold tabular-nums">{amount}</span>}
             {p.name}
           </span>
-          {(p.brand || (p.unit === 'package' && packNote(p)) || (p.item && p.item.toLowerCase() !== p.name.toLowerCase())) && <span className="block truncate text-cap text-label3">{[p.unit === 'package' ? packNote(p) : '', p.brand, p.item && p.item.toLowerCase() !== p.name.toLowerCase() ? p.item : ''].filter(Boolean).join(', ')}</span>}
+          {(pieces || p.brand || (p.unit === 'package' && packNote(p)) || (p.item && p.item.toLowerCase() !== p.name.toLowerCase())) && <span className="block truncate text-cap text-label3">{[pieces, p.unit === 'package' ? packNote(p) : '', p.brand, p.item && p.item.toLowerCase() !== p.name.toLowerCase() ? p.item : ''].filter(Boolean).join(', ')}</span>}
         </span>
         {s && s.days <= 7 && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-cap font-semibold', TONE[s.tone])}>{s.days < 0 ? 'Expired' : s.days === 0 ? 'Today' : `${s.days}d`}</span>}
         <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
@@ -224,7 +226,7 @@ function ItemFields({ f, setF, onManual }) {
   // Switching units converts the amount when the label makes that possible.
   const setUnit = (unit) => {
     const v = convertFor(f, f.qty, f.unit, unit);
-    setF({ ...f, unit, qty: v == null ? (['package', 'can', ''].includes(unit) ? 1 : null) : Math.round(v * 100) / 100 });
+    setF({ ...f, unit, qty: v == null ? (['package', 'can', ''].includes(unit) ? 1 : null) : unit === '' ? Math.max(0.5, Math.round(v * 2) / 2) : Math.round(v * 100) / 100 });
   };
   const setLocation = (loc) => {
     onManual?.();
@@ -240,7 +242,7 @@ function ItemFields({ f, setF, onManual }) {
         <TextInput value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} placeholder={f.name ? f.name.toLowerCase() : 'e.g. chicken thigh'} />
       </Field>
       <div className="grid grid-cols-[1fr_120px] gap-2">
-        <Field label="Amount" hint={f.unit === 'package' && packNote(f) ? `Label size: ${packNote(f)}` : undefined}>
+        <Field label="Amount" hint={f.unit === 'package' && packNote(f) ? `Label size: ${packNote(f)}` : portionNote(f.qty, f.unit, f.item || f.name) ? `That's ${portionNote(f.qty, f.unit, f.item || f.name)}` : undefined}>
           <NumInput value={f.qty} onChange={(v) => setF({ ...f, qty: v })} placeholder="e.g. 2" />
         </Field>
         <Field label="Unit">

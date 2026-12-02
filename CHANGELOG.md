@@ -2,6 +2,22 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Pantry amounts in pieces and servings
+**Added**
+- Pantry amounts by weight or count turn into pieces: 1.67 lb of salmon shows "about 4 to 5 fillets (6 oz each)", 3 chicken breasts shows "about 1.5 lb". Works for fish fillets, steaks, chicken breasts, thighs, drumsticks and wings, chops, eggs, shrimp, bacon, sausages and common produce (potatoes, onions, peppers, avocados, lemons...). Shown on pantry rows and while typing the amount.
+- Recipes show what your pantry amount covers: "In your pantry: You have 1.67 lb, about 4 to 5 fillets. Enough for 4 servings", or "Enough for 4 of 6. Buy 2 more fillets (about 12 oz)" in orange when it's short.
+- "Cook what I have": one tap sets the servings to what your pantry covers.
+- Recipe ingredients by weight also show pieces ("2 lb chicken thighs, about 8 thighs").
+- Demo data: 1.67 lb of salmon and 2 lb of chicken thighs in the pantry, and the sheet-pan salmon recipe saved, so all of this shows.
+
+**Changed**
+- Add to groceries buys only what's missing when the pantry has some (needs 6 fillets, you have about 4½: adds 2 fillets).
+- Amounts you type show as typed (1.67 lb, not 1¾ lb).
+- Switching a pantry item between lb and count converts the amount.
+
+**Data (backward compatible)**
+- No new fields. Uses the pantry's existing `qty` and `unit`.
+
 ## 2026-12-02: Pantry only says you have what you have
 **Fixed**
 - Recipes said things were "In your pantry" when they weren't. Matching was too loose: eggs counted as egg roll wrappers and egg whites, flour as flour tortillas, ground beef as any beef (liver, brisket, hot dogs), butter as butter lettuce, pepper as bell pepper and pepper jack, sugar as brown sugar, milk as condensed milk, green onions as onions, and "chicken or vegetable broth" as chicken. Matching now compares the food itself and ignores notes after a comma.
