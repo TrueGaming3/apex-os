@@ -107,7 +107,11 @@ const str = { type: 'string' };
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const arr = (items) => ({ type: 'array', items });
 
-const FOOD_ITEM = obj({ name: str, portion: str, kcal: num, p: num, c: num, f: num });
+// abv and oz are only filled for alcoholic drinks (0 otherwise), so a beer in a
+// meal photo still lands in the Alcohol section.
+const FOOD_ITEM = obj({ name: str, portion: str, kcal: num, p: num, c: num, f: num, abv: num, oz: num });
+const DRINK_HINT = ' If an item is an alcoholic drink, set abv to its alcohol percent by volume and oz to the volume of that portion in US fluid ounces; for everything else use 0 for both.';
+export const DRINK_TYPE_ENUM = ['beer', 'light', 'wine', 'spirit', 'cocktail', 'seltzer', 'cider', 'other'];
 
 export const SCAN_MODES = {
   meal: {
@@ -115,14 +119,24 @@ export const SCAN_MODES = {
     desc: 'Estimates portions, calories and macros from a plate',
     schema: obj({ items: arr(FOOD_ITEM), confidence: { type: 'string', enum: ['low', 'medium', 'high'] }, notes: str }),
     prompt:
-      'Identify each food on this plate. Estimate a realistic portion (grams or household measure) and the calories, protein (p), carbs (c) and fat (f) in grams for that portion. Account for visible oils and sauces. Keep notes to one short sentence.',
+      'Identify each food on this plate. Estimate a realistic portion (grams or household measure) and the calories, protein (p), carbs (c) and fat (f) in grams for that portion. Account for visible oils and sauces. Keep notes to one short sentence.' + DRINK_HINT,
   },
   label: {
     label: 'Label or diary screenshot',
     desc: 'Reads exact numbers from a nutrition label or food-diary screenshot',
     schema: obj({ items: arr(FOOD_ITEM), notes: str }),
     prompt:
-      'Read the exact nutrition numbers in this image. If it is a nutrition facts label, return one item for one serving with the serving size as the portion. If it is a food diary screenshot, return one item per food row with its listed calories and macros. Use 0 when a number is missing. Keep notes to one short sentence.',
+      'Read the exact nutrition numbers in this image. If it is a nutrition facts label, return one item for one serving with the serving size as the portion. If it is a food diary screenshot, return one item per food row with its listed calories and macros. Use 0 when a number is missing. Keep notes to one short sentence.' + DRINK_HINT,
+  },
+  drink: {
+    label: 'Drink or bottle',
+    desc: 'Beer, wine, spirits or a cocktail: size, alcohol % and calories',
+    schema: obj({
+      items: arr(obj({ name: str, type: { type: 'string', enum: DRINK_TYPE_ENUM }, oz: num, abv: num, kcal: num, c: num })),
+      notes: str,
+    }),
+    prompt:
+      'Identify each alcoholic drink in this photo: a can, bottle, label, glass or cocktail. name: brand and style if visible (e.g. "Modelo Especial", "Cabernet Sauvignon", "Margarita"). type: light for light or low-calorie beer. oz: the volume of ONE serving in US fluid ounces (the can or bottle size if it is a can or bottle; a standard pour for a glass: wine 5, shot 1.5, pint 16). abv: alcohol percent by volume, read from the label when printed, otherwise a typical value for that drink. kcal and c (carbs in grams): for that one serving, from the label when printed, otherwise a realistic estimate including mixers. If there is no alcoholic drink in the photo, return no items and say so in notes. Keep notes to one short sentence.',
   },
   ingredients: {
     label: 'Ingredient grade',

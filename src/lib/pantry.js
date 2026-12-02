@@ -306,7 +306,15 @@ function toProduct(code, p) {
   if (qUnit === 'cl') qty = qty * 10;
   if (qUnit === 'fl oz') qty = qty * 29.57;
   const sizeQty = qty ? Math.round(qty) : null;
+  // Alcoholic drinks: Open Food Facts stores alcohol as % by volume. Many beers
+  // and wines have no calories listed, so the drink's size and % are kept to
+  // estimate them (see drinkFromProduct in alcohol.js).
+  const abv = Number(n.alcohol_value ?? n.alcohol_100g ?? n.alcohol) || 0;
+  const boozy = (p.categories_tags || []).some((t) => /alcoholic-beverages|beers|wines|spirits|ciders|hard-seltzers|liqueurs/.test(t)) && !/non-alcoholic|alcohol-free/.test((p.categories_tags || []).join(' '));
+  const servingMl = /ml|cl|l\b|oz/i.test(p.serving_size || '') && servingG ? servingG : unit === 'ml' && qty && qty <= 1000 ? qty : null;
+  const drink = abv >= 0.5 || (boozy && abv) ? { abv: Math.round(abv * 10) / 10, oz: servingMl ? Math.round((servingMl / 29.5735) * 10) / 10 : null } : null;
   return {
+    drink,
     barcode: code,
     name: name || 'Unnamed product',
     item: generic,
