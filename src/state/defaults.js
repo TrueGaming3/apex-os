@@ -8,7 +8,7 @@ export const SCHEMA_VERSION = 1;
 // The switchboard modules. The first 12 keys come from the spec; labels are APEX OS's own.
 export const MODULES = [
   { key: 'macrosAndMFP', label: 'Calories & macros', desc: 'Targets from your stats, goal phase, 1-tap favorites, meal templates' },
-  { key: 'aiVisionScanner', label: 'AI food scanner', desc: 'Meal photos, nutrition labels, ingredient grades, menus' },
+  { key: 'aiVisionScanner', label: 'AI food scanner', desc: 'Meal photos, nutrition labels, drinks, ingredient grades, menus' },
   { key: 'fitbodWorkouts', label: 'Strength training', desc: 'Gyms, workout builder, recovery map, PRs, rest timer' },
   { key: 'appleHealthSync', label: 'Health & readiness', desc: 'Steps, sleep, weight, active calories, readiness score' },
   { key: 'habitHeatmaps', label: 'Habits & heatmaps', desc: 'Daily habits, count goals, contribution grids' },
@@ -28,6 +28,7 @@ export const MODULES = [
   { key: 'calmTools', label: 'Calm & sleep', desc: 'Breathing, grounding, meditation, sounds, bedtime' },
   { key: 'fastingTimer', label: 'Fasting timer', desc: 'Start and end a fast, see your history' },
   { key: 'runCoach', label: 'Running & goals', desc: 'Run plans with a voice coach, run records, weekly goal streak, shoes, measurements, photos' },
+  { key: 'alcoholTracker', label: 'Alcohol', desc: 'Drinks as their own section in Calories: scan or tap to log, standard drinks and a weekly limit' },
   { key: 'calendarSync', label: 'Calendar', desc: 'Google and iPhone Calendar events on Home, without duplicates' },
 ];
 
@@ -145,6 +146,7 @@ export const defaultState = () => {
       wakeTime: '07:00',
       dayMinutes: 360,
       readingGoal: 12,
+      drinkLimit: null,
     },
     settings: {
       apiKey: '',

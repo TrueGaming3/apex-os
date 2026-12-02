@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, Sparkles, Smile, BookOpen, Utensils, GlassWater, Scale, Dumbbell, ListTodo, ShoppingBasket, CircleCheck, NotebookPen, X, LoaderCircle, KeyRound, Pencil } from 'lucide-react';
+import { Mic, Square, Sparkles, Smile, BookOpen, Utensils, GlassWater, Scale, Dumbbell, ListTodo, ShoppingBasket, CircleCheck, NotebookPen, Wine, X, LoaderCircle, KeyRound, Pencil } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Sheet, Button, TextArea, IconBtn, toast, cx } from './ui.jsx';
@@ -11,6 +11,7 @@ const KIND = {
   mood: [Smile, '#FFD60A', 'Mood'],
   journal: [BookOpen, '#BF5AF2', 'Journal'],
   food: [Utensils, '#0A84FF', 'Food'],
+  drink: [Wine, '#FF9F0A', 'Alcohol'],
   water: [GlassWater, '#64D2FF', 'Water'],
   stat: [Scale, '#30D158', 'Body'],
   workout: [Dumbbell, '#30D158', 'Train'],

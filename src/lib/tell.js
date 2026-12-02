@@ -11,6 +11,7 @@ import { estimateCalories } from './workout.js';
 import { makeTask } from './tasks.js';
 import { groceryKey, guessAisle } from './kitchen.js';
 import { addDays, timeNow, todayKey, uid } from './util.js';
+import { makeDrink, fmtDrinks } from './alcohol.js';
 
 const num = { type: 'number' };
 const str = { type: 'string' };
@@ -23,7 +24,7 @@ export const TELL_SCHEMA = obj({
   energy: num,
   factors: arr(str),
   journal: str,
-  food: arr(obj({ name: str, portion: str, kcal: num, p: num, c: num, f: num, daysAgo: num })),
+  food: arr(obj({ name: str, portion: str, kcal: num, p: num, c: num, f: num, daysAgo: num, abv: num, oz: num, count: num })),
   waterOz: num,
   weightLbs: num,
   sleepHours: num,
@@ -52,7 +53,7 @@ Fill only what the message covers. Use 0, "" or [] for everything else.
 - mood and energy: 1 (very low) to 5 (great), only when they describe how they feel or their energy. "Anxious", "stressed", "down" are usually 2; "rough", "awful" 1; "okay" 3; "good" 4; "amazing" 5. 0 when not mentioned.
 - factors: tags for the day. Prefer these exact existing tags: ${factors.join(', ')}. You may add a new short tag in Title Case when a feeling or cause clearly doesn't fit (e.g. "Anxious", "Work Stress").
 - journal: when they share feelings, events or reflections, write it as a short first-person journal line in their own words, cleaned up. "" when the message is only logging.
-- food: each food or drink with calories (kcal) and protein (p), carbs (c), fat (f) in grams for the amount they ate; estimate a typical portion when they don't say. portion is a short household measure. daysAgo is 0 for today, 1 for yesterday. Don't put plain water here.
+- food: each food or drink with calories (kcal) and protein (p), carbs (c), fat (f) in grams for the amount they ate; estimate a typical portion when they don't say. portion is a short household measure. daysAgo is 0 for today, 1 for yesterday. Don't put plain water here. Alcoholic drinks (beer, wine, spirits, cocktails, seltzers) go here too, one entry per kind of drink: abv is its alcohol percent by volume (typical value if not said), oz is the size of ONE drink in US fluid ounces (a can or bottle 12, a pint 16, a glass of wine 5, a shot 1.5), count is how many they had, and kcal and macros are for ONE drink. For food, abv and oz are 0 and count is 1.
 - waterOz: plain water they drank, in ounces (a glass is 8, a bottle 16.9). 0 if none.
 - weightLbs, sleepHours (last night), steps: only when stated.
 - exercises: strength or cardio they DID (not plans). exId must be one id from this list, the closest match, or "" if nothing fits (then give a clear name): ${exercises.join('; ')}. One entry in sets per set: weight in lb (0 for bodyweight) and reps for lifts; seconds for timed holds; minutes, distance in miles for cardio. "3 sets of 10 at 135" is three sets. Unused set fields are 0.
@@ -111,6 +112,15 @@ export function planItems(state, r, said) {
   for (const f of r.food || []) {
     if (!f.name) continue;
     const key = addDays(today, -Math.max(0, Math.min(6, Math.round(f.daysAgo || 0))));
+    if (f.abv > 0 && state.settings.enabledModules?.alcoholTracker !== false) {
+      const qty = Math.max(0.5, Math.round((f.count || 1) * 2) / 2);
+      const drink = makeDrink({ name: f.name, oz: f.oz, abv: f.abv, kcal: f.kcal, c: f.c, qty, source: 'tell', time: key === today ? timeNow() : '20:00' });
+      add('drink', `${qty !== 1 ? `${qty} × ` : ''}${drink.name}`, `${fmtDrinks(drink.alcohol.std * qty)}, ${Math.round(drink.kcal * qty)} kcal${key !== today ? ', yesterday' : ''}`, (d) => {
+        if (key === today) endFastOnFood(d);
+        ensureDay(d, key).food.push({ ...drink, id: uid() });
+      });
+      continue;
+    }
     const food = { name: f.name, portion: f.portion || '', kcal: Math.round(f.kcal || 0), p: Math.round(f.p || 0), c: Math.round(f.c || 0), f: Math.round(f.f || 0) };
     add('food', f.name, `${food.portion ? `${food.portion}, ` : ''}${food.kcal} kcal, P ${food.p} C ${food.c} F ${food.f}${key !== today ? ', yesterday' : ''}`, (d) => {
       if (key === today) endFastOnFood(d);

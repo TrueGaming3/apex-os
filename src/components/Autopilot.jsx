@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, X, Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays,
-  Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Undo2, Play, BellOff,
+  Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Undo2, Play, BellOff, Wine, GlassWater,
 } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
@@ -15,7 +15,7 @@ import { GROUPS, RULES, previewAutopilot, runAutopilot, tips, undoEntry, ruleOn 
 import { shareBackup } from '../lib/backup.js';
 import { addDays, relDay, todayKey } from '../lib/util.js';
 
-const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck };
+const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Wine, GlassWater };
 const TONE = { signal: '#0A84FF', vital: '#30D158', ember: '#FF9F0A', flare: '#FF453A' };
 
 // ---------- backup without secrets (keys and PIN are stripped by shareBackup) ----------
