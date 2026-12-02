@@ -3,6 +3,7 @@
 import { MUSCLES, allExercises, getExercise, isAvailable } from '../data/exercises.js';
 import { exerciseHistory, finishedWorkouts, recovery, latestWeight } from '../state/derive.js';
 import { clamp, dateKey, uid } from './util.js';
+import { EQUIPMENT_BY_ID, KB_STANDARD } from '../data/gyms.js';
 
 export const GOALS = {
   strength: { label: 'Strength', sets: 4, reps: [4, 6], isoReps: [8, 12], rest: 180 },
@@ -99,7 +100,21 @@ export function candidatesFor(state, muscle, gym, { compound = null, exclude = n
 
 // ---------- loads ----------
 
-const KB_WEIGHTS = [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106];
+const KB_WEIGHTS = KB_STANDARD;
+
+// The gym item an exercise runs on, and that item's saved details (heaviest
+// pin, jumps). A cable exercise at a gym with a crossover uses the crossover's.
+export function machineFor(ex, gym) {
+  if (!gym?.equipment) return null;
+  const details = gym.details || {};
+  for (const group of ex.equip || []) {
+    for (const item of group) {
+      const own = gym.equipment.find((id) => (id === item || EQUIPMENT_BY_ID[id]?.provides?.includes(item)) && !details[id]?.out);
+      if (own) return { id: own, ...(details[own] || {}) };
+    }
+  }
+  return null;
+}
 
 export function roundLoad(w, ex, gym) {
   if (w == null || !Number.isFinite(w)) return null;
@@ -112,12 +127,18 @@ export function roundLoad(w, ex, gym) {
   if (ex.load === 'db') {
     const st = gym?.dbStep || 5;
     const max = gym?.dbMax || 200;
-    return clamp(Math.round(w / st) * st, st, max || 200);
+    const min = Math.max(st, gym?.dbMin || st);
+    return clamp(Math.round(w / st) * st, Math.min(min, max || 200), max || 200);
   }
-  if (ex.load === 'kb') return KB_WEIGHTS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  if (ex.load === 'kb') {
+    const bells = gym?.kbWeights?.length ? gym.kbWeights : KB_WEIGHTS;
+    return bells.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  }
   if (ex.load === 'stack') {
-    const st = gym?.machineStep || 5;
-    return Math.max(st, Math.round(w / st) * st);
+    const m = machineFor(ex, gym);
+    const st = m?.step || gym?.machineStep || 5;
+    const r = Math.max(st, Math.round(w / st) * st);
+    return m?.max ? Math.min(r, m.max) : r;
   }
   return Math.round(w * 2) / 2;
 }
@@ -129,7 +150,7 @@ export function increment(ex, gym) {
   }
   if (ex.load === 'db') return gym?.dbStep || 5;
   if (ex.load === 'kb') return 9;
-  return gym?.machineStep || 5;
+  return machineFor(ex, gym)?.step || gym?.machineStep || 5;
 }
 
 export function platesPerSide(total, gym) {

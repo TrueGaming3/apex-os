@@ -6,7 +6,7 @@ import { Card, Button, IconBtn, Sheet, NumInput, Chip, Toggle, Field, TextInput,
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, getExercise } from '../../data/exercises.js';
 import { detectPRs, workoutVolume, latestWeight } from '../../state/derive.js';
-import { activeGym, buildItem, estimateCalories, lastSummary, platesPerSide, swapCandidates } from '../../lib/workout.js';
+import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, platesPerSide, swapCandidates } from '../../lib/workout.js';
 import { fmt, fmtClock, uid, vibrate } from '../../lib/util.js';
 import { unlockAudio } from '../../lib/sound.js';
 
@@ -127,6 +127,7 @@ export function ActiveWorkout() {
               <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] min-w-0 flex-1 text-left">
                 <span className="block text-headline">{ex.name}</span>
                 <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
+                {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
               </button>
               <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
               <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
