@@ -1,5 +1,5 @@
 // Full JSON backups. Secrets stay on this phone: the Anthropic and USDA keys
-// and the PIN are removed from every backup file. Importing a backup keeps the
+// the PIN and the Google calendar link are removed from every backup file. Importing a backup keeps the
 // keys already saved on this phone.
 import { shareOrDownload, todayKey } from './util.js';
 
@@ -11,6 +11,8 @@ export function backupData(state) {
     copy.settings.pin = '';
     copy.settings.pinEnabled = false;
   }
+  // The Google calendar script link lets anyone who has it read your calendar.
+  if (copy.calendar) copy.calendar.googleUrl = '';
   return copy;
 }
 
@@ -39,5 +41,6 @@ export function keepLocalSecrets(imported, current) {
     s.pin = c.pin;
     s.pinEnabled = !!c.pinEnabled;
   }
+  if (current.calendar?.googleUrl && !imported.calendar?.googleUrl) imported.calendar = { ...(imported.calendar || {}), googleUrl: current.calendar.googleUrl };
   return imported;
 }

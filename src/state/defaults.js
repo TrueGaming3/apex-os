@@ -27,6 +27,7 @@ export const MODULES = [
   { key: 'readingLog', label: 'Books', desc: 'Reading list, pages, pace and yearly goal' },
   { key: 'calmTools', label: 'Calm & sleep', desc: 'Breathing, grounding, meditation, sounds, bedtime' },
   { key: 'fastingTimer', label: 'Fasting timer', desc: 'Start and end a fast, see your history' },
+  { key: 'calendarSync', label: 'Calendar', desc: 'Google and iPhone Calendar events on Home, without duplicates' },
 ];
 
 export const FACTORS = ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy'];
@@ -203,5 +204,10 @@ export const defaultState = () => {
     // once: keys for things done once (gift tasks, review tasks); log: last 40 changes with undo;
     // bought: how often each grocery was checked off.
     autopilot: { off: {}, dismissed: {}, once: {}, log: [], lastRun: null, bought: {} },
+    // Calendar import (Settings › Calendar). googleUrl: the Apps Script Web app URL (kept out
+    // of backups); events: a mirror of imported events, replaced on each sync per source;
+    // sources: { google|apple: { lastSync, lastTry, count, error } }; keep: event keys marked
+    // "not a duplicate" (value: the event's date); apple: iPhone Calendar shortcut set up.
+    calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
   };
 };

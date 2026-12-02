@@ -6,6 +6,7 @@ import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
 import { QuickAdd } from '../components/QuickAdd.jsx';
 import { SiriPastePill } from '../components/TellApex.jsx';
 import { TipsCard } from '../components/Autopilot.jsx';
+import { CalendarCard } from '../components/Calendar.jsx';
 import { daySummary } from '../lib/autopilot.js';
 import { TaskRow, TaskSheet, sortTasks } from './today/PlanCard.jsx';
 import { toggleTask } from '../lib/tasks.js';
@@ -157,6 +158,8 @@ export default function Home() {
           )}
         </Card>
       )}
+
+      {m.calendarSync && <CalendarCard />}
 
       <TipsCard />
 

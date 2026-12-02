@@ -44,6 +44,18 @@ const GUIDES = [
     open: ['health', 'Open the Health setup steps'],
   },
   {
+    key: 'calendar',
+    icon: CalendarPlus,
+    color: '#0A84FF',
+    title: 'Google and iPhone Calendar on Home',
+    when: 'Once (Google), or daily with a tap (iPhone)',
+    steps: [
+      <>Google Calendar comes in on its own after a one-time, 5-minute setup on your computer: you paste a small read-only script at script.google.com and give APEX its link.</>,
+      <>iPhone Calendar (iCloud) needs a shortcut that copies the next two weeks; back in APEX tap <T>Paste</T>. Events that are already in Google, People, Plan or Upkeep are hidden as duplicates.</>,
+    ],
+    open: ['calendar', 'Open Calendar setup'],
+  },
+  {
     key: 'alerts',
     icon: CalendarPlus,
     color: '#FF9F0A',

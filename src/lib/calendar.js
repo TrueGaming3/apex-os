@@ -1,0 +1,319 @@
+// Calendar import: Google Calendar (automatic) and iPhone Calendar (one Paste tap).
+//
+// Google: a tiny Google Apps Script that J deploys once from their own Google
+// account reads every calendar and returns JSON. Apps Script web apps allow
+// cross-origin GET requests, so APEX can fetch it straight from the phone with
+// no server. Google's own .ics links don't allow that, so they can't be used.
+//
+// iPhone Calendar: websites can't read it, so the "APEX Calendar Sync" shortcut
+// copies the next two weeks to the clipboard and APEX pastes it, like Health.
+//
+// Imported events are a mirror: each sync replaces that source's events.
+// Duplicates are worked out when the screen draws (never stored), so adding a
+// birthday or a task later hides the matching event right away, and nothing
+// is ever deleted to remove a duplicate.
+import { addDays, dateKey, daysBetween, todayKey } from './util.js';
+import { nextYearly, upkeepStatus } from './life.js';
+
+export const CAL_SHORTCUT_NAME = 'APEX Calendar Sync';
+export const CAL_PREFIX = 'APEX-CAL:';
+export const SYNC_EVERY_MIN = 15;
+const KEEP_BEFORE = 1; // days of past events kept
+const KEEP_AFTER = 45; // days ahead kept
+const MAX_EVENTS = 600;
+
+export const SOURCES = { google: 'Google', apple: 'iPhone' };
+
+// What J pastes into script.google.com. Read-only: it never changes a calendar.
+export const GOOGLE_SCRIPT = `// APEX OS calendar feed. Read-only: it never changes your calendars.
+function doGet(e) {
+  var days = Math.min(60, Number((e && e.parameter && e.parameter.days) || 30));
+  var start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - 1);
+  var end = new Date(start.getTime() + (days + 1) * 864e5);
+  var tz = Session.getScriptTimeZone();
+  var out = [];
+  CalendarApp.getAllCalendars().forEach(function (cal) {
+    if (cal.isHidden()) return;
+    cal.getEvents(start, end).forEach(function (ev) {
+      try {
+        if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return;
+      } catch (err) {}
+      var all = ev.isAllDayEvent();
+      out.push({
+        id: ev.getId(),
+        cal: cal.getName(),
+        title: ev.getTitle(),
+        allDay: all,
+        start: all ? Utilities.formatDate(ev.getAllDayStartDate(), tz, 'yyyy-MM-dd') : ev.getStartTime().toISOString(),
+        end: all ? Utilities.formatDate(ev.getAllDayEndDate(), tz, 'yyyy-MM-dd') : ev.getEndTime().toISOString(),
+        where: ev.getLocation() || ''
+      });
+    });
+  });
+  return ContentService.createTextOutput(JSON.stringify({ apex: 1, tz: tz, events: out.slice(0, 800) }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+`;
+
+// ---------- reading events ----------
+
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const DAY_RE = /^(\d{4}-\d{2}-\d{2})/;
+
+// One raw event (from Google or the shortcut) to APEX's shape, in the phone's time zone.
+export function normalizeEvent(raw, source) {
+  const title = String(raw.title || '').trim() || '(No title)';
+  const startS = String(raw.start || '').trim();
+  const endS = String(raw.end || '').trim();
+  const allDay = raw.allDay === true || /^(yes|true|1|oui|sí|si|ja)$/i.test(String(raw.allDay || '').trim()) || /^\d{4}-\d{2}-\d{2}$/.test(startS);
+  let date;
+  let time = null;
+  let endTime = null;
+  let endDate = null;
+  if (allDay) {
+    date = startS.match(DAY_RE)?.[1];
+    // Google gives the day after an all-day event as its end; keep the last day it covers.
+    const e = endS.match(DAY_RE)?.[1];
+    if (date && e && e > date) endDate = addDays(e, raw.endExclusive === false ? 0 : -1);
+  } else {
+    const s = new Date(startS);
+    if (Number.isNaN(s.getTime())) return null;
+    date = dateKey(s);
+    time = hhmm(s);
+    const e = new Date(endS);
+    if (!Number.isNaN(e.getTime()) && e > s) {
+      endTime = hhmm(e);
+      if (dateKey(e) !== date) endDate = dateKey(new Date(e.getTime() - 1));
+    }
+  }
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const uid = String(raw.id || '').trim() || `${title}|${startS}`;
+  return {
+    key: `${source}:${uid}:${date}${time ? `T${time}` : ''}`,
+    uid,
+    source,
+    cal: String(raw.cal || '').trim(),
+    title,
+    date,
+    time,
+    endTime,
+    endDate: endDate && endDate !== date ? endDate : null,
+    allDay: !!allDay,
+    where: String(raw.where || '').trim(),
+  };
+}
+
+// Google: only the Apps Script web-app address works (it allows cross-origin reads).
+export function checkGoogleUrl(url) {
+  const u = String(url || '').trim();
+  if (!u) return 'Paste the Web app URL first.';
+  if (/calendar\.google\.com/.test(u)) return 'That’s a Google Calendar link. APEX needs the Web app URL from Apps Script (it ends in /exec).';
+  if (!/^https:\/\/script\.google\.com\/macros\/(?:u\/\d+\/)?s\/[\w-]+\/exec(?:\?.*)?$/.test(u)) return 'That doesn’t look like an Apps Script Web app URL. It starts with https://script.google.com/macros/s/ and ends in /exec.';
+  return '';
+}
+
+export async function fetchGoogle(url, { timeout = 20000 } = {}) {
+  const bad = checkGoogleUrl(url);
+  if (bad) throw new Error(bad);
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl && setTimeout(() => ctrl.abort(), timeout);
+  let res;
+  try {
+    const u = new URL(url.trim());
+    u.searchParams.set('days', String(KEEP_AFTER > 60 ? 60 : KEEP_AFTER));
+    res = await fetch(u.toString(), { method: 'GET', credentials: 'omit', cache: 'no-store', signal: ctrl?.signal });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('Google took too long to answer. APEX will try again soon.');
+    throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline. APEX will try again when you’re back online.' : 'Couldn’t reach your Google script. Check that it’s deployed with access set to Anyone.');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(/accounts\.google|ServiceLogin|sign in/i.test(text) ? 'Google asked for a sign-in. Redeploy the script with “Who has access” set to Anyone.' : 'Google sent back something APEX can’t read. Redeploy the script and paste the new URL.');
+  }
+  if (!data || !Array.isArray(data.events)) throw new Error('The script answered, but without events. Make sure you pasted the whole APEX script.');
+  return data.events.map((x) => normalizeEvent(x, 'google')).filter(Boolean);
+}
+
+// iPhone Calendar via the shortcut: "APEX-CAL:" then one event per line,
+// Title|Start (ISO 8601)|End (ISO 8601)|All day|Calendar. Returns null when the
+// clipboard isn't from the shortcut.
+export function parseAppleClip(text) {
+  const s = String(text || '');
+  const i = s.toUpperCase().indexOf(CAL_PREFIX);
+  if (i < 0) return null;
+  const lines = s
+    .slice(i + CAL_PREFIX.length)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts.length < 2) continue;
+    // A title can contain "|": the last four pieces are always the fixed fields.
+    const tail = parts.length >= 5 ? parts.slice(-4) : parts.slice(1);
+    const title = parts.length >= 5 ? parts.slice(0, -4).join('|') : parts[0];
+    const [start, end = '', allDayRaw = '', cal = ''] = tail;
+    // An all-day event from Shortcuts starts at local midnight; keep its own date, not a shifted one.
+    const all = /^(yes|true|1|oui|sí|si|ja)$/i.test(allDayRaw);
+    const ev = normalizeEvent({ title, start: all ? start.match(DAY_RE)?.[1] || start : start, end: all ? end.match(DAY_RE)?.[1] || end : end, allDay: all, endExclusive: false, cal, id: `${title}|${start}` }, 'apple');
+    if (ev) out.push(ev);
+  }
+  return out;
+}
+
+// Replace one source's events with a fresh copy. Keeps yesterday to 45 days ahead.
+export function storeEvents(draft, source, events, today = todayKey()) {
+  const cal = draft.calendar;
+  const from = addDays(today, -KEEP_BEFORE);
+  const to = addDays(today, KEEP_AFTER);
+  const seen = new Set();
+  const fresh = [];
+  for (const e of events) {
+    if ((e.endDate || e.date) < from || e.date > to || seen.has(e.key)) continue;
+    seen.add(e.key);
+    fresh.push(e);
+  }
+  const others = (cal.events || []).filter((e) => e.source !== source);
+  cal.events = [...others, ...fresh].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).slice(0, MAX_EVENTS);
+  const now = new Date().toISOString();
+  cal.sources[source] = { ...(cal.sources[source] || {}), lastSync: now, lastTry: now, count: fresh.length, error: '' };
+  // Forget "not a duplicate" choices for events that are long gone.
+  const keys = new Set(cal.events.map((e) => e.key));
+  for (const k of Object.keys(cal.keep || {})) if (!keys.has(k) && cal.keep[k] < from) delete cal.keep[k];
+  return fresh.length;
+}
+
+// ---------- duplicates ----------
+
+const STOP = new Set(['the', 'a', 'an', 'and', 'with', 'at', 'to', 'for', 'my', 'of', 'on', 'in', 's', 'w', 'appt', 'appointment', 'event', 'reminder', 'meeting']);
+const BDAY = /\b(birthday|bday|b-day|birth day|cumpleaños|cumple)\b/i;
+
+export const tokens = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/['’]s\b/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(' ')
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .filter((w) => w && !STOP.has(w));
+
+// Same thing in different words? "Dentist" and "Dentist appointment" yes;
+// "Call mom" and "Mom's birthday" no.
+export function sameTitle(a, b) {
+  const x = new Set(tokens(a));
+  const y = new Set(tokens(b));
+  if (!x.size || !y.size) return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+  if (both === small.size && [...small].some((w) => w.length >= 3) && big.size - small.size <= 3) return true;
+  return both / (x.size + y.size - both) >= 0.6;
+}
+
+const nameTokens = (name) => tokens(name).filter((w) => w.length >= 2);
+
+// Is this event someone's birthday that People already has?
+function birthdayMatch(state, ev) {
+  if (!BDAY.test(ev.title) && !/birthday/i.test(ev.cal)) return null;
+  const words = new Set(tokens(ev.title));
+  for (const p of state.people || []) {
+    if (!p.birthday) continue;
+    if (nextYearly(p.birthday, ev.date).date !== ev.date) continue;
+    const n = nameTokens(p.name);
+    if (!n.length) continue;
+    // First name is enough ("Sam's birthday" for Sam Lee); a full match always counts.
+    if (n.every((w) => words.has(w)) || words.has(n[0])) return { kind: 'birthday', id: p.id, title: `${p.name}’s birthday`, where: 'People' };
+  }
+  return null;
+}
+
+function dateMatch(state, ev) {
+  for (const x of state.dates || []) {
+    const d = x.yearly ? nextYearly(x.date, ev.date).date : x.date;
+    if (d === ev.date && sameTitle(x.title, ev.title)) return { kind: 'date', id: x.id, title: x.title, where: 'People › Dates' };
+  }
+  return null;
+}
+
+function taskMatch(state, ev) {
+  for (const t of state.tasks || []) {
+    if (t.date !== ev.date) continue;
+    if (t.time && ev.time && t.time !== ev.time) continue;
+    if (sameTitle(t.title, ev.title)) return { kind: 'task', id: t.id, title: t.title, where: 'Plan' };
+  }
+  return null;
+}
+
+function upkeepMatch(state, ev) {
+  for (const u of state.upkeep || []) {
+    if (u.paused) continue;
+    if (upkeepStatus(u, ev.date).next === ev.date && sameTitle(u.title, ev.title)) return { kind: 'upkeep', id: u.id, title: u.title, where: 'Upkeep' };
+  }
+  return null;
+}
+
+// The same event in two calendars (Google and iPhone, or two Google calendars).
+function eventMatch(ev, earlier) {
+  for (const o of earlier) {
+    if (o.date !== ev.date) continue;
+    if (o.uid && o.uid === ev.uid && o.source === ev.source) return o;
+    if ((o.time || '') !== (ev.time || '')) continue;
+    if (sameTitle(o.title, ev.title)) return o;
+  }
+  return null;
+}
+
+// Events with what each duplicates, if anything. Google wins over iPhone, and
+// within one source the first calendar wins. "Not a duplicate" (calendar.keep)
+// always shows the event.
+export function calendarEvents(state, from = todayKey(), to = addDays(from, 7)) {
+  const cal = state.calendar || {};
+  const keep = cal.keep || {};
+  const all = (cal.events || []).filter((e) => (e.endDate || e.date) >= from && e.date <= to);
+  const order = (e) => (e.source === 'google' ? 0 : 1);
+  const ranked = [...all].sort((a, b) => order(a) - order(b));
+  const shown = [];
+  const out = new Map();
+  for (const ev of ranked) {
+    let dup = null;
+    if (!keep[ev.key]) {
+      const twin = eventMatch(ev, shown);
+      dup = twin ? { kind: 'event', id: twin.key, title: twin.title, where: `${SOURCES[twin.source]}${twin.cal ? ` · ${twin.cal}` : ''}` } : birthdayMatch(state, ev) || dateMatch(state, ev) || taskMatch(state, ev) || upkeepMatch(state, ev);
+    }
+    if (!dup) shown.push(ev);
+    out.set(ev.key, { ...ev, dup });
+  }
+  return all.map((e) => out.get(e.key)).sort((a, b) => (a.date + (a.time || '00:00')).localeCompare(b.date + (b.time || '00:00')) || Number(!!a.time) - Number(!!b.time));
+}
+
+// Events to show for one day (multi-day events show on every day they cover).
+export const eventsOn = (list, key) => list.filter((e) => !e.dup && e.date <= key && (e.endDate || e.date) >= key);
+
+export function syncAge(iso) {
+  if (!iso) return 'never';
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${daysBetween(dateKey(new Date(iso)), todayKey())} days ago`;
+}
+
+// Should Google sync now? On open, then every 15 minutes.
+export function googleDue(state, now = Date.now()) {
+  const g = state.calendar?.sources?.google;
+  if (!state.calendar?.googleUrl) return false;
+  if (!g?.lastTry) return true;
+  return now - new Date(g.lastTry).getTime() >= SYNC_EVERY_MIN * 60 * 1000;
+}

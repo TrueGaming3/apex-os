@@ -17,6 +17,7 @@ import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
+import { CalendarHost } from './components/Calendar.jsx';
 import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 import { shareBackup } from './lib/backup.js';
@@ -213,6 +214,7 @@ function Shell() {
       {unlocked && <PlanRecipeHost />}
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
+      {unlocked && <CalendarHost />}
       <MenuHost />
       <SaveBanner />
       <ToastHost />

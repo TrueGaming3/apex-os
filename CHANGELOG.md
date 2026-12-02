@@ -2,6 +2,19 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Calendar on Home (Google and iPhone), without duplicates
+**Added**
+- Settings › Calendar. Google Calendar syncs on its own after a one-time, 5-minute setup: paste a small read-only script at script.google.com, deploy it as a web app, and paste its link into APEX. APEX then fetches every calendar on open and every 15 minutes while open.
+- iPhone Calendar (iCloud and anything else on the phone) through an "APEX Calendar Sync" shortcut and one Paste tap, the same way as Apple Health. Optional.
+- A Calendar card on Home: today's events, plus tomorrow's after 6 PM. Tap it for the next two weeks.
+- Duplicate detection. An event is hidden when APEX already has it: the same event in Google and iPhone Calendar or in two calendars, a birthday under People, a countdown, anniversary or renewal under People › Dates, a task in Plan on the same day, or an Upkeep chore due that day. Hidden events are listed in the calendar sheet with a "Show it" button if APEX got one wrong.
+- A Calendar module in the Switchboard and a Calendar section in the iPhone setup guide.
+
+**Data (backward compatible)**
+- New top-level `calendar: { googleUrl, apple, events, sources, keep }`, filled in for older saves by the default merge. `events` is a copy of the calendars from yesterday to 45 days ahead, replaced per source on each sync. Duplicates are worked out on screen and never stored, and nothing in People, Plan or Upkeep is changed or deleted.
+- New module key `calendarSync` (on by default; shows nothing until a calendar is connected).
+- Backups leave out `calendar.googleUrl`, because anyone with that link can read the calendar. Importing a backup keeps the link already on the phone.
+
 ## 2026-12-02: iPhone setup guide
 **Added**
 - Settings › iPhone setup guide: one page that explains every step done in iPhone itself: Home Screen install, Siri, Back Tap and the Action button, Apple Health, Calendar alerts, iCloud Drive backups, moving to a new phone, the Paste bubble, camera, microphone, location and haptics. It links to the Siri, Health and Data vault pages.
