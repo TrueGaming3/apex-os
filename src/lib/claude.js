@@ -288,11 +288,15 @@ async function postRaw(apiKey, body, beta, signal) {
 // Reads a recipe link with Claude's web fetch tool. For Instagram, TikTok or
 // YouTube posts it falls back to the page title and caption and searches for
 // the creator's written recipe. Returns the recipe as plain text.
-export async function findRecipeText({ apiKey, url, signal }) {
+export async function findRecipeText({ apiKey, url, post = '', signal }) {
   if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Settings (gear on Home) to use this.', 'nokey');
-  const prompt = `Find the full written recipe for this link: ${url}
+  // Instagram's public embed page sometimes opens when the post itself won't.
+  const ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
+  const alt = ig ? `\nIf that link won't open, try its public embed page: https://www.instagram.com/p/${ig[1]}/embed/captioned/` : '';
+  const known = post ? `\n\nThe app already read this from the post:\n${post}\n\nIf that already has the ingredients and the steps, reply with them right away without using any tools.` : '';
+  const prompt = `Find the full written recipe for this link: ${url}${alt}${known}
 
-1. Fetch the link with web_fetch.
+1. Fetch the link with web_fetch. If it can't be opened, don't stop: go on to step 2 with whatever you know.
 2. If the page is a social video post (Instagram, TikTok, YouTube, Facebook) or the recipe is not on the page, use what you can read (page title, caption, description, creator name or handle) to search the web for that creator's own written version of this recipe: their blog or website, or a caption or video description that lists the ingredients and steps. Fetch the best match.
 3. Only use a recipe that clearly matches this post. Never invent or guess one.
 

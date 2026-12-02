@@ -25,9 +25,19 @@ const MAX_EVENTS = 600;
 export const SOURCES = { google: 'Google', apple: 'iPhone' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT = `// APEX OS calendar feed. Read-only: it never changes your calendars.
+export const GOOGLE_SCRIPT_VERSION = 2;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 2. Read-only: it never changes your calendars.
+// 1. Calendar feed for APEX's Home screen.
+// 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
+//    so APEX can import a recipe from a link (those sites block apps from doing it).
 function doGet(e) {
+  if (e && e.parameter && e.parameter.post) return json(readPost(String(e.parameter.post)));
   var days = Math.min(60, Number((e && e.parameter && e.parameter.days) || 30));
+  // A copy from the last 5 minutes comes back right away (a quick retry after a slow run).
+  var cache = CacheService.getScriptCache();
+  var key = 'apex-cal-' + days;
+  var hit = cache.get(key);
+  if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
   var start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - 1);
@@ -37,9 +47,6 @@ function doGet(e) {
   CalendarApp.getAllCalendars().forEach(function (cal) {
     if (cal.isHidden()) return;
     cal.getEvents(start, end).forEach(function (ev) {
-      try {
-        if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return;
-      } catch (err) {}
       var all = ev.isAllDayEvent();
       out.push({
         id: ev.getId(),
@@ -52,8 +59,67 @@ function doGet(e) {
       });
     });
   });
-  return ContentService.createTextOutput(JSON.stringify({ apex: 1, tz: tz, events: out.slice(0, 800) }))
-    .setMimeType(ContentService.MimeType.JSON);
+  var text = JSON.stringify({ apex: 2, tz: tz, events: out.slice(0, 800) });
+  if (text.length < 100000) cache.put(key, text, 300);
+  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+function json(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Only these sites, so the script can't be used to open anything else.
+var POST_SITES = /^https:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|vm\.tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch)\//i;
+var PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+function readPost(url) {
+  var out = { apex: 2, caption: '', author: '', title: '' };
+  if (!POST_SITES.test(url)) return out;
+  try {
+    var ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
+    if (ig) {
+      var html = get('https://www.instagram.com/p/' + ig[1] + '/embed/captioned/');
+      var cap = html.match(/class="Caption"[^>]*>([\s\S]*?)<div class="CaptionComments"/);
+      if (cap) {
+        var user = cap[1].match(/class="CaptionUsername"[^>]*>([^<]*)</);
+        out.author = user ? clean(user[1]) : '';
+        out.caption = clean(cap[1].replace(/<a[^>]*class="CaptionUsername"[^>]*>[^<]*<\/a>/, ''));
+      }
+      if (!out.caption) {
+        var j = html.match(/"edge_media_to_caption":\{"edges":\[\{"node":\{"text":"((?:[^"\\]|\\.)*)"/) || html.match(/\\"text\\":\\"((?:[^"\\]|\\\\.)*)\\"/);
+        if (j) out.caption = clean(JSON.parse('"' + j[1].replace(/\\\\/g, '\\') + '"'));
+      }
+    }
+    if (!out.caption) {
+      var page = get(url);
+      out.caption = meta(page, 'og:description') || meta(page, 'description');
+      out.title = meta(page, 'og:title');
+    }
+  } catch (err) {
+    out.error = String(err).slice(0, 200);
+  }
+  return out;
+}
+
+function get(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': PHONE, 'Accept-Language': 'en-US,en' } });
+  return res.getResponseCode() < 400 ? res.getContentText() : '';
+}
+
+function meta(html, name) {
+  var m = html.match(new RegExp('<meta[^>]+(?:property|name)="' + name + '"[^>]+content="([^"]*)"', 'i')) || html.match(new RegExp('<meta[^>]+content="([^"]*)"[^>]+(?:property|name)="' + name + '"', 'i'));
+  return m ? clean(m[1]) : '';
+}
+
+function clean(s) {
+  return String(s)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, function (_, n) { return String.fromCodePoint(Number(n)); })
+    .replace(/&#x([0-9a-f]+);/gi, function (_, n) { return String.fromCodePoint(parseInt(n, 16)); })
+    .replace(/&quot;/g, '"').replace(/&#039;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    .slice(0, 8000);
 }
 `;
 
@@ -142,7 +208,10 @@ export async function fetchGoogle(url, { timeout = GOOGLE_TIMEOUT_MS } = {}) {
     throw new Error(/accounts\.google|ServiceLogin|sign in/i.test(text) ? 'Google asked for a sign-in. Redeploy the script with “Who has access” set to Anyone.' : 'Google sent back something APEX can’t read. Redeploy the script and paste the new URL.');
   }
   if (!data || !Array.isArray(data.events)) throw new Error('The script answered, but without events. Make sure you pasted the whole APEX script.');
-  return data.events.map((x) => normalizeEvent(x, 'google')).filter(Boolean);
+  const list = data.events.map((x) => normalizeEvent(x, 'google')).filter(Boolean);
+  // Which version of the script answered (1 = calendar only, 2 = can also read social posts).
+  list.version = Number(data.apex) || 1;
+  return list;
 }
 
 // iPhone Calendar via the shortcut: "APEX-CAL:" then one event per line,

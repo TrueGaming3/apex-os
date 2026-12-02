@@ -2,6 +2,21 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Instagram recipe links
+**Fixed**
+- Importing a recipe from an Instagram link failed with a message about the fetch tool. Instagram blocks apps (and often Claude's web fetch) from opening posts. APEX now reads the post's caption first and only asks Claude to search the web when the caption doesn't have the recipe.
+
+**Added**
+- TikTok and YouTube links: the caption or title is read straight from their public embed info, no setup.
+- Instagram and Facebook links: read through your own Google helper script (the one Calendar uses). The script is now version 2 and can read a post's public caption. Settings › Calendar shows "Update your script" with 5 short steps when an older one is connected. Your link stays the same.
+- When a post still can't be read, the import sheet says why in plain words and offers Screenshots and Paste caption, plus a link to set up or update the Google helper.
+
+**Changed**
+- Google Calendar script (version 2) is faster: it no longer checks your RSVP on every event, which was one slow lookup per event, and it keeps its answer for 5 minutes so a retry comes back right away. Invites you declined now show on Home too.
+
+**Data (backward compatible)**
+- `calendar.sources.google.version` records which script version answered (1 if missing). No other changes.
+
 ## 2026-12-02: Google Calendar keeps syncing when Google is slow
 **Fixed**
 - After the first sync, Google Calendar could keep failing with "took too long". APEX gave Google's script only 20 seconds, and on a full calendar the script often needs longer. It now waits up to 90 seconds.

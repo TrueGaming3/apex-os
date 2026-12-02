@@ -3,7 +3,7 @@ import { CalendarDays, ChevronRight, RefreshCw, ClipboardPaste, Copy, Check, Eye
 import { useStore } from '../state/store.jsx';
 import { Card, CardHeader, Button, Sheet, Toggle, TextInput, Field, toast, confirmAsk, cx } from './ui.jsx';
 import { CopyChip, T } from '../tabs/insights/Settings.jsx';
-import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
+import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, GOOGLE_SCRIPT_VERSION, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
 import { addDays, daysBetween, fmtDay, fmtTime, todayKey } from '../lib/util.js';
 import { googleProblem } from '../lib/calendar.js';
 
@@ -38,6 +38,7 @@ export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
       let n = 0;
       updateMasterState((d) => {
         n = storeEvents(d, 'google', events);
+        d.calendar.sources.google.version = events.version;
       });
       if (!quiet) toast(`✅ Google Calendar: ${n} ${n === 1 ? 'event' : 'events'} synced`);
       return true;
@@ -343,6 +344,36 @@ function CopyScript() {
   );
 }
 
+// Older scripts only read the calendar. Version 2 also reads the caption of an
+// Instagram, TikTok, YouTube or Facebook post for recipe imports. Same URL after updating.
+function UpdateScript() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mb-3 rounded-2xl bg-signal/10 p-3">
+      <p className="text-foot font-semibold">Update your script to import recipes from Instagram</p>
+      <p className="mt-0.5 text-foot text-label2">Instagram blocks apps from reading posts. The new script reads the caption from Google&rsquo;s side. About 2 minutes, once, on your computer. Your link stays the same.</p>
+      {open ? (
+        <div className="mt-3 space-y-3">
+          <Steps
+            items={[
+              { text: <>Open <T>script.google.com</T> and click your APEX project.</>, copy: ['script.google.com'] },
+              { text: <>Select everything in the editor and delete it. Paste the new script (copy it below) and click the save icon.</> },
+              { text: <>Click <T>Deploy</T> › <T>Manage deployments</T>. Click the pencil, set <T>Version</T> to <T>New version</T>, and click <T>Deploy</T>.</> },
+              { text: <>Google asks to allow access again, because the script can now read public web pages. Click <T>Authorize access</T>, then <T>Advanced</T> › <T>Go to project</T> › <T>Allow</T>.</> },
+              { text: <>Come back here and tap <T>Sync now</T>. This note goes away when the new script answers.</> },
+            ]}
+          />
+          <CopyScript />
+        </div>
+      ) : (
+        <Button size="sm" variant="primary" className="mt-2" onClick={() => setOpen(true)}>
+          Show me how
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function CalendarSettings() {
   const { state, updateMasterState } = useStore();
   const cal = state.calendar || {};
@@ -369,6 +400,7 @@ export function CalendarSettings() {
       updateMasterState((d) => {
         d.calendar.googleUrl = url.trim();
         n = storeEvents(d, 'google', events);
+        d.calendar.sources.google.version = events.version;
       });
       setSteps(false);
       toast(`✅ Connected. ${n} ${n === 1 ? 'event' : 'events'} from Google Calendar.`);
@@ -414,6 +446,7 @@ export function CalendarSettings() {
             <p className="text-foot text-label2">
               {g?.count ?? 0} events from today to the next 6 weeks. New and changed events come in on their own each time you open APEX.
             </p>
+            {(g?.version || 1) < GOOGLE_SCRIPT_VERSION && <UpdateScript />}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" icon={RefreshCw} disabled={busy} onClick={() => syncGoogle(() => latest.current, updateMasterState, { quiet: false })}>
                 Sync now

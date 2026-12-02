@@ -18,6 +18,7 @@ import { compressImage } from '../../lib/image.js';
 import { AfterCookSheet } from './AfterCook.jsx';
 import { findInPantry, isStaple, makePantryItem, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
+import { SITE_NAME, postMaterial, readPost, socialSite } from '../../lib/social.js';
 import { fmtClock, uid } from '../../lib/util.js';
 
 const DIET_LABEL = { ...TAG_LABELS, ...Object.fromEntries([...DIET_FILTERS, ...LIB_DIETS].map((d) => [d.key, d.label])) };
@@ -772,6 +773,39 @@ export const toRecipe = (x, source) => ({
   importedAt: new Date().toISOString(),
 });
 
+// Shown when a social post couldn't be read. Plain words, the two ways that
+// always work, and (for Instagram) how to make links work every time.
+function SocialHelp({ err, onMode, onSetup }) {
+  const name = SITE_NAME[err.site] || 'That site';
+  const read = !!err.post?.caption;
+  const ig = err.site === 'instagram' || err.site === 'facebook';
+  return (
+    <div className="rounded-2xl bg-ember/10 p-3 text-foot">
+      <p className="font-semibold text-ember">{read ? 'The recipe isn’t in this post' : `${name} didn’t let APEX open this post`}</p>
+      <p className="mt-0.5 text-label2">
+        {read
+          ? 'APEX read the caption, but it doesn’t list the ingredients and steps, and Claude couldn’t find the creator’s written recipe online.'
+          : `${name} blocks apps from reading posts, so Claude couldn’t see the recipe.`}
+      </p>
+      <p className="mt-1.5 text-white">{read ? 'If the recipe is in the video, screenshot the parts that show it.' : `In ${name}, tap “more” under the post so the whole caption shows, take a screenshot, and send it here. Or copy the caption and paste it.`}</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button size="sm" icon={ImagePlus} onClick={() => onMode('photos')}>
+          Screenshots
+        </Button>
+        <Button size="sm" icon={Type} onClick={() => onMode('text')}>
+          Paste caption
+        </Button>
+      </div>
+      {ig && (err.post?.needsScript || err.post?.needsUpdate) && (
+        <button type="button" onClick={onSetup} className="mt-2 flex min-h-[44px] w-full items-center gap-2 text-left text-foot font-semibold text-[#64B5FF]">
+          <span className="flex-1">{err.post.needsUpdate ? `Update your Google script so ${name} links work every time (2 minutes, once)` : `Make ${name} links work every time with your free Google helper (5 minutes, once)`}</span>
+          <ChevronRight size={16} className="shrink-0" aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ImportSheet({ req, onClose, onSaved }) {
   const { state, updateMasterState } = useStore();
   const { go } = useUI();
@@ -810,15 +844,42 @@ function ImportSheet({ req, onClose, onSaved }) {
     setErr(null);
     setStartedAt(Date.now());
     const key = state.settings.apiKey;
+    const site = kind === 'link' ? socialSite(input.url) : null;
+    let post = null;
     try {
       let material = input.text || '';
+      let x = null;
       if (kind === 'link') {
         setPhase('finding');
-        material = await findRecipeText({ apiKey: key, url: input.url, signal: ctrl.signal });
+        // Social posts: read the caption first (TikTok/YouTube directly, Instagram
+        // through the Google helper script). Often the whole recipe is in it.
+        if (site) post = await readPost(input.url, { googleUrl: state.calendar?.googleUrl || '', signal: ctrl.signal });
+        if (post?.caption && post.caption.length >= 60) {
+          setPhase('writing');
+          const fromCaption = await rewriteRecipe({ apiKey: key, text: postMaterial(post, input.url), images: [], sourceUrl: input.url, signal: ctrl.signal });
+          if (fromCaption.found && fromCaption.steps?.length && fromCaption.ingredients?.length) x = fromCaption;
+          else setPhase('finding');
+        }
+        if (!x) {
+          try {
+            material = await findRecipeText({ apiKey: key, url: input.url, post: post && (post.caption || post.title) ? postMaterial(post, input.url) : '', signal: ctrl.signal });
+          } catch (e) {
+            // A blocked social post: explain it plainly and offer the other ways in.
+            if (site && !['aborted', 'nokey', 'auth', 'rate', 'network', 'server'].includes(e.kind)) throw Object.assign(new Error(e.message), { kind: 'social', site, post });
+            throw e;
+          }
+        }
       }
-      setPhase('writing');
-      const x = await rewriteRecipe({ apiKey: key, text: material, images: input.images || [], sourceUrl: input.url || '', signal: ctrl.signal });
+      if (!x) {
+        setPhase('writing');
+        x = await rewriteRecipe({ apiKey: key, text: material, images: input.images || [], sourceUrl: input.url || '', signal: ctrl.signal });
+      }
       if (!x.found || !x.steps?.length || !x.ingredients?.length) {
+        if (site) {
+          setErr({ kind: 'social', site, post, message: x.problem || '' });
+          setPhase(null);
+          return;
+        }
         setErr({ kind: 'notfound', message: x.problem || 'That didn’t include a full recipe with ingredients and steps.' });
         setPhase(null);
         return;
@@ -833,7 +894,7 @@ function ImportSheet({ req, onClose, onSaved }) {
     } catch (e) {
       setPhase(null);
       if (e.kind === 'aborted') return;
-      setErr({ kind: e.kind || 'error', message: e.message || 'Import failed. Try again.' });
+      setErr({ kind: e.kind || 'error', site: e.site, post: e.post, message: e.message || 'Import failed. Try again.' });
     }
   };
 
@@ -912,7 +973,8 @@ function ImportSheet({ req, onClose, onSaved }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {err && (
+          {err?.kind === 'social' && <SocialHelp err={err} onMode={(m) => { setMode(m); setErr(null); }} onSetup={() => { onClose(); go('more', 'calendar'); }} />}
+          {err && err.kind !== 'social' && (
             <div className={cx('rounded-2xl p-3 text-foot', err.kind === 'notfound' ? 'bg-ember/10' : 'bg-flare/10 text-flare')}>
               {err.kind === 'notfound' ? (
                 <>
