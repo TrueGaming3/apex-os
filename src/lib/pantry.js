@@ -68,44 +68,115 @@ export function makePantryItem(fields) {
 
 // ---------- matching pantry items to recipe ingredients ----------
 
-const IGNORE = new Set(['a', 'an', 'the', 'of', 'and', 'or', 'with', 'fresh', 'large', 'small', 'medium', 'boneless', 'skinless', 'plain', 'low', 'fat', 'lowfat', 'reduced', 'whole', 'organic', 'raw', 'dry', 'dried', 'ground', 'chopped', 'sliced', 'diced', 'minced', 'baby', 'ripe', 'lean', 'natural', 'extra', 'virgin', 'unsalted', 'salted', 'free', 'range', 'mixed', 'pure', 'light', 'nonfat', 'skim', 'percent', 'bag', 'pack', 'can', 'canned', 'jar']);
+// Words that don't change what the food is ("fresh", "large", "chopped").
+const IGNORE = new Set(['a', 'an', 'the', 'of', 'and', 'with', 'fresh', 'large', 'small', 'medium', 'boneless', 'skinless', 'plain', 'low', 'fat', 'lowfat', 'reduced', 'whole', 'organic', 'raw', 'dry', 'dried', 'chopped', 'sliced', 'diced', 'minced', 'baby', 'ripe', 'lean', 'natural', 'extra', 'virgin', 'unsalted', 'salted', 'free', 'range', 'mixed', 'pure', 'light', 'nonfat', 'skim', 'percent', 'bag', 'pack', 'can', 'canned', 'jar', 'more', 'few', 'drop', 'pinch', 'dash', 'splash', 'coarse', 'coarsely', 'flaky', 'toasted', 'shredded', 'grated', 'packed', 'cooked', 'leftover', 'optional']);
 // Words that turn one food into a different product (garlic vs garlic powder).
-const CHANGES_MEANING = new Set(['powder', 'sauce', 'paste', 'juice', 'milk', 'flour', 'oil', 'vinegar', 'stock', 'broth', 'seasoning', 'syrup', 'extract', 'flakes', 'butter', 'chips', 'bar', 'bars', 'cream', 'cheese', 'yogurt', 'peanut', 'almond', 'cashew', 'coconut', 'soy', 'oat', 'apple', 'bread', 'noodle', 'cake', 'cookie', 'cracker', 'dressing', 'spread', 'jam', 'ice', 'frozen', 'smoothie', 'drink', 'soda', 'water', 'protein', 'powdered']);
+const CHANGES_MEANING = new Set(['powder', 'sauce', 'paste', 'juice', 'milk', 'flour', 'oil', 'vinegar', 'stock', 'broth', 'seasoning', 'syrup', 'extract', 'flake', 'butter', 'chip', 'bar', 'cream', 'cheese', 'yogurt', 'peanut', 'almond', 'cashew', 'coconut', 'soy', 'oat', 'apple', 'bread', 'noodle', 'cake', 'cookie', 'cracker', 'dressing', 'spread', 'jam', 'ice', 'frozen', 'smoothie', 'drink', 'soda', 'water', 'protein', 'powdered']);
+// Words that make a different thing you'd buy separately (sugar vs brown sugar,
+// onion vs green onion, pepper vs bell pepper, rice vs cauliflower rice).
+const QUALIFIERS = new Set(['ground', 'sweet', 'brown', 'green', 'smoked', 'condensed', 'sweetened', 'evaporated', 'bell', 'cayenne', 'chipotle', 'jalapeno', 'sour', 'cottage', 'sun', 'cauliflower', 'broccoli', 'red', 'white', 'wild', 'instant', 'self', 'rising', 'bread', 'cake', 'pastry', 'corn', 'rice', 'egg', 'wheat', 'almond', 'wine', 'balsamic', 'crushed', 'pepperoncini', 'banana', 'poblano', 'serrano', 'habanero', 'chili', 'chile', 'hot', 'cotija', 'swis', 'blue', 'goat', 'mozzarella', 'parmesan', 'feta', 'ricotta', 'string', 'pepper', 'celery', 'garlic', 'onion', 'seasoned', 'truffle', 'pasta', 'coconut']);
+// "Chicken" in the pantry covers "chicken breast" or "chicken thighs".
+const PROTEINS = new Set(['chicken', 'beef', 'pork', 'turkey', 'lamb', 'salmon', 'shrimp', 'tuna', 'fish', 'cod', 'tilapia', 'steak']);
+const CUTS = new Set(['breast', 'thigh', 'wing', 'drumstick', 'tenderloin', 'tender', 'fillet', 'filet', 'steak', 'chop', 'loin', 'leg', 'belly', 'shoulder', 'roast', 'cutlet', 'strip', 'cube', 'piece']);
+// "Ground" matters for meat (ground beef vs steak) but not for spices
+// (ground cumin is just cumin).
+const MEATS = new Set(['beef', 'chicken', 'pork', 'turkey', 'lamb', 'bison', 'venison', 'veal', 'sausage', 'meat']);
+// White and black aren't qualifiers for pepper, beans or rice you'd keep anyway.
+const SOFT = new Set(['white', 'red']);
 
-const sing = (w) => w.replace(/(ies)$/, 'y').replace(/(oes)$/, 'o').replace(/([^s])s$/, '$1');
-export const tokens = (s = '') =>
+const sing = (w) => (w.length > 3 ? w.replace(/(ies)$/, 'y').replace(/(oes)$/, 'o').replace(/([^s])s$/, '$1') : w);
+
+// The food part of an ingredient line: drop notes after the first comma
+// ("chicken breast, cut into strips") and anything in brackets.
+const mainPhrase = (s = '') => {
+  const parts = s.replace(/\(.*?\)/g, ' ').replace(/\s+(in|packed in)\s+.*$/i, '').split(',');
+  // "boneless, skinless chicken breasts": skip leading parts that are only describing words.
+  for (const part of parts) if (rawTokens(part).some((w) => !IGNORE.has(w))) return part;
+  return parts[0] || '';
+};
+const rawTokens = (s = '') =>
   s
     .toLowerCase()
-    .replace(/\(.*?\)/g, ' ')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/garlic cloves?/g, 'garlic')
     .replace(/[^a-z\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
-    .map(sing)
-    .filter((w) => !IGNORE.has(w) && w.length > 1);
+    .map(sing);
 
+// "Cheddar cheese" and "shredded cheddar" are the same; "cream cheese" isn't cheese you grate.
+const KEEP_CHEESE = new Set(['cream', 'cottage', 'string', 'goat', 'blue']);
+export const tokens = (s = '') => {
+  let all = rawTokens(mainPhrase(s)).filter((w) => w.length > 1);
+  const n = all.length;
+  if (n > 1 && all[n - 1] === 'cheese' && !KEEP_CHEESE.has(all[n - 2])) all = all.slice(0, -1);
+  const meat = all.some((w) => MEATS.has(w));
+  return all.filter((w) => w !== 'or' && !IGNORE.has(w) && (w !== 'ground' || meat));
+};
+
+// "butter or ghee", "chicken broth/stock" -> each choice on its own.
+const choices = (s = '') => {
+  const main = mainPhrase(s);
+  const alts = main.split(/\s+or\s+|\//i).map((x) => x.trim()).filter(Boolean);
+  if (alts.length < 2) return [main];
+  // "chicken or vegetable broth" means chicken broth, not chicken.
+  const last = alts[alts.length - 1].split(/\s+/);
+  const head = last[last.length - 1];
+  return alts.map((a, i) => (i < alts.length - 1 && last.length > 1 && !/\s/.test(a) && a.toLowerCase() !== head.toLowerCase() ? `${a} ${head}` : a));
+};
+
+// Does `big` describe the same food as `small`, just more specifically?
 function covers(big, small) {
-  if (!small.length) return false;
+  if (!small.length || small.length > big.length) return false;
   if (!small.every((w) => big.includes(w))) return false;
   const extra = big.filter((w) => !small.includes(w));
-  return !extra.some((w) => CHANGES_MEANING.has(w));
+  if (extra.some((w) => CHANGES_MEANING.has(w) || (QUALIFIERS.has(w) && !SOFT.has(w)))) return false;
+  const head = big[big.length - 1];
+  if (head === small[small.length - 1]) return true;
+  // One protein word covers its cuts: "chicken" -> "chicken thighs".
+  return small.length === 1 && PROTEINS.has(small[0]) && CUTS.has(head);
 }
+
+const same = (a, b) => a.length && b.length && (covers(a, b) || covers(b, a));
 
 export function pantryMatches(pantryItem, ingredientName) {
   const a = tokens(pantryItem.item || pantryItem.name);
-  const b = tokens(ingredientName);
-  if (!a.length || !b.length) return false;
-  return covers(a, b) || covers(b, a);
+  if (!a.length) return false;
+  return choices(ingredientName).some((c) => same(a, tokens(c)));
 }
 
-export const findInPantry = (pantry, ingredientName) => pantry.find((p) => pantryMatches(p, ingredientName)) || null;
+// Leftovers are cooked meals, not ingredients, so they never count as having
+// an ingredient ("teriyaki chicken bowls" isn't chicken for a new recipe).
+export const findInPantry = (pantry, ingredientName) => (pantry || []).find((p) => !p.leftover && pantryMatches(p, ingredientName)) || null;
 
-// Salt, pepper, oils, spices and water are assumed to be on hand.
-const STAPLE = /^(salt|black pepper|salt and black pepper|water|ice cubes|olive oil|avocado oil|cooking oil)$/i;
-export const isStaple = (ing) => ing.have || ing.aisle === 'spices' || STAPLE.test((ing.item || '').trim());
+// ---------- basics you always have ----------
+
+// Assumed to be in every kitchen, so they never show as missing and never go
+// on the grocery list. Editable in Pantry > Basics I always have. Anything
+// more unusual (smoked paprika, garam masala, sesame oil) shows as needed
+// unless it's actually in the pantry.
+export const DEFAULT_BASICS = ['salt', 'black pepper', 'water', 'ice cubes', 'butter', 'olive oil', 'vegetable oil', 'canola oil', 'cooking oil', 'avocado oil', 'cooking spray', 'sugar', 'all-purpose flour', 'garlic powder', 'onion powder', 'paprika', 'chili powder', 'ground cumin', 'dried oregano', 'ground cinnamon', 'red pepper flakes'];
+
+export const basicsOf = (state) => (Array.isArray(state?.basics) ? state.basics : DEFAULT_BASICS);
+
+// True when every part of the ingredient is a basic ("salt and black pepper").
+export function isBasic(basics = DEFAULT_BASICS, name = '') {
+  const parts = mainPhrase(name).split(/\s+and\s+|\s*&\s*/i).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  return parts.every((part) => basics.some((b) => pantryMatches({ item: b }, part)));
+}
+
+// Ingredients you don't need to check or buy: marked "have" on the recipe, or
+// one of your basics. Older callers that pass no list get the defaults.
+export const isStaple = (ing, basics = DEFAULT_BASICS) => !!ing.have || isBasic(basics, ing.item || '');
+
+// What to leave off a shopping trip: basics, and anything already in the pantry.
+export const shopSkip = (pantry, basics) => (ing) => isStaple(ing, basics) || !!findInPantry(pantry, ing.item);
 
 // How much of a recipe the pantry covers.
-export function recipeCoverage(recipe, pantry) {
-  const ings = (recipe.ingredients || []).filter((i) => !isStaple(i));
+export function recipeCoverage(recipe, pantry, basics = DEFAULT_BASICS) {
+  const ings = (recipe.ingredients || []).filter((i) => !isStaple(i, basics));
   const have = [];
   const missing = [];
   for (const i of ings) (findInPantry(pantry, i.item) ? have : missing).push(i);

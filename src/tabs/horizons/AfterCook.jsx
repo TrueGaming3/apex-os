@@ -4,7 +4,7 @@ import { useStore } from '../../state/store.jsx';
 import { Sheet, Button, IconBtn, Segmented, toast, cx } from '../../components/ui.jsx';
 import { addFoodItems } from '../../components/food.jsx';
 import { fmtAmount, scaleIngredient } from '../../lib/kitchen.js';
-import { convertFor, findInPantry, isStaple, makePantryItem, restock, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, convertFor, findInPantry, isStaple, makePantryItem, restock, usablePantry } from '../../lib/pantry.js';
 import { addDays, todayKey } from '../../lib/util.js';
 
 // Shown when you tap Finish in cook mode: log it, save leftovers, and take
@@ -23,7 +23,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
     const pantry = usablePantry(state.pantry || []);
     const out = [];
     for (const ing of r.ingredients) {
-      if (isStaple(ing)) continue;
+      if (isStaple(ing, basicsOf(state))) continue;
       const p = findInPantry(pantry, ing.item);
       if (!p || out.some((o) => o.p.id === p.id)) continue;
       const used = scaleIngredient(ing, factor);

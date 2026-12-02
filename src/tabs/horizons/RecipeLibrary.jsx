@@ -6,7 +6,7 @@ import {
 import { useStore } from '../../state/store.jsx';
 import { Button, IconBtn, Segmented, Sheet, TextInput, Chip, Empty, toast, cx } from '../../components/ui.jsx';
 import { addIngredientsToGrocery, ovenTemp } from '../../lib/kitchen.js';
-import { findInPantry, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, shopSkip, usablePantry } from '../../lib/pantry.js';
 import { LIB_CATS, LIB_DIETS, LIB_SORTS, fmtMinutes, findRecipe, isSaved, prepOrder, saveLibraryRecipe, searchLibrary, storageLabel, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 
@@ -353,12 +353,12 @@ export function PrepHost() {
     });
   const shop = () => {
     const pantry = usablePantry(state.pantry || []);
-    const skip = (ing) => !!findInPantry(pantry, ing.item);
+    const skip = shopSkip(pantry, basicsOf(state));
     updateMasterState((d) => {
       for (const i of items) addIngredientsToGrocery(d, i.r.ingredients || [], i.r.name, i.servings / (i.r.servings || 1), skip);
       if (d.prepSession) d.prepSession.shopped = true;
     });
-    toast(`Added everything for ${portions} portions to your grocery list, combined and skipping what's in your pantry`);
+    toast(`Added everything for ${portions} portions to your grocery list, combined and skipping basics and what's in your pantry`);
   };
   const finish = () => {
     const before = structuredClone(state.prepSession);

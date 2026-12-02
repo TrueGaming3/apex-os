@@ -11,7 +11,7 @@ import { addDays, avg, daysBetween, lastNDays, parseKey, sum, timeNow, todayKey,
 import { nextDate } from './recur.js';
 import { makeTask, loadMinutes } from './tasks.js';
 import { addIngredientsToGrocery, groceryKey, guessAisle, isOut } from './kitchen.js';
-import { findInPantry, makePantryItem, missingStaples, restock, usablePantry, isStaple, isStapleItem } from './pantry.js';
+import { basicsOf, findInPantry, makePantryItem, missingStaples, restock, usablePantry, isStaple, isStapleItem } from './pantry.js';
 import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upkeepStatus, SLOTS } from './life.js';
 import { findRecipe, isLibraryId, myRecipes } from './recipes.js';
 import { nudge as gameNudge } from './game.js';
@@ -162,8 +162,9 @@ const AUTO = {
   planShop(d, { today }) {
     if (!modOn(d, 'macrosAndMFP')) return [];
     const pantry = usablePantry(d.pantry || []);
-    // Salt, pepper, spices and the like are assumed to be at home.
-    const skip = (ing) => !!findInPantry(pantry, ing.item) || (isStaple(ing) && !isStapleItem(d.staples || [], ing.item));
+    // Your basics (salt, butter, oil...) are assumed to be at home, unless you
+    // also track one as always in stock, which restocks it separately.
+    const skip = (ing) => !!findInPantry(pantry, ing.item) || (isStaple(ing, basicsOf(d)) && !isStapleItem(d.staples || [], ing.item));
     const out = [];
     for (let i = 0; i < 7; i++) {
       const k = addDays(today, i);

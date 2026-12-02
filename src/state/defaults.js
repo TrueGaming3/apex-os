@@ -206,6 +206,7 @@ export const defaultState = () => {
     prepSession: null, // { id, items: [{ id, servings }], createdAt, shopped, done: {} } the meal-prep session being planned
     pantry: [],
     staples: [],
+    basics: null, // things you always have (salt, butter, oil); null = the starter list in lib/pantry.js DEFAULT_BASICS
     mealPlan: {},
     gyms: [home],
     activeGymId: home.id,
