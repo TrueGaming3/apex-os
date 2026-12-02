@@ -188,7 +188,7 @@ export function storeEvents(draft, source, events, today = todayKey()) {
   const others = (cal.events || []).filter((e) => e.source !== source);
   cal.events = [...others, ...fresh].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).slice(0, MAX_EVENTS);
   const now = new Date().toISOString();
-  cal.sources[source] = { ...(cal.sources[source] || {}), lastSync: now, lastTry: now, count: fresh.length, error: '' };
+  cal.sources[source] = { ...(cal.sources[source] || {}), lastSync: now, lastTry: now, count: fresh.length, error: '', fails: 0 };
   // Forget "not a duplicate" choices for events that are long gone.
   const keys = new Set(cal.events.map((e) => e.key));
   for (const k of Object.keys(cal.keep || {})) if (!keys.has(k) && cal.keep[k] < from) delete cal.keep[k];

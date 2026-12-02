@@ -3,8 +3,9 @@ import { CalendarDays, ChevronRight, RefreshCw, ClipboardPaste, Copy, Check, Eye
 import { useStore } from '../state/store.jsx';
 import { Card, CardHeader, Button, Sheet, Toggle, TextInput, Field, toast, confirmAsk, cx } from './ui.jsx';
 import { CopyChip, T } from '../tabs/insights/Settings.jsx';
-import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, googleProblem, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
+import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
 import { addDays, daysBetween, fmtDay, fmtTime, todayKey } from '../lib/util.js';
+import { googleProblem } from '../lib/calendar.js';
 
 const AWAIT_KEY = 'apex_await_calendar';
 const dayLabel = (k, today = todayKey()) => {
@@ -37,7 +38,6 @@ export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
       let n = 0;
       updateMasterState((d) => {
         n = storeEvents(d, 'google', events);
-        d.calendar.sources.google.fails = 0;
       });
       if (!quiet) toast(`✅ Google Calendar: ${n} ${n === 1 ? 'event' : 'events'} synced`);
       return true;
