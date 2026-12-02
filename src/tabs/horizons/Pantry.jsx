@@ -15,6 +15,7 @@ import { compressImage } from '../../lib/image.js';
 import { dayTotals, targets } from '../../state/derive.js';
 import { addDays, todayKey, uid } from '../../lib/util.js';
 import { toRecipe } from './Kitchen.jsx';
+import { drinkFromProduct, drinkLine } from '../../lib/alcohol.js';
 
 const Spin = (props) => <LoaderCircle {...props} className="animate-spin" />;
 const LOC_ICON = { fridge: Refrigerator, freezer: Snowflake, cupboard: Archive };
@@ -535,8 +536,18 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     scanNext();
   };
 
+  const logDrink = () => {
+    const pr = result?.product;
+    if (!pr?.drink) return;
+    const item = drinkFromProduct(pr, servings);
+    updateMasterState((d) => addFoodItems(d, [item]));
+    toast(`Logged ${item.name} under Alcohol`);
+    onClose();
+  };
+
   const logScanned = () => {
     const pr = result?.product;
+    if (pr?.drink && state.settings.enabledModules.alcoholTracker !== false) return logDrink();
     if (!pr?.nutrition) return;
     const n = pr.nutrition;
     updateMasterState((d) => addFoodItems(d, [{ name: pr.brand ? `${pr.name} (${pr.brand})` : pr.name, portion: n.basis === '100g' ? '100 g' : n.portion, qty: servings, kcal: n.kcal, p: n.p, c: n.c, f: n.f, grade: pr.grade ? { score: pr.grade.score, color: pr.grade.color } : null, source: 'barcode' }]));
@@ -612,7 +623,22 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
               </div>
             </div>
             {purpose === 'log' ? (
-              p?.nutrition ? (
+              p?.drink && state.settings.enabledModules.alcoholTracker !== false ? (
+                (() => {
+                  const dr = drinkFromProduct(p, servings);
+                  return (
+                    <>
+                      <div className="mb-3 rounded-2xl bg-ember/10 p-3">
+                        <p className="font-round text-headline tabular-nums">
+                          {Math.round(dr.kcal * servings)} kcal <span className="text-label2">C {Math.round(dr.c * servings)}</span>
+                        </p>
+                        <p className="text-cap text-label2">{drinkLine(dr)}{p.nutrition?.basis === 'serving' && p.drink.oz ? '' : '. Calories estimated from size and alcohol %'}</p>
+                      </div>
+                      <QtyStepper value={servings} onChange={setServings} label="How many" by={0.5} />
+                    </>
+                  );
+                })()
+              ) : p?.nutrition ? (
                 <>
                   {(p.grade || p.ingredients) && <ProductFacts p={{ ...p, nutrition: null }} />}
                   <div className="mb-3 rounded-2xl bg-pill p-3">
@@ -636,8 +662,8 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
           <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-white/10 px-5 pb-3 pt-3">
             <Button onClick={scanNext}>{purpose === 'log' ? 'Scan another' : 'Skip'}</Button>
             {purpose === 'log' ? (
-              <Button variant="vital" icon={Utensils} disabled={!p?.nutrition} onClick={logScanned}>
-                Add to today
+              <Button variant="vital" icon={Utensils} disabled={!p?.nutrition && !(p?.drink && state.settings.enabledModules.alcoholTracker !== false)} onClick={logScanned}>
+                {p?.drink && state.settings.enabledModules.alcoholTracker !== false ? 'Add to Alcohol' : 'Add to today'}
               </Button>
             ) : (
               <Button variant="primary" icon={Plus} disabled={!f.name.trim()} onClick={addItem}>

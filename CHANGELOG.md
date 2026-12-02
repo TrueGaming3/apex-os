@@ -2,6 +2,23 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Alcohol in Calories (scan, tap or tell)
+**Added**
+- An Alcohol section inside Food › Fuel › Calories, under today's food log. It shows drinks today, calories from drinks, and standard drinks over the last 7 days against a weekly limit (bar turns orange at 80% and red when over, plus how many of the 7 days were alcohol-free).
+- One-tap drinks: beer, light beer, glass of wine, shot, mixed drink, hard seltzer. Each one has Undo. "Add" opens a drink sheet (kind, name, size in fl oz, alcohol %, carbs, how many). Calories fill themselves in from size, alcohol % and carbs until you type your own.
+- Scanning: the AI scanner has a new "Drink or bottle" mode that reads a can, bottle, label, glass or cocktail. Meal photos and nutrition labels also spot drinks and send them to Alcohol. Barcode scans of beer, wine and spirits (from Open Food Facts) go to Alcohol too, with calories estimated when the label has none, which is common for alcohol.
+- Tell APEX understands drinks ("had three Coors Lights and some wings"): drinks show up as their own Alcohol items with the count and standard drinks, food stays food.
+- Autopilot, 3 new suggestions (53 rules now): weekly drink limit (at 80% and when over), water between drinks (after 2 drinks in a day, one tap adds 16 oz), and a morning-after card after 3+ drinks (water first, and an easier workout if readiness is low). Drinks are never turned into automatic favorites or offered as "your usual".
+- Weekly limit setting (slider button in the Alcohol section). Default follows the US low-risk guideline: 14 a week for men, 7 for women. 0 turns it off.
+- CSV export: two new columns at the end, `Alcohol_Drinks` and `Alcohol_kcal`.
+- Switchboard: a new Alcohol module (on by default).
+- Demo data: drinks on weekend nights, a weeknight glass of wine, 3 drinks yesterday and 2 glasses of wine today, so the Alcohol section and all three Autopilot cards can be seen. A light beer favorite is added too. "Remove demo data" takes it all back out.
+
+**Data (backward compatible)**
+- Drinks are saved as normal items in `days[date].food` with one extra field, `alcohol: { type, oz, abv, std }`. Their calories and carbs count in every total that already existed. Older food items have no `alcohol` field and are unchanged. No migration is needed.
+- New `profile.drinkLimit` (null = use the guideline), filled in by the default merge.
+- New module key `alcoholTracker`. Turning it off hides the section, and drinks then show in the normal food log, so nothing disappears.
+
 ## 2026-12-02: Calendar on Home (Google and iPhone), without duplicates
 **Added**
 - Settings › Calendar. Google Calendar syncs on its own after a one-time, 5-minute setup: paste a small read-only script at script.google.com, deploy it as a web app, and paste its link into APEX. APEX then fetches every calendar on open and every 15 minutes while open.

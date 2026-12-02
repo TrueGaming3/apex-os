@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ImageUp, ScanLine, Utensils, Store, FlaskConical, Minus, Plus, ShoppingBasket, Check, Star, Trash2, KeyRound } from 'lucide-react';
+import { Camera, ImageUp, ScanLine, Utensils, Store, FlaskConical, Minus, Plus, ShoppingBasket, Check, Star, Trash2, KeyRound, Wine } from 'lucide-react';
 import { useStore, ensureDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Sheet, Button, Field, TextInput, NumInput, Toggle, IconBtn, Ring, toast, cx } from './ui.jsx';
@@ -7,6 +7,7 @@ import { compressImage } from '../lib/image.js';
 import { scanImage, SCAN_MODES } from '../lib/claude.js';
 import { fmt, timeNow, todayKey, uid } from '../lib/util.js';
 import { endFastOnFood } from '../lib/autopilot.js';
+import { makeDrink, stdDrinks, estimateKcal, fmtDrinks } from '../lib/alcohol.js';
 
 // React may run an update twice; only announce an ended fast once.
 let fastToastFor = null;
@@ -35,7 +36,7 @@ export function addFoodItems(draft, items, key = todayKey()) {
   }
   const day = ensureDay(draft, key);
   for (const it of items) {
-    day.food.push({ id: uid(), time: timeNow(), qty: 1, grade: null, source: 'manual', portion: '', ...it });
+    day.food.push({ time: timeNow(), qty: 1, grade: null, source: 'manual', portion: '', ...it, id: it.id || uid() });
   }
 }
 
@@ -104,15 +105,15 @@ export function FoodEntrySheet({ open, onClose, item }) {
   );
 }
 
-export function QtyStepper({ value = 1, onChange, label = 'Servings' }) {
-  const step = (d) => onChange(Math.max(0.25, Math.round(((value || 1) + d) * 4) / 4));
+export function QtyStepper({ value = 1, onChange, label = 'Servings', by = 0.25 }) {
+  const step = (d) => onChange(Math.max(by, Math.round(((value || 1) + d) * 4) / 4));
   return (
     <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
       <span className="text-body">{label}</span>
       <div className="flex items-center">
-        <IconBtn icon={Minus} label="Less" filled={false} onClick={() => step(-0.25)} />
+        <IconBtn icon={Minus} label="Less" filled={false} onClick={() => step(-by)} />
         <span className="w-12 text-center font-round text-[20px] font-bold tabular-nums">{fmt(value, 2)}</span>
-        <IconBtn icon={Plus} label="More" filled={false} onClick={() => step(0.25)} />
+        <IconBtn icon={Plus} label="More" filled={false} onClick={() => step(by)} />
       </div>
     </div>
   );
@@ -120,9 +121,20 @@ export function QtyStepper({ value = 1, onChange, label = 'Servings' }) {
 
 // ---------- AI scanner ----------
 
-const MODE_ICONS = { meal: Utensils, label: ScanLine, ingredients: FlaskConical, menu: Store };
+const MODE_ICONS = { meal: Utensils, label: ScanLine, drink: Wine, ingredients: FlaskConical, menu: Store };
+const LIST_MODES = ['meal', 'label', 'drink'];
 
-export function ScannerSheet({ open, onClose }) {
+// A scanned item becomes a drink when Claude gave it an alcohol %. The scan's
+// own calories win; the estimate only fills in when the label had none.
+function scannedToLog(i, mode) {
+  const drink = mode === 'drink' || Number(i.abv) > 0;
+  if (!drink) return { name: i.name, portion: i.portion, kcal: i.kcal, p: i.p, c: i.c, f: i.f, qty: i.qty, source: 'scan' };
+  const { id, time, ...d } = makeDrink({ name: i.name, type: i.type, oz: i.oz, abv: i.abv, kcal: i.kcal, c: i.c, qty: i.qty, source: 'scan' });
+  if (mode !== 'drink') Object.assign(d, { p: Math.round(i.p || 0), f: Math.round(i.f || 0) });
+  return d;
+}
+
+export function ScannerSheet({ open, onClose, initialMode = null }) {
   const { state, updateMasterState } = useStore();
   const { go } = useUI();
   const [mode, setMode] = useState(null);
@@ -135,6 +147,7 @@ export function ScannerSheet({ open, onClose }) {
   const libRef = useRef(null);
 
   useEffect(() => {
+    if (open && initialMode) setMode(initialMode);
     if (!open) {
       setMode(null);
       setImg(null);
@@ -153,7 +166,8 @@ export function ScannerSheet({ open, onClose }) {
     setResult(null);
     try {
       const r = await scanImage({ apiKey: state.settings.apiKey, model: state.settings.model, mode: m, image, context: ctx });
-      if (m === 'meal' || m === 'label') r.items = (r.items || []).map((it) => ({ ...it, id: uid(), qty: 1, keep: true }));
+      if (LIST_MODES.includes(m)) r.items = (r.items || []).map((it) => ({ ...it, id: uid(), qty: 1, keep: true }));
+      if (m === 'drink') r.items = r.items.map((it) => ({ ...it, kcal: it.kcal > 0 ? it.kcal : estimateKcal(it), portion: `${it.oz} oz, ${it.abv}%`, p: 0, f: 0 }));
       setResult(r);
     } catch (e) {
       setErr(e.message || 'Scan failed. Try again.');
@@ -176,10 +190,11 @@ export function ScannerSheet({ open, onClose }) {
   };
 
   const addItems = () => {
-    const items = result.items.filter((i) => i.keep && i.qty > 0).map((i) => ({ name: i.name, portion: i.portion, kcal: i.kcal, p: i.p, c: i.c, f: i.f, qty: i.qty, source: 'scan' }));
+    const items = result.items.filter((i) => i.keep && i.qty > 0).map((i) => scannedToLog(i, mode));
     if (!items.length) return;
     updateMasterState((d) => addFoodItems(d, items));
-    toast(`Added ${items.length} ${items.length === 1 ? 'item' : 'items'} to today`);
+    const drinks = items.filter((i) => i.alcohol).length;
+    toast(drinks === items.length ? `Added ${drinks} ${drinks === 1 ? 'drink' : 'drinks'} to Alcohol` : `Added ${items.length} ${items.length === 1 ? 'item' : 'items'} to today${drinks ? `, ${drinks} under Alcohol` : ''}`);
     onClose();
   };
 
@@ -207,7 +222,7 @@ export function ScannerSheet({ open, onClose }) {
         </div>
       ) : !mode ? (
         <div className="grid grid-cols-2 gap-2">
-          {Object.entries(SCAN_MODES).map(([k, m]) => {
+          {Object.entries(SCAN_MODES).filter(([k]) => k !== 'drink' || state.settings.enabledModules.alcoholTracker !== false).map(([k, m]) => {
             const I = MODE_ICONS[k];
             return (
               <button key={k} type="button" onClick={() => setMode(k)} className="flex min-h-[132px] flex-col justify-between rounded-[20px] bg-pill p-3 text-left active:scale-[0.97]">
@@ -253,9 +268,10 @@ export function ScannerSheet({ open, onClose }) {
             </div>
           )}
 
-          {result && (mode === 'meal' || mode === 'label') && (
+          {result && LIST_MODES.includes(mode) && (
             <>
               {result.notes && <p className="text-foot text-label2">{result.notes}</p>}
+              {!result.items.length && <p className="rounded-2xl bg-pill p-3 text-center text-foot text-label2">Nothing found to log. Try a closer photo of the label or glass.</p>}
               <ul className="space-y-2">
                 {result.items.map((it) => (
                   <li key={it.id} className={cx('rounded-2xl bg-pill p-3', !it.keep && 'opacity-50')}>
@@ -264,28 +280,34 @@ export function ScannerSheet({ open, onClose }) {
                         <span className={cx('grid h-6 w-6 place-items-center rounded-md border-2', it.keep ? 'border-vital bg-vital' : 'border-white/30')}>{it.keep && <Check size={14} className="text-black" aria-hidden />}</span>
                       </button>
                       <div className="min-w-0 flex-1 pt-1.5">
-                        <p className="text-sub font-semibold">{it.name}</p>
-                        <p className="text-cap text-label2">{it.portion}</p>
+                        <p className="flex items-center gap-1.5 text-sub font-semibold">
+                          {(mode === 'drink' || it.abv > 0) && <Wine size={14} className="shrink-0 text-ember" aria-label="Drink" />}
+                          {it.name}
+                        </p>
+                        <p className="text-cap text-label2">
+                          {it.portion}
+                          {(mode === 'drink' || it.abv > 0) && it.oz > 0 && `, ${fmtDrinks(stdDrinks(it.oz, it.abv) * it.qty)}`}
+                        </p>
                         <p className="mt-1 font-round text-foot tabular-nums">
-                          {fmt(it.kcal * it.qty)} kcal <span className="text-label2">P {fmt(it.p * it.qty)} C {fmt(it.c * it.qty)} F {fmt(it.f * it.qty)}</span>
+                          {fmt(it.kcal * it.qty)} kcal <span className="text-label2">{mode === 'drink' ? `C ${fmt(it.c * it.qty)}` : `P ${fmt(it.p * it.qty)} C ${fmt(it.c * it.qty)} F ${fmt(it.f * it.qty)}`}</span>
                         </p>
                       </div>
                     </div>
                     <div className="mt-2">
-                      <QtyStepper label="Portion" value={it.qty} onChange={(q) => setResult({ ...result, items: result.items.map((x) => (x.id === it.id ? { ...x, qty: q } : x)) })} />
+                      <QtyStepper label={mode === 'drink' ? 'How many' : 'Portion'} by={mode === 'drink' ? 0.5 : 0.25} value={it.qty} onChange={(q) => setResult({ ...result, items: result.items.map((x) => (x.id === it.id ? { ...x, qty: q } : x)) })} />
                     </div>
                   </li>
                 ))}
               </ul>
               {totals && (
                 <p className="text-center font-round text-sub tabular-nums">
-                  Total {fmt(totals.kcal)} kcal, {fmt(totals.p)} g protein
+                  Total {fmt(totals.kcal)} kcal{mode === 'drink' ? '' : `, ${fmt(totals.p)} g protein`}
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2">
                 <Button onClick={() => { setImg(null); setResult(null); }}>New photo</Button>
                 <Button variant="vital" onClick={addItems} disabled={!result.items.some((i) => i.keep)}>
-                  Add to Log
+                  {mode === 'drink' ? 'Add to Alcohol' : 'Add to Log'}
                 </Button>
               </div>
             </>
@@ -433,7 +455,7 @@ export function FavoriteChips({ onAdded }) {
           key={fv.id}
           type="button"
           onClick={() => {
-            updateMasterState((d) => addFoodItems(d, [{ name: fv.name, portion: fv.portion, kcal: fv.kcal, p: fv.p, c: fv.c, f: fv.f, grade: fv.grade || null, source: 'favorite' }]));
+            updateMasterState((d) => addFoodItems(d, [{ name: fv.name, portion: fv.portion, kcal: fv.kcal, p: fv.p, c: fv.c, f: fv.f, grade: fv.grade || null, source: 'favorite', ...(fv.alcohol ? { alcohol: { ...fv.alcohol } } : {}) }]));
             toast(`Logged ${fv.name}`);
             onAdded?.();
           }}
