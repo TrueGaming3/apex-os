@@ -134,6 +134,7 @@ export function loadDemo(d) {
       radius: 250,
     });
   }
+  addFitnessDemo(d, today);
   if (!d.favorites.some((f) => f.id === 'demo-fav2')) {
     const { id, time, qty, source, ...ultra } = makeDrink(DRINKS[1]);
     d.favorites.push({ ...ultra, id: 'demo-fav2' });
@@ -157,6 +158,63 @@ export function removeDemo(d) {
     d.gyms = d.gyms.filter(notDemo);
     if (!d.gyms.some((g) => g.id === d.activeGymId)) d.activeGymId = d.gyms[0].id;
   }
+  if (d.fitness) {
+    for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
+    if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
+  }
   d.meta.demo = null;
   return d;
+}
+
+// Runs (some "from Apple Watch"), a run plan, strength goals, measurements and
+// shoes, so Train › Run, Progress › Goals and Recap and Body › Measure all show.
+function addFitnessDemo(d, today) {
+  d.fitness = { weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [], ...(d.fitness || {}) };
+  const f = d.fitness;
+  const runDays = [13, 11, 9, 5, 3, 1];
+  runDays.forEach((i, n) => {
+    const k = addDays(today, -i);
+    const id = `demo-run-${k}`;
+    if (d.workouts.some((w) => w.id === id)) return;
+    const miles = [2.6, 3.2, 4.0, 3.1, 5.0, 3.3][n];
+    const pace = [9.4, 9.1, 9.3, 8.7, 9.2, 8.45][n];
+    const minutes = Math.round(miles * pace * 10) / 10;
+    const start = new Date(`${k}T07:00:00`);
+    d.workouts.push({
+      id,
+      date: k,
+      startedAt: start.toISOString(),
+      endedAt: new Date(start.getTime() + minutes * 60000).toISOString(),
+      gymId: null,
+      splitDay: 'cardio',
+      goal: 'endurance',
+      title: 'Outdoor run',
+      exercises: [{ uid: `demo-ri-${k}`, exId: 'outdoor-run', rest: 0, note: '', group: null, sets: [{ id: `demo-rs-${k}`, type: 'working', minutes, distance: miles, kcal: Math.round(miles * 105), done: true }] }],
+      notes: '',
+      prCount: 0,
+      durationMin: Math.round(minutes),
+      effort: [4, 5, 7, 8, 6, null][n],
+      source: n % 2 ? 'health' : 'manual',
+      shoeId: null,
+      demo: true,
+    });
+  });
+  if (!f.runPlan) {
+    // Started last Monday, Mon/Wed/Sat; the demo runs since then check it off.
+    const mon = addDays(today, -((new Date().getDay() + 6) % 7) - 7);
+    f.runPlan = { goal: 'faster5k', days: [0, 2, 5], start: mon, done: {}, createdAt: new Date().toISOString(), demo: true };
+  }
+  if (!f.liftGoals.some((g) => g.id === 'demo-lg1')) {
+    f.liftGoals.push({ id: 'demo-lg1', exId: 'bb-bench', weight: 225, reps: 1, start: 205, createdAt: new Date().toISOString(), doneAt: null });
+    f.liftGoals.push({ id: 'demo-lg2', exId: 'back-squat', weight: 315, reps: 3, start: 270, createdAt: new Date().toISOString(), doneAt: null });
+  }
+  if (!f.measurements.some((m) => String(m.id).startsWith('demo-'))) {
+    f.measurements.push({ id: 'demo-ms1', date: addDays(today, -13), waist: 34.5, chest: 41, arms: 14.5, thighs: 23.5, bodyFat: 18.5 });
+    f.measurements.push({ id: 'demo-ms2', date: addDays(today, -6), waist: 34.1, chest: 41.2, arms: 14.6, thighs: 23.6, bodyFat: 18 });
+    f.measurements.push({ id: 'demo-ms3', date: today, waist: 33.75, chest: 41.5, arms: 14.75, thighs: 23.75, bodyFat: 17.4 });
+  }
+  if (!f.shoes.some((s) => s.id === 'demo-shoe1')) {
+    const hasDefault = f.shoes.some((s) => s.default && !s.retired);
+    f.shoes.push({ id: 'demo-shoe1', name: 'Daily trainers', startMiles: 342, limit: 400, default: !hasDefault, retired: false, added: addDays(today, -30), demo: true });
+  }
 }
