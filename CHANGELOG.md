@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: More swipe actions
+- Groceries: swipe a row for "Got it" (or "Need it" to uncheck) next to Delete.
+- Checklists: swipe an item inside a list to delete it, with Undo.
+
 ## 2026-12-02: Autopilot (50 automations)
 **Added**
 - Autopilot runs when APEX opens, when you come back after 10 minutes, and every 10 minutes while it's open. Each change shows in Settings › Autopilot with its own Undo, and a toast says what it did.

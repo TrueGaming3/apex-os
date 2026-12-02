@@ -1058,7 +1058,7 @@ export function GroceryCard() {
               const { amount, name } = groceryLabel(i);
               const from = i.sources?.length ? i.sources.join(', ') : i.source && i.source !== 'manual' ? (i.source === 'swap' ? 'Cleaner swap' : i.source) : '';
               return (
-                <SwipeRow key={i.id} title={name} innerClassName="flex items-center rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Removed ${name}`, (d) => { d.grocery = d.grocery.filter((y) => y.id !== i.id); })}>
+                <SwipeRow key={i.id} title={name} innerClassName="flex items-center rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Removed ${name}`, (d) => { d.grocery = d.grocery.filter((y) => y.id !== i.id); })} actions={[{ label: i.checked ? 'Need it' : 'Got it', icon: Check, color: '#30D158', onClick: () => updateMasterState((d) => { const x = d.grocery.find((y) => y.id === i.id); if (x) x.checked = !x.checked; }) }]}>
                   <CheckCircle
                     done={i.checked}
                     label={`${name} ${i.checked ? 'bought' : 'not bought'}`}

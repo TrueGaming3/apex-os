@@ -306,3 +306,4 @@ More kitchen tools (requested 2026-12-01)
 - [x] S5 Settings › Autopilot: 50 switches, log, Run now, Bring back tips
 - [~] S6 Time-of-day tips (top 3, routines, wrap-up, wind-down, protein) at the right hours on the phone
 - [~] S7 Weekly review task on a Sunday, chore bundle on Thursday or Friday
+- [x] Q10 Groceries swipe for Got it; checklist items swipe to delete with Undo

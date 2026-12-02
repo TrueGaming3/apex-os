@@ -130,7 +130,7 @@ function ListSheet({ list, onClose }) {
       </div>
       <ul className="space-y-1">
         {list.items.map((i) => (
-          <li key={i.id} className="flex items-center rounded-2xl bg-pill pr-1">
+          <SwipeRow key={i.id} title={i.text} innerClassName="flex items-center rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Removed ${i.text}`, (d) => { const l = d.lists.find((x) => x.id === list.id); if (l) l.items = l.items.filter((y) => y.id !== i.id); })}>
             <CheckCircle
               done={i.done}
               label={i.text}
@@ -154,7 +154,7 @@ function ListSheet({ list, onClose }) {
                 })
               }
             />
-          </li>
+          </SwipeRow>
         ))}
       </ul>
     </Sheet>
