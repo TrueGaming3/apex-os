@@ -3,6 +3,8 @@ import { Mountain, Plus, Minus, Target, Trash2, Link2 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { KitchenCard, GroceryCard } from './Kitchen.jsx';
+import { PantryCard } from './Pantry.jsx';
+import { WeekCard } from './MealPlan.jsx';
 import { goalProgress, periodLeft } from '../../state/derive.js';
 import { daysBetween, fmt, fmtDay, periodRange, todayKey, uid } from '../../lib/util.js';
 
@@ -23,6 +25,8 @@ export default function HorizonsTab() {
       </header>
       {m.horizonGoals && <GoalBoard />}
       {m.macrosAndMFP && <KitchenCard />}
+      {m.macrosAndMFP && <WeekCard />}
+      {m.macrosAndMFP && <PantryCard />}
       {m.macrosAndMFP && <GroceryCard />}
     </div>
   );

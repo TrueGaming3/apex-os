@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2 } from 'lucide-react';
+import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, toast } from '../../components/ui.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
 import { dayTotals, targets } from '../../state/derive.js';
+import { ScannerOverlay } from '../horizons/Pantry.jsx';
 import { PHASES, ACTIVITY_LEVELS } from '../../state/defaults.js';
 import { fmt, todayKey, uid } from '../../lib/util.js';
 
@@ -79,19 +80,20 @@ export function FuelCard() {
         ))}
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {scanner ? (
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {scanner && (
           <Button variant="primary" icon={Camera} onClick={() => setSheet('scan')}>
-            Scan
+            AI scan
           </Button>
-        ) : (
-          <span />
         )}
+        <Button variant={scanner ? 'glass' : 'primary'} icon={ScanBarcode} onClick={() => setSheet('barcode')}>
+          Barcode
+        </Button>
         <Button icon={Plus} onClick={() => { setEditItem(null); setSheet('log'); }}>
-          Log
+          Log food
         </Button>
         <Button icon={GlassWater} onClick={water} aria-label={`Add 8 ounces of water. ${day.waterOz || 0} ounces so far.`}>
-          +8oz
+          +8oz water
         </Button>
       </div>
       <p className="mt-1.5 text-center font-round text-cap tabular-nums text-label2">{day.waterOz || 0} oz water today</p>
@@ -157,6 +159,7 @@ export function FuelCard() {
       </div>
 
       {scanner && <ScannerSheet open={sheet === 'scan'} onClose={() => setSheet(null)} />}
+      {sheet === 'barcode' && <ScannerOverlay purpose="log" onClose={() => setSheet(null)} />}
       <FoodEntrySheet open={sheet === 'log'} item={editItem} onClose={() => setSheet(null)} />
       <FavoritesManager open={sheet === 'favs'} onClose={() => setSheet(null)} />
       <Sheet open={sheet === 'why'} onClose={() => setSheet(null)} title="How your targets are set">

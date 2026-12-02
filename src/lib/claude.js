@@ -340,3 +340,52 @@ If you could not find both the ingredients and the steps, reply with a first lin
   if (nf) throw new ClaudeError(nf[1].trim() || 'No written recipe turned up for that link.', 'notfound');
   return text;
 }
+
+// ---------- recipes from the pantry ----------
+
+const IDEAS_SCHEMA = obj({
+  ideas: arr(obj({ name: str, why: str, minutes: num, kcal: num, p: num, uses: arr(str), missing: arr(str) })),
+});
+
+// Quick ideas (cheap): names, what they use, what's missing. Runs on the model
+// picked in Settings.
+export async function pantryIdeas({ apiKey, model, pantry, soon = [], wish = '', macros = null, diet = [], signal }) {
+  const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}${p.location ? `, ${p.location}` : ''}`).join('\n');
+  const text = [
+    `Here is what I have at home:\n${list}`,
+    soon.length ? `Use these first, they spoil soon: ${soon.join(', ')}.` : '',
+    macros ? `I still have about ${macros.kcal} kcal and ${macros.p} g protein left today.` : '',
+    diet.length ? `Diet: ${diet.join(', ')}.` : '',
+    wish ? `What I feel like: ${wish}` : '',
+    'Suggest 4 different meals I can make mostly from this. I am a beginner cook, so keep them simple (under 45 minutes). Prefer high-protein meals. Assume I have salt, pepper, cooking oil, common dried spices and water. Each idea may need at most 2 items I do not have; list those in "missing" (empty if none). "uses" lists the pantry items it uses, by the names above. "why" is one short sentence. Estimate kcal and protein (p, grams) per serving.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const r = await askClaude({ apiKey, model, schema: IDEAS_SCHEMA, maxTokens: 2500, signal, system: 'You are a practical home-cooking coach inside a private nutrition app. Respond only with JSON that matches the schema. Sentence case, no emoji.', content: text });
+  return (r.ideas || []).slice(0, 4);
+}
+
+// The full beginner recipe for one idea, in the same format as imports.
+export async function pantryRecipe({ apiKey, idea, pantry, signal }) {
+  const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}`).join('\n');
+  const content = `Write a complete original recipe for "${idea.name}" (${idea.why}) using mainly what I have:\n${list}\n\nIt should use: ${idea.uses.join(', ') || 'what fits'}.${idea.missing.length ? ` I would buy: ${idea.missing.join(', ')}.` : ''} Assume salt, pepper, cooking oil and water. Serves 2 unless the dish is clearly a batch recipe. Use real, tested cooking times and temperatures. Set found to true and author to "".`;
+  return askClaude({ apiKey, model: IMPORT_MODEL, system: REWRITE_SYSTEM.replace('Stay faithful to the original: same dish, same ingredients and amounts, same method. Do not invent a different recipe. If the material does not contain a real recipe (ingredients and a method), set found to false, explain in "problem" in one plain sentence what is missing, and leave the other fields empty or 0.', 'You are writing an original recipe from the ingredients the cook has. Make it reliable and simple.'), content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+}
+
+// Lists food items from photos of a fridge, shelf, grocery haul or receipt.
+const PHOTO_ITEMS_SCHEMA = obj({
+  items: arr(obj({ name: str, item: str, qty: num, unit: { type: 'string', enum: UNIT_ENUM }, aisle: { type: 'string', enum: AISLE_ENUM } })),
+  note: str,
+});
+
+export async function pantryFromPhotos({ apiKey, model, images, signal }) {
+  const content = [
+    ...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } })),
+    {
+      type: 'text',
+      text: 'List the food and cooking ingredients in these photos so I can add them to my pantry. They may show a fridge, shelves, a grocery haul or a store receipt. For receipts, decode the abbreviated item names into plain food names and skip non-food lines, taxes and totals. "name" is a friendly display name (brand is fine), "item" is the plain generic food name in singular form (e.g. "greek yogurt", "chicken thigh"). qty and unit: what you can see or what the receipt says (count with unit "" if unsure, qty 0 if unknown). Only list things you can actually identify. "note" is one short sentence about anything you were unsure of, or "".',
+    },
+  ];
+  const r = await askClaude({ apiKey, model, schema: PHOTO_ITEMS_SCHEMA, maxTokens: 4000, signal, system: 'You catalog groceries for a private pantry app. Respond only with JSON that matches the schema.', content });
+  return { items: r.items || [], note: r.note || '' };
+}

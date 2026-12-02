@@ -205,6 +205,22 @@ Grocery list
 Apple Health setup
 - [~] K17 Settings guide rewritten as tap-by-tap steps (which action to search for, what to tap) with copy buttons for everything you type *(needs following on the iPhone; iOS action names can differ slightly)*
 
+Pantry (requested 2026-12-01)
+- [~] K18 Barcode scanner with the iPhone camera (reader bundled with the app, works offline), plus "Use a photo" and "Type number" *(photo and typed lookups verified; live camera needs an iPhone test)*
+- [x] K19 Product lookup from Open Food Facts: name, brand, size, photo, nutrition, ingredient grade with flags, and "Log it" to today
+- [x] K20 Add by name, with automatic fridge/freezer/cupboard and estimated use-by dates you can change; "Use soon" section; "Used it up"
+- [x] K21 "Cook with what I have": your recipes ranked by how much of each you already have, with "Add missing to groceries"
+- [~] K22 New recipe ideas from Claude built from your pantry (expiring items first, sized to today's remaining calories and protein), then a full beginner recipe on tap *(verified with simulated replies; needs your API key)*
+- [x] K23 Recipes show "In your pantry" per ingredient; Add to groceries skips what you have; checked-off groceries move into the pantry
+
+More kitchen tools (requested 2026-12-01)
+- [~] K24 Barcode button on Today's Fuel card logs a scanned food with a servings stepper and its ingredient grade *(typed lookup verified; live camera needs an iPhone test)*
+- [x] K25 After cooking: log a serving, save leftovers to the fridge (4 days) or freezer (2 to 3 months), and take used amounts out of the pantry
+- [x] K26 Leftovers show in the pantry and under "Leftovers to eat first", with one-tap "Eat one" logging
+- [x] K27 "Always keep in stock" staples go back on the grocery list when used up, plus an "Add staples you're out of" button
+- [~] K28 Add pantry items from a photo of the fridge, shelves, groceries or a receipt, checked by you before adding *(verified with a simulated reply; needs your API key)*
+- [x] K29 This week: plan meals on the next 7 days (from a recipe's "Plan it" button or the week card), then "Shop for the week" fills the grocery list, skipping what's in the pantry
+
 ## Decisions / deviations (approved 2026-12-01)
 1. **AI models:** use `claude-haiku-5-5` (default, cheapest) and `claude-sonnet-5-5` instead of the older `-4-5` models the spec names.
 2. **Auto-backup copy:** iPhone Safari blocks copying to the clipboard without a tap, so `?autosave=1` tries to copy automatically and, if blocked, shows a one-tap "Copy CSV" button.

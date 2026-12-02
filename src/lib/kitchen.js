@@ -13,7 +13,7 @@ export const AISLES = [
 ];
 export const AISLE_KEYS = AISLES.map((a) => a.key);
 
-export const UNITS = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'ml', 'can', 'clove', 'pinch', 'slice', 'scoop', 'bunch', 'pouch', 'head', 'inch', 'package', 'handful'];
+export const UNITS = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'ml', 'can', 'clove', 'pinch', 'slice', 'scoop', 'bunch', 'pouch', 'head', 'inch', 'package', 'handful', 'serving'];
 
 // ---------- fractions ----------
 
@@ -44,7 +44,7 @@ const VOL_TSP = { tsp: 1, tbsp: 3, cup: 48, ml: 0.2029 };
 const WT_OZ = { oz: 1, lb: 16, g: 0.035274 };
 const family = (u) => (u in VOL_TSP ? 'vol' : u in WT_OZ ? 'wt' : `u:${u || ''}`);
 
-const PLURAL_UNITS = { cup: 'cups', can: 'cans', clove: 'cloves', pinch: 'pinches', slice: 'slices', scoop: 'scoops', bunch: 'bunches', pouch: 'pouches', head: 'heads', package: 'packages', handful: 'handfuls' };
+const PLURAL_UNITS = { cup: 'cups', can: 'cans', clove: 'cloves', pinch: 'pinches', slice: 'slices', scoop: 'scoops', bunch: 'bunches', pouch: 'pouches', head: 'heads', package: 'packages', handful: 'handfuls', serving: 'servings' };
 export const unitLabel = (unit, qty) => (qty > 1 && PLURAL_UNITS[unit] ? PLURAL_UNITS[unit] : unit);
 
 export function pluralize(word, qty) {
@@ -162,14 +162,23 @@ function mergeAmount(amounts, qty, unit) {
   return amounts.map((a) => (a === hit ? { ...a, qty: a.qty + add } : a));
 }
 
+// Converts between units of the same kind (tsp/tbsp/cup/ml, oz/lb/g); null if they don't mix.
+export function convert(qty, from, to) {
+  if (from === to) return qty;
+  if (from in VOL_TSP && to in VOL_TSP) return (qty * VOL_TSP[from]) / VOL_TSP[to];
+  if (from in WT_OZ && to in WT_OZ) return (qty * WT_OZ[from]) / WT_OZ[to];
+  return null;
+}
+
 export const groceryAmount = (g) => (g.amounts || []).map((a) => fmtAmount(a.qty, a.unit, { tidyUp: true })).filter(Boolean).join(' + ');
 
 // Adds a recipe's ingredients (scaled) to the grocery list, merging duplicates
 // into one line. Returns how many lines were added or updated.
-export function addIngredientsToGrocery(draft, ingredients, recipeName, factor = 1) {
+// skip(ing) returning true leaves an ingredient off (e.g. it is already in the pantry).
+export function addIngredientsToGrocery(draft, ingredients, recipeName, factor = 1, skip = null) {
   let n = 0;
   for (const ing of ingredients) {
-    if (ing.have) continue;
+    if (ing.have || (skip && skip(ing))) continue;
     const key = groceryKey(ing.item);
     if (!key) continue;
     const qty = ing.qty == null ? null : ing.qty * factor;

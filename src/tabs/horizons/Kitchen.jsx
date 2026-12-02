@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChefHat, Clock3, Plus, Minus, ChevronRight, ChevronLeft, ClipboardPaste, Images, Type, Link2, ShoppingBasket, Utensils, Flame, Thermometer, Timer,
-  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check,
+  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
@@ -11,6 +11,8 @@ import { addFoodItems } from '../../components/food.jsx';
 import { MEALS, PREP_FILTERS, DIET_FILTERS } from '../../data/meals.js';
 import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
 import { compressImage } from '../../lib/image.js';
+import { AfterCookSheet } from './AfterCook.jsx';
+import { findInPantry, isStaple, makePantryItem, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
 import { fmtClock, uid } from '../../lib/util.js';
 
@@ -34,12 +36,24 @@ export function KitchenCard() {
   const [openId, setOpenId] = useState(null);
   const [cooking, setCooking] = useState(null);
   const [importReq, setImportReq] = useState(null);
+  const [done, setDone] = useState(null);
   const mine = state.recipes || [];
   const all = useMemo(() => [...mine, ...MEALS], [mine]);
   const match = (r) => (prep === 'all' || r.prep === prep) && diet.every((d) => (r.tags || []).includes(d));
   const mineShown = mine.filter(match);
   const builtShown = MEALS.filter(match);
   const open = all.find((r) => r.id === openId) || null;
+
+  // Other cards (the pantry) open a recipe here by id.
+  useEffect(() => {
+    const on = (e) => {
+      setPrep('all');
+      setDiet([]);
+      setOpenId(e.detail.id);
+    };
+    window.addEventListener('apex-open-recipe', on);
+    return () => window.removeEventListener('apex-open-recipe', on);
+  }, []);
 
   const pasteLink = async () => {
     let text = '';
@@ -96,13 +110,16 @@ export function KitchenCard() {
         <CookMode
           {...cooking}
           onClose={(finished) => {
-            const r = cooking.recipe;
+            const c = cooking;
             setCooking(null);
-            if (finished)
-              toast(`Nice work. Log a serving of ${r.name}?`, { duration: 6000, action: { label: 'Log it', onClick: () => logServing(updateMasterState, r) } });
+            if (finished) {
+              setOpenId(null);
+              setDone({ recipe: c.recipe, servings: c.servings });
+            }
           }}
         />
       )}
+      <AfterCookSheet recipe={done?.recipe} servings={done?.servings || 1} onClose={() => setDone(null)} />
       <ImportSheet
         req={importReq}
         onClose={() => setImportReq(null)}
@@ -209,6 +226,7 @@ function IngredientRows({ items, checked, onToggle }) {
                   <span className={cx(on && 'line-through')}>{ing.name}</span>
                 </span>
                 {ing.note && <span className="block text-cap text-label2">{ing.note}</span>}
+                {ing.inPantry && <span className="block text-cap font-semibold text-[#64D2FF]">In your pantry</span>}
               </span>
             </button>
           </li>
@@ -246,7 +264,8 @@ function StepChips({ s, large = false }) {
 }
 
 function RecipeSheet({ recipe: r, onClose, onCook }) {
-  const { updateMasterState } = useStore();
+  const { state, updateMasterState } = useStore();
+  const pantry = usablePantry(state.pantry || []);
   const [servings, setServings] = useState(1);
   const [checked, setChecked] = useState(() => new Set());
   const lastId = useRef(null);
@@ -261,7 +280,7 @@ function RecipeSheet({ recipe: r, onClose, onCook }) {
 
   const out = isOut(r);
   const factor = servings / (r.servings || 1);
-  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : scaleIngredient(ing, factor)));
+  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : { ...scaleIngredient(ing, factor), inPantry: !isStaple(ing) && !!findInPantry(pantry, ing.item) }));
   const toggle = (i) =>
     setChecked((s) => {
       const n = new Set(s);
@@ -271,12 +290,12 @@ function RecipeSheet({ recipe: r, onClose, onCook }) {
     });
   const oven = ovenTemp(r);
   const toGrocery = () => {
-    let n = 0;
+    const skip = (ing) => !!findInPantry(pantry, ing.item);
+    const skipped = r.ingredients.filter((i) => !i.have && skip(i)).length;
     updateMasterState((d) => {
-      n = addIngredientsToGrocery(d, r.ingredients, r.name, factor);
+      addIngredientsToGrocery(d, r.ingredients, r.name, factor, skip);
     });
-    toast(`Added the ingredients for ${servings} ${servings === 1 ? 'serving' : 'servings'} to your grocery list`);
-    return n;
+    toast(`Added the ingredients for ${servings} ${servings === 1 ? 'serving' : 'servings'} to your grocery list${skipped ? `, skipping ${skipped} you already have` : ''}`);
   };
   const remove = async () => {
     const ok = await confirmAsk({ title: `Delete “${r.name}”?`, message: 'It comes off your recipes. Meals you already logged stay in your history.', confirm: 'Delete recipe', danger: true });
@@ -302,12 +321,15 @@ function RecipeSheet({ recipe: r, onClose, onCook }) {
             <Button variant="primary" size="lg" full icon={ChefHat} onClick={() => onCook({ recipe: r, servings, checked, setChecked })}>
               Start cooking
             </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" icon={Utensils} onClick={() => logServing(updateMasterState, r)}>
-                Log a serving
+            <div className="grid grid-cols-3 gap-2">
+              <Button size="sm" icon={Utensils} onClick={() => logServing(updateMasterState, r)} aria-label="Log a serving to today">
+                Log it
               </Button>
-              <Button size="sm" icon={ShoppingBasket} onClick={toGrocery}>
-                Add to groceries
+              <Button size="sm" icon={ShoppingBasket} onClick={toGrocery} aria-label="Add ingredients to grocery list">
+                Shop
+              </Button>
+              <Button size="sm" icon={CalendarPlus} onClick={() => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id: r.id } }))} aria-label="Plan this for a day this week">
+                Plan it
               </Button>
             </div>
           </div>
@@ -410,7 +432,10 @@ function RecipeSheet({ recipe: r, onClose, onCook }) {
                 <span className="truncate">Original{r.source.author ? ` by ${r.source.author}` : ''}</span>
               </a>
             ) : (
-              <p className="flex-1 px-1 text-foot text-label2">Imported from {r.source?.kind === 'photos' ? 'screenshots' : 'pasted text'}{r.source?.author ? `, by ${r.source.author}` : ''}</p>
+              <p className="flex-1 px-1 text-foot text-label2">
+                {r.source?.kind === 'pantry' ? 'Written by Claude from your pantry' : `Imported from ${r.source?.kind === 'photos' ? 'screenshots' : 'pasted text'}`}
+                {r.source?.author ? `, by ${r.source.author}` : ''}
+              </p>
             )}
             <IconBtn icon={Trash2} label="Delete recipe" tone="text-flare" onClick={remove} />
           </div>
@@ -574,7 +599,7 @@ function CookMode({ recipe: r, servings, checked: startChecked, setChecked: sync
 
 // ---------- import ----------
 
-const toRecipe = (x, source) => ({
+export const toRecipe = (x, source) => ({
   id: uid(),
   builtIn: false,
   name: x.name || 'Imported recipe',
@@ -882,6 +907,25 @@ export function GroceryCard() {
     });
     setText('');
   };
+  const bought = items.filter((i) => i.checked);
+  const outOf = missingStaples(state);
+  const addStaples = () => {
+    updateMasterState((d) => {
+      for (const st of outOf) restock(d, st.name, st.aisle);
+    });
+    toast(`Added ${outOf.length} always-in-stock ${outOf.length === 1 ? 'item' : 'items'}`);
+  };
+  const moveToPantry = () => {
+    updateMasterState((d) => {
+      d.pantry = d.pantry || [];
+      for (const g of d.grocery.filter((i) => i.checked)) {
+        const a = (g.amounts || []).length === 1 ? g.amounts[0] : null;
+        d.pantry.unshift(makePantryItem({ name: g.name, item: g.name, qty: a ? Math.round(a.qty * 100) / 100 : null, unit: a ? a.unit : '', aisle: g.aisle || guessAisle(g.name) }));
+      }
+      d.grocery = d.grocery.filter((i) => !i.checked);
+    });
+    toast(`Moved ${bought.length} ${bought.length === 1 ? 'item' : 'items'} to your pantry, with use-by dates you can change`);
+  };
   const groups = AISLES.map((a) => ({ ...a, items: items.filter((i) => (i.aisle || guessAisle(i.name)) === a.key).sort((x, y) => Number(x.checked) - Number(y.checked)) })).filter((g) => g.items.length);
 
   return (
@@ -909,6 +953,16 @@ export function GroceryCard() {
         <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && add()} />
         <IconBtn icon={Plus} label="Add item" tone="text-vital" onClick={add} />
       </div>
+      {outOf.length > 0 && (
+        <Button full icon={Plus} className="mt-2" onClick={addStaples}>
+          Add {outOf.length} staple{outOf.length === 1 ? '' : 's'} you&rsquo;re out of
+        </Button>
+      )}
+      {bought.length > 0 && (
+        <Button full icon={PackagePlus} className="mt-2" onClick={moveToPantry}>
+          Move {bought.length} bought {bought.length === 1 ? 'item' : 'items'} to pantry
+        </Button>
+      )}
       {groups.map((g) => (
         <section key={g.key} className="mt-4">
           <h4 className="mb-1.5 flex items-baseline justify-between px-1">
