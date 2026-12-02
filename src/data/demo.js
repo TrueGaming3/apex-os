@@ -2,9 +2,9 @@
 // data so every chart and insight can be tried. Everything it adds is tagged
 // so "Remove demo data" takes it all back out. Days that already have your own
 // data are never touched.
-import { emptyDay } from '../state/defaults.js';
+import { emptyDay, gameDefaults } from '../state/defaults.js';
 import { GYM_PRESETS, makeGym } from './gyms.js';
-import { addDays, parseKey, todayKey } from '../lib/util.js';
+import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 
 const r = (a, b) => a + Math.random() * (b - a);
@@ -110,6 +110,30 @@ export function loadDemo(d) {
       });
     }
   }
+  // Game mode: start it two weeks back and give each demo day its quests, so
+  // levels, stats, the weekly boss, coins and HP all have history to show.
+  d.game = { ...gameDefaults(), ...(d.game || {}) };
+  tag.game = { startedAt: d.game.startedAt, quests: [] };
+  const gStart = addDays(today, -13);
+  if (!d.game.startedAt || d.game.startedAt > gStart) d.game.startedAt = gStart;
+  for (let i = 13; i >= 0; i--) {
+    const k = addDays(today, -i);
+    if (d.game.quests[k]) continue;
+    d.game.quests[k] = i % 2 === 0 ? ['train', 'meals', 'checkin'] : i === 3 ? ['cardio', 'focus', 'journal'] : ['recover', 'focus', 'journal'];
+    tag.game.quests.push(k);
+  }
+  // Last week's boss was beatable, so the demo shows a win as well as an escape.
+  const lastWk = weekStartKey(addDays(today, -7));
+  if (!d.game.bosses[lastWk]) {
+    d.game.bosses[lastWk] = { name: 'Sugar Wraith', lore: 'Haunts the snack drawer after 9 PM.', parts: [{ key: 'workouts', target: 3 }, { key: 'quests', target: 10 }] };
+    tag.game.boss = lastWk;
+  }
+  const rewards = [
+    ['demo-rw-1', 'Cheat meal', 300],
+    ['demo-rw-2', 'Movie night', 200],
+    ['demo-rw-3', 'New running shoes', 1500],
+  ];
+  for (const [id, name, cost] of rewards) if (!d.game.rewards.some((r) => r.id === id)) d.game.rewards.push({ id, name, cost });
   // An Apple Watch run from this morning waiting for
   // "how hard was it?" (prompt + leg recovery) and an older ride.
   const runs = [
@@ -189,6 +213,16 @@ export function removeDemo(d) {
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
+  const tg = d.meta.demo?.game;
+  if (d.game) {
+    if (tg) {
+      for (const k of tg.quests || []) delete d.game.quests[k];
+      if (tg.boss) delete d.game.bosses[tg.boss];
+      if ('startedAt' in tg) d.game.startedAt = tg.startedAt;
+    }
+    d.game.rewards = (d.game.rewards || []).filter(notDemo);
+    d.game.redeemed = (d.game.redeemed || []).filter((r) => !String(r.rewardId || '').startsWith('demo-'));
+  }
   if (d.gyms.some((g) => !notDemo(g)) && d.gyms.some(notDemo)) {
     d.gyms = d.gyms.filter(notDemo);
     if (!d.gyms.some((g) => g.id === d.activeGymId)) d.activeGymId = d.gyms[0].id;

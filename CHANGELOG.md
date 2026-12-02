@@ -2,6 +2,20 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Game mode (levels, quests, bosses and consequences)
+**Added**
+- Game mode, on by default, with a switch in Settings › Game mode and in the Game sheet. Off hides everything game-related and APEX looks as before. Progress keeps counting while it's off.
+- A Game card on Home: level and rank (Rookie, Grinder, Contender, Athlete, Elite, Apex, one every 10 levels), XP to the next level, coins, HP, streak and Streak Shields, today's 3 quests, the weekly boss and a rust warning. Tap it for the Game sheet: Today (quests with one swap a day, boss details, bonus XP, what happened), Stats (radar of 5 stats and rust status), Badges (32), Shop (your own rewards priced in coins) and Rules.
+- Five stats: Strength, Endurance, Fuel, Mind, Discipline. Every bit of XP feeds one.
+- Bonus XP on top of the usual XP: set effort (Easy/Good/Hard/All out) and run effort, beating last time, step goal, protein, sleep, a rest day after lifting, quests, full clears, bosses, a comeback day (double), and +5% per week of streak (up to +25%). When the workout score from the recovery work is present, it is used instead of the set-effort bonus so nothing counts twice.
+- Consequences, with a Gentle / Normal / Hardcore setting: stats rust after their grace days and win back at double speed; missed quests cost HP, and at 0 HP you're knocked out (no coins until a full clear); a boss that escapes on Sunday steals coins and 20 HP; a missed day breaks the streak unless a Shield saves it. Your level never goes down, and nothing counts from before Game mode started.
+- Full-screen celebrations for level-ups, new ranks, boss wins and badges (Quiet celebrations turns them into a toast).
+- Evening nudge: after 6 PM, a "For you" card lists the quests left and what you lose by skipping them (Autopilot rule "Evening quest nudge").
+- Demo data now starts Game mode two weeks back with quests, a beaten boss and an escaped one, set ratings, a run and three shop rewards. Remove demo data takes them back out.
+
+**Data (backward compatible)**
+- New top-level `game: { enabled, intensity, calm, nudge, startedAt, quests, rerolls, bosses, rewards, redeemed, seen }`, filled in for older saves by the default merge. Levels, stats, coins, HP, streaks and badges are worked out from history and never stored. Picks older than 60 days are cleared. Existing data and the existing XP numbers are unchanged; the old XP total is the starting point of the game level.
+- `latestWeight` caches its lookup when it's handed a frozen `days` object (only Game mode's replay does this), so long histories stay fast. Behaviour is unchanged.
 ## 2026-12-02: Muscle recovery, workout score and detailed exercise figure
 **Added**
 - Runs, rides and walks now drain your muscles on the recovery map. How much depends on minutes (or miles), how leg-heavy the activity is (a run counts about 5 times more than a walk) and how hard it was (1 to 10). An unrated session counts as moderate until you rate it.

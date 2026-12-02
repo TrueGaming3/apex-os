@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles, Smartphone, CalendarDays } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles, Smartphone, CalendarDays, Gamepad2 } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
@@ -10,9 +10,11 @@ import { IphoneGuideCard } from './insights/IphoneGuide.jsx';
 import { AutopilotSettings } from '../components/Autopilot.jsx';
 import { CalendarSettings } from '../components/Calendar.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
+import { GameSettings } from '../components/Game.jsx';
 
 const PAGES = [
   ['insights', 'Insights', 'Trends, patterns, streak and XP', ChartLine, '#0A84FF'],
+  ['game', 'Game mode', 'Levels, quests, bosses and what slacking costs', Gamepad2, '#FFD60A'],
   ['archive', 'Journal archive', 'Search everything you wrote', NotebookPen, '#FFD60A'],
   ['autopilot', 'Autopilot', 'What APEX handles for you, and its log', Sparkles, '#BF5AF2'],
   ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
@@ -62,6 +64,7 @@ export default function More({ page }) {
           {m.habitHeatmaps && <YearCard />}
         </>
       )}
+      {page === 'game' && <GameSettings />}
       {page === 'archive' && <JournalCard />}
       {page === 'autopilot' && <AutopilotSettings />}
       {page === 'modules' && <Switchboard />}
