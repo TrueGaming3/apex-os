@@ -11,6 +11,9 @@ Newest first. Dates are when the change was made.
 - Instagram and Facebook links: read through your own Google helper script (the one Calendar uses). The script is now version 2 and can read a post's public caption. Settings › Calendar shows "Update your script" with 5 short steps when an older one is connected. Your link stays the same.
 - When a post still can't be read, the import sheet says why in plain words and offers Screenshots and Paste caption, plus a link to set up or update the Google helper.
 
+**Changed**
+- Google Calendar script (version 2) is faster: it no longer checks your RSVP on every event, which was one slow lookup per event, and it keeps its answer for 5 minutes so a retry comes back right away. Invites you declined now show on Home too.
+
 **Data (backward compatible)**
 - `calendar.sources.google.version` records which script version answered (1 if missing). No other changes.
 

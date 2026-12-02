@@ -33,6 +33,11 @@ export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 2. Read-only:
 function doGet(e) {
   if (e && e.parameter && e.parameter.post) return json(readPost(String(e.parameter.post)));
   var days = Math.min(60, Number((e && e.parameter && e.parameter.days) || 30));
+  // A copy from the last 5 minutes comes back right away (a quick retry after a slow run).
+  var cache = CacheService.getScriptCache();
+  var key = 'apex-cal-' + days;
+  var hit = cache.get(key);
+  if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
   var start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - 1);
@@ -42,9 +47,6 @@ function doGet(e) {
   CalendarApp.getAllCalendars().forEach(function (cal) {
     if (cal.isHidden()) return;
     cal.getEvents(start, end).forEach(function (ev) {
-      try {
-        if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return;
-      } catch (err) {}
       var all = ev.isAllDayEvent();
       out.push({
         id: ev.getId(),
@@ -57,7 +59,9 @@ function doGet(e) {
       });
     });
   });
-  return json({ apex: 2, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 2, tz: tz, events: out.slice(0, 800) });
+  if (text.length < 100000) cache.put(key, text, 300);
+  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
 
 function json(o) {
