@@ -2,6 +2,12 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: iPhone setup guide
+**Added**
+- Settings › iPhone setup guide: one page that explains every step done in iPhone itself: Home Screen install, Siri, Back Tap and the Action button, Apple Health, Calendar alerts, iCloud Drive backups, moving to a new phone, the Paste bubble, camera, microphone, location and haptics. It links to the Siri, Health and Data vault pages.
+
+**Data:** none. This is text only.
+
 ## 2026-12-02: More swipe actions
 - Groceries: swipe a row for "Got it" (or "Need it" to uncheck) next to Delete.
 - Checklists: swipe an item inside a list to delete it, with Undo.

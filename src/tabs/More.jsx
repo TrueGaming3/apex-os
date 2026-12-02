@@ -1,11 +1,12 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles, Smartphone } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
 import { Switchboard, PatternsCard, TrendsCard, YearCard, JournalCard } from './insights/InsightsTab.jsx';
 import { ProfileCard, AICard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
 import { SiriCard } from './insights/Siri.jsx';
+import { IphoneGuideCard } from './insights/IphoneGuide.jsx';
 import { AutopilotSettings } from '../components/Autopilot.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
 
@@ -16,6 +17,7 @@ const PAGES = [
   ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
   ['profile', 'Profile and targets', 'Stats, goals, calories', User, '#0A84FF'],
   ['ai', 'API keys', 'Claude and the USDA food database', Bot, '#BF5AF2'],
+  ['iphone', 'iPhone setup guide', 'Siri, Health, alerts, backups and permissions explained', Smartphone, '#64D2FF'],
   ['siri', 'Siri', 'Say “Hey Siri, Tell APEX” to log anything', Mic, '#BF5AF2'],
   ['health', 'Apple Health', 'Set up the sync shortcut', HeartPulse, '#FF453A'],
   ['privacy', 'Privacy PIN', 'Lock the app when it opens', Lock, '#30D158'],
@@ -68,6 +70,7 @@ export default function More({ page }) {
           <UsdaCard />
         </>
       )}
+      {page === 'iphone' && <IphoneGuideCard />}
       {page === 'siri' && <SiriCard />}
       {page === 'health' && <HealthCard />}
       {page === 'privacy' && <PrivacyCard />}
