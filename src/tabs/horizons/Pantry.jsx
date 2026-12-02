@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { Package, ScanBarcode, Plus, X, Camera, Keyboard, Refrigerator, Snowflake, Archive, Hourglass, CookingPot, Sparkles, LoaderCircle, Utensils, Trash2, Check, ChevronRight, KeyRound, Clock3, CircleCheck } from 'lucide-react';
 import { useStore, getDay } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
-import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, toast, confirmAsk, cx } from '../../components/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
 import { MEALS } from '../../data/meals.js';
-import { LOCATIONS, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
+import { LOCATIONS, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
 import { UNITS, fmtAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
 import { pantryFromPhotos, pantryIdeas, pantryRecipe } from '../../lib/claude.js';
@@ -102,7 +102,7 @@ function PantryRow({ p, onOpen }) {
             {amount && <span className="mr-1.5 font-round font-semibold tabular-nums">{amount}</span>}
             {p.name}
           </span>
-          {(p.brand || (p.item && p.item.toLowerCase() !== p.name.toLowerCase())) && <span className="block truncate text-cap text-label3">{[p.brand, p.item && p.item.toLowerCase() !== p.name.toLowerCase() ? p.item : ''].filter(Boolean).join(', ')}</span>}
+          {(p.brand || (p.unit === 'package' && packNote(p)) || (p.item && p.item.toLowerCase() !== p.name.toLowerCase())) && <span className="block truncate text-cap text-label3">{[p.unit === 'package' ? packNote(p) : '', p.brand, p.item && p.item.toLowerCase() !== p.name.toLowerCase() ? p.item : ''].filter(Boolean).join(', ')}</span>}
         </span>
         {s && s.days <= 7 && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-cap font-semibold', TONE[s.tone])}>{s.days < 0 ? 'Expired' : s.days === 0 ? 'Today' : `${s.days}d`}</span>}
         <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
@@ -113,7 +113,7 @@ function PantryRow({ p, onOpen }) {
 
 // ---------- add / edit form ----------
 
-const blankForm = { name: '', item: '', qty: null, unit: '', location: 'fridge', expires: null, aisle: '' };
+const blankForm = { name: '', item: '', qty: 1, unit: 'package', size: '', pack: null, location: 'fridge', expires: null, aisle: '' };
 
 function UseByPicker({ value, onChange }) {
   const chips = [
@@ -137,7 +137,14 @@ function UseByPicker({ value, onChange }) {
   );
 }
 
+const QUICK_UNITS = ['package', 'cup', 'count', 'oz', 'lb', 'can'];
+
 function ItemFields({ f, setF, onManual }) {
+  // Switching units converts the amount when the label makes that possible.
+  const setUnit = (unit) => {
+    const v = convertFor(f, f.qty, f.unit, unit);
+    setF({ ...f, unit, qty: v == null ? (['package', 'can', ''].includes(unit) ? 1 : null) : Math.round(v * 100) / 100 });
+  };
   const setLocation = (loc) => {
     onManual?.();
     const aisle = f.aisle || guessAisle(f.item || f.name);
@@ -152,12 +159,19 @@ function ItemFields({ f, setF, onManual }) {
         <TextInput value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} placeholder={f.name ? f.name.toLowerCase() : 'e.g. chicken thigh'} />
       </Field>
       <div className="grid grid-cols-[1fr_120px] gap-2">
-        <Field label="Amount (optional)">
+        <Field label="Amount" hint={f.unit === 'package' && packNote(f) ? `Label size: ${packNote(f)}` : undefined}>
           <NumInput value={f.qty} onChange={(v) => setF({ ...f, qty: v })} placeholder="e.g. 2" />
         </Field>
         <Field label="Unit">
-          <Select value={f.unit} onChange={(v) => setF({ ...f, unit: v })} options={UNITS.map((u) => ({ value: u, label: u || 'count' }))} />
+          <Select value={f.unit} onChange={setUnit} options={UNITS.map((u) => ({ value: u, label: u || 'count' }))} />
         </Field>
+      </div>
+      <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5" role="group" aria-label="Switch unit">
+        {QUICK_UNITS.map((u) => (
+          <Chip key={u} active={(f.unit || 'count') === u} onClick={() => setUnit(u === 'count' ? '' : u)} className="shrink-0">
+            {u}
+          </Chip>
+        ))}
       </div>
       <Segmented label="Where it's kept" value={f.location} onChange={setLocation} options={LOCATIONS} />
       <UseByPicker
@@ -177,7 +191,7 @@ function PantryItemSheet({ item, onClose }) {
   useEffect(() => {
     if (!item) return;
     if (item.new) setF({ ...blankForm });
-    else setF({ name: item.name, item: item.item === item.name ? '' : item.item, qty: item.qty, unit: item.unit || '', location: item.location, expires: item.expires, aisle: item.aisle });
+    else setF({ name: item.name, item: item.item === item.name ? '' : item.item, qty: item.qty, unit: item.unit || '', location: item.location, expires: item.expires, aisle: item.aisle, size: item.size || '', pack: item.pack || null });
   }, [item]);
   const [autoDate, setAutoDate] = useState(true);
   useEffect(() => setAutoDate(true), [item]);
@@ -263,7 +277,7 @@ function PantryItemSheet({ item, onClose }) {
           Eat a serving ({item.nutrition.kcal} kcal, {item.nutrition.p} g protein)
         </Button>
       ) : (
-        !item.new && (item.nutrition || item.grade) && <ProductFacts p={item} />
+        !item.new && (item.nutrition || item.grade || item.ingredients) && <ProductFacts p={item} />
       )}
       <ItemFields f={f} setF={setF} onManual={() => setAutoDate(false)} />
       {!item.new && !item.leftover && (
@@ -276,6 +290,57 @@ function PantryItemSheet({ item, onClose }) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+// Every point taken off, so the score can be checked.
+function GradeSteps({ grade }) {
+  const total = grade.steps.reduce((a, s) => a + s.points, 0);
+  return (
+    <div className="mt-2 text-foot">
+      <dl className="space-y-1">
+        <div className="flex justify-between text-label2">
+          <dt>Start</dt>
+          <dd className="font-round tabular-nums">100</dd>
+        </div>
+        {grade.steps.map((s, i) => (
+          <div key={i} className="flex justify-between gap-3">
+            <dt className="min-w-0">{s.reason[0].toUpperCase() + s.reason.slice(1)}</dt>
+            <dd className="shrink-0 font-round font-semibold tabular-nums text-[#FF7A70]">minus {s.points}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between border-t border-white/10 pt-1 font-semibold">
+          <dt>Score</dt>
+          <dd className="font-round tabular-nums">{grade.score}</dd>
+        </div>
+      </dl>
+      {!grade.steps.length && <p className="mt-1 text-vital">Nothing was taken off.</p>}
+      {total > 100 && <p className="mt-1 text-cap text-label3">Scores stop at 0.</p>}
+      {grade.noList && <p className="mt-1 text-cap text-label3">No ingredient list was found, so this uses only processing level and additives.</p>}
+      <p className="mt-2 text-cap text-label3">APEX OS&rsquo;s own formula, not an official rating.</p>
+    </div>
+  );
+}
+
+function IngredientList({ text }) {
+  const parts = markIngredients(text);
+  const flagged = parts.some((x) => x.why);
+  return (
+    <div className="rounded-2xl bg-pill p-3">
+      <p className="mb-1 text-foot font-semibold">Ingredients</p>
+      <p className="text-foot leading-5 text-label2">
+        {parts.map((x, i) =>
+          x.why ? (
+            <mark key={i} title={x.why} className="rounded bg-ember/25 px-0.5 font-semibold text-[#FFC266]">
+              {x.text}
+            </mark>
+          ) : (
+            <span key={i}>{x.text}</span>
+          ),
+        )}
+      </p>
+      {flagged && <p className="mt-1.5 text-cap text-label3">Highlighted ingredients lowered the score.</p>}
+    </div>
   );
 }
 
@@ -294,9 +359,11 @@ function ProductFacts({ p, onLog }) {
         <div className="rounded-2xl bg-pill p-3">
           <div className="flex items-center gap-2">
             <GradeBadge grade={p.grade} size="lg" />
-            <span className="text-foot text-label2">Ingredient grade{p.grade.nova ? `, processing level ${p.grade.nova} of 4` : ''}</span>
+            <span className="text-foot text-label2">Ingredient grade{p.grade.nova ? `. ${novaText(p.grade.nova)}, level ${p.grade.nova} of 4` : ''}</span>
           </div>
-          {p.grade.flags?.length > 0 && (
+          {p.grade.steps ? (
+            <GradeSteps grade={p.grade} />
+          ) : p.grade.flags?.length > 0 && (
             <ul className="mt-2 space-y-0.5 text-foot">
               {p.grade.flags.map((fl, i) => (
                 <li key={i}>
@@ -306,6 +373,11 @@ function ProductFacts({ p, onLog }) {
             </ul>
           )}
         </div>
+      )}
+      {p.ingredients ? (
+        <IngredientList text={p.ingredients} />
+      ) : (
+        p.barcode && <p className="rounded-2xl bg-pill p-3 text-foot text-label2">No ingredient list saved for this product. Scan it again, use AI scan on the label, or add a USDA key in Settings.</p>
       )}
       {n && (
         <div className="flex items-center gap-3 rounded-2xl bg-pill p-3">
@@ -328,7 +400,7 @@ function ProductFacts({ p, onLog }) {
 
 // purpose 'pantry' adds items to the pantry; 'log' logs a serving to today.
 export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
-  const { updateMasterState } = useStore();
+  const { state, updateMasterState } = useStore();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const photoRef = useRef(null);
@@ -406,11 +478,11 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     setTyping(false);
     setServings(1);
     try {
-      const product = await lookupBarcode(code);
+      const product = await lookupBarcode(code, { usdaKey: state.settings.usdaKey });
       setResult({ code, product });
       setF(
         product
-          ? { name: product.name, item: product.item, qty: product.qty, unit: product.unit, aisle: product.aisle, location: locationFor(product.aisle, product.item), expires: estimateUseBy(product.aisle, locationFor(product.aisle, product.item), product.item) }
+          ? { name: product.name, item: product.item, qty: product.qty, unit: product.unit, size: product.size, pack: product.pack, aisle: product.aisle, location: locationFor(product.aisle, product.item), expires: estimateUseBy(product.aisle, locationFor(product.aisle, product.item), product.item) }
           : { ...blankForm },
       );
     } catch (e) {
@@ -440,7 +512,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     const p = result?.product;
     updateMasterState((d) => {
       d.pantry = d.pantry || [];
-      d.pantry.unshift(makePantryItem({ ...f, item: f.item || f.name, aisle: f.aisle || guessAisle(f.item || f.name), barcode: result?.code || '', brand: p?.brand || '', image: p?.image || '', nutrition: p?.nutrition || null, grade: p?.grade || null }));
+      d.pantry.unshift(makePantryItem({ ...f, item: f.item || f.name, aisle: f.aisle || guessAisle(f.item || f.name), barcode: result?.code || '', brand: p?.brand || '', image: p?.image || '', nutrition: p?.nutrition || null, grade: p?.grade || null, ingredients: p?.ingredients || '' }));
     });
     setAdded((n) => n + 1);
     toast(`Added ${f.name.trim()}`);
@@ -526,7 +598,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
             {purpose === 'log' ? (
               p?.nutrition ? (
                 <>
-                  {p.grade && <ProductFacts p={{ ...p, nutrition: null }} />}
+                  {(p.grade || p.ingredients) && <ProductFacts p={{ ...p, nutrition: null }} />}
                   <div className="mb-3 rounded-2xl bg-pill p-3">
                     <p className="font-round text-headline tabular-nums">
                       {Math.round(p.nutrition.kcal * servings)} kcal <span className="text-vital">P {Math.round(p.nutrition.p * servings)}</span> <span className="text-label2">C {Math.round(p.nutrition.c * servings)} F {Math.round(p.nutrition.f * servings)}</span>
@@ -785,6 +857,13 @@ function CookFromPantrySheet({ open, onClose }) {
 
 // ---------- add from a photo of the fridge, shelves or a receipt ----------
 
+// Weights and volumes become 1 package with the size kept; counts stay counts.
+function photoAmount(x) {
+  const weighed = { g: ['g', 1], oz: ['g', 28.35], lb: ['g', 453.6], ml: ['ml', 1] }[x.unit];
+  if (x.qty > 0 && !weighed) return { qty: x.qty, unit: x.unit };
+  return { qty: 1, unit: 'package', size: weighed && x.qty > 0 ? `${x.qty} ${x.unit}` : '', pack: weighed && x.qty > 0 ? { qty: Math.round(x.qty * weighed[1]), unit: weighed[0], cupG: null } : null };
+}
+
 function PhotoAddSheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
   const { setTab } = useUI();
@@ -824,7 +903,7 @@ function PhotoAddSheet({ open, onClose }) {
     try {
       const r = await pantryFromPhotos({ apiKey: state.settings.apiKey, model: state.settings.model, images, signal: ctrl.signal });
       if (!r.items.length) setErr(r.note || 'No food items were recognized. Try a closer, brighter photo.');
-      setFound({ ...r, items: r.items.map((x) => ({ ...x, id: uid(), keep: true })) });
+      setFound({ ...r, items: r.items.map((x) => ({ ...x, ...photoAmount(x), id: uid(), keep: true })) });
     } catch (e) {
       if (e.kind !== 'aborted') setErr(e.message);
     }
@@ -835,7 +914,7 @@ function PhotoAddSheet({ open, onClose }) {
     const keep = found.items.filter((x) => x.keep);
     updateMasterState((d) => {
       d.pantry = d.pantry || [];
-      for (const x of keep) d.pantry.unshift(makePantryItem({ name: x.name || x.item, item: x.item || x.name, qty: x.qty > 0 ? x.qty : null, unit: x.qty > 0 ? x.unit : '', aisle: x.aisle }));
+      for (const x of keep) d.pantry.unshift(makePantryItem({ name: x.name || x.item, item: x.item || x.name, qty: x.qty, unit: x.unit, size: x.size, pack: x.pack, aisle: x.aisle }));
     });
     toast(`Added ${keep.length} ${keep.length === 1 ? 'item' : 'items'} to your pantry, with estimated use-by dates`);
     onClose();

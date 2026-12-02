@@ -3,8 +3,8 @@ import { Utensils, Check, Minus, Plus } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Sheet, Button, IconBtn, Segmented, toast, cx } from '../../components/ui.jsx';
 import { addFoodItems } from '../../components/food.jsx';
-import { convert, fmtAmount, scaleIngredient } from '../../lib/kitchen.js';
-import { findInPantry, isStaple, makePantryItem, restock, usablePantry } from '../../lib/pantry.js';
+import { fmtAmount, scaleIngredient } from '../../lib/kitchen.js';
+import { convertFor, findInPantry, isStaple, makePantryItem, restock, usablePantry } from '../../lib/pantry.js';
 import { addDays, todayKey } from '../../lib/util.js';
 
 // Shown when you tap Finish in cook mode: log it, save leftovers, and take
@@ -27,7 +27,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
       const p = findInPantry(pantry, ing.item);
       if (!p || out.some((o) => o.p.id === p.id)) continue;
       const used = scaleIngredient(ing, factor);
-      const inPantryUnit = p.qty != null && used.qty != null ? convert(used.qty, ing.unit || '', p.unit || '') : null;
+      const inPantryUnit = p.qty != null && used.qty != null ? convertFor(p, used.qty, ing.unit || '', p.unit || '') : null;
       const remaining = inPantryUnit == null ? null : Math.max(0, Math.round((p.qty - inPantryUnit) * 100) / 100);
       out.push({ p, used: used.amount, remaining });
     }

@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete } from 'lucide-react';
+import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete, Wheat } from 'lucide-react';
 import { useStore, normalize, readSnapshots, suspendPersistence } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, Segmented, Toggle, Sheet, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { ACTIVITY_LEVELS, PHASES, STORAGE_KEY } from '../../state/defaults.js';
+import { testUsda } from '../../lib/pantry.js';
 import { MODELS, testConnection } from '../../lib/claude.js';
 import { healthShortcutURL, SHORTCUT_NAME } from '../../lib/health.js';
 import { buildCSV } from '../../state/derive.js';
@@ -15,6 +16,7 @@ export function SettingsSection() {
       <h2 className="px-1 pt-4 text-title">Settings</h2>
       <ProfileCard />
       <AICard />
+      <UsdaCard />
       <HealthCard />
       <PrivacyCard />
       <VaultCard />
@@ -146,6 +148,48 @@ function AICard() {
         </Button>
         {test && !test.busy && <p className={cx('rounded-2xl p-3 text-foot', test.ok ? 'bg-vital/10 text-vital' : 'bg-flare/10 text-flare')}>{test.msg}</p>}
       </div>
+    </Card>
+  );
+}
+
+function UsdaCard() {
+  const { state, updateMasterState } = useStore();
+  const [test, setTest] = useState(null);
+  const key = state.settings.usdaKey;
+  const run = async () => {
+    setTest({ busy: true });
+    try {
+      await testUsda(key);
+      setTest({ ok: true, msg: 'Connected to USDA FoodData Central' });
+    } catch (e) {
+      setTest({ ok: false, msg: e.message });
+    }
+  };
+  return (
+    <Card>
+      <CardHeader icon={Wheat} tone="text-vital" title="USDA food database" sub="Optional and free" />
+      <p className="mb-3 text-foot text-label2">Used when Open Food Facts doesn&rsquo;t know a barcode or its ingredients. Good for US brands. Only the barcode and your key are sent.</p>
+      <Field label="USDA key" hint="Get a free key at api.data.gov/signup. Stored only on this phone.">
+        <TextInput
+          type="password"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={key}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            updateMasterState((d) => {
+              d.settings.usdaKey = v;
+            });
+            setTest(null);
+          }}
+          className="font-mono"
+        />
+      </Field>
+      <Button full className="mt-3" onClick={run} disabled={!key || test?.busy}>
+        {test?.busy ? 'Testing…' : 'Test USDA key'}
+      </Button>
+      {test && !test.busy && <p className={cx('mt-3 rounded-2xl p-3 text-foot', test.ok ? 'bg-vital/10 text-vital' : 'bg-flare/10 text-flare')}>{test.msg}</p>}
     </Card>
   );
 }

@@ -2,7 +2,7 @@
 // recipes it covers. Product details come from Open Food Facts (free, open
 // data, no key); only the barcode number is sent.
 import { addDays, daysBetween, todayKey, uid } from './util.js';
-import { guessAisle, groceryKey } from './kitchen.js';
+import { convert, guessAisle, groceryKey } from './kitchen.js';
 
 export const LOCATIONS = [
   { value: 'fridge', label: 'Fridge' },
@@ -57,6 +57,9 @@ export function makePantryItem(fields) {
     image: fields.image || '',
     nutrition: fields.nutrition || null,
     grade: fields.grade || null,
+    ingredients: fields.ingredients || '',
+    size: fields.size || '',
+    pack: fields.pack || null,
     leftover: !!fields.leftover,
     recipeId: fields.recipeId || null,
     addedAt: new Date().toISOString(),
@@ -118,9 +121,7 @@ export function recipeCoverage(recipe, pantry) {
 
 const OFF_FIELDS = 'code,product_name,generic_name,brands,quantity,product_quantity,product_quantity_unit,serving_size,serving_quantity,nutriments,nova_group,categories_tags,ingredients_text,ingredients_text_en,additives_tags,image_front_small_url';
 
-export async function lookupBarcode(code, signal) {
-  const clean = String(code).replace(/\D/g, '');
-  if (clean.length < 6) throw new Error('That barcode looks too short. Check the numbers and try again.');
+async function offLookup(clean, signal) {
   let res;
   try {
     res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=${OFF_FIELDS}`, { signal });
@@ -135,7 +136,141 @@ export async function lookupBarcode(code, signal) {
   return toProduct(clean, data.product);
 }
 
+// Open Food Facts first. With your free USDA key, USDA fills in products or
+// ingredient lists that Open Food Facts doesn't have.
+export async function lookupBarcode(code, { signal, usdaKey = '' } = {}) {
+  const clean = String(code).replace(/\D/g, '');
+  if (clean.length < 6) throw new Error('That barcode looks too short. Check the numbers and try again.');
+  let off = null;
+  let err = null;
+  try {
+    off = await offLookup(clean, signal);
+  } catch (e) {
+    if (e?.name === 'AbortError' || !usdaKey) throw e;
+    err = e;
+  }
+  if (!usdaKey || (off && off.ingredients && off.nutrition)) return off;
+  const usda = await usdaLookup(clean, usdaKey, signal).catch((e) => {
+    if (e?.name === 'AbortError') throw e;
+    return null;
+  });
+  if (!usda) {
+    if (!off && err) throw err;
+    return off;
+  }
+  if (!off) return usda;
+  const ingredients = off.ingredients || usda.ingredients;
+  return { ...off, ingredients, pack: off.pack || usda.pack, size: off.size || usda.size, nutrition: off.nutrition || usda.nutrition, grade: off.ingredients ? off.grade : gradeIngredients(ingredients, off.additives || [], off.nova, off.sugar100 != null ? { sugars_100g: off.sugar100 } : { sugars_100g: usda.sugar100 }), source: 'Open Food Facts and USDA' };
+}
+
+// ---------- USDA FoodData Central (optional, your own free key) ----------
+
+const sameCode = (a, b) => String(a).replace(/\D/g, '').replace(/^0+/, '') === String(b).replace(/\D/g, '').replace(/^0+/, '');
+
+async function usdaSearch(query, key, signal) {
+  return fetch('https://api.nal.usda.gov/fdc/v1/foods/search', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ query, dataType: ['Branded'], pageSize: 10 }), signal });
+}
+
+export async function testUsda(key) {
+  let res;
+  try {
+    res = await usdaSearch('cheddar', key);
+  } catch {
+    throw new Error('No connection. Check your internet and try again.');
+  }
+  if (res.status === 403 || res.status === 401) throw new Error('USDA rejected that key. Check it and try again.');
+  if (res.status === 429) throw new Error('Too many USDA requests this hour. Try again later.');
+  if (!res.ok) throw new Error('USDA is busy right now. Try again in a moment.');
+  return true;
+}
+
+async function usdaLookup(clean, key, signal) {
+  const bare = clean.replace(/^0+/, '');
+  // Codes are stored with different numbers of leading zeros.
+  for (const q of [...new Set([bare.padStart(12, '0'), clean, bare.padStart(14, '0')])]) {
+    const res = await usdaSearch(q, key, signal);
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const hit = (data?.foods || []).filter((f) => sameCode(f.gtinUpc, clean)).sort((x, y) => (x.publishedDate < y.publishedDate ? 1 : -1))[0];
+    if (hit) return fromUsda(clean, hit);
+  }
+  return null;
+}
+
+const titleCase = (t = '') => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s(-])([a-z])/g, (m, p, c) => p + c.toUpperCase()) : t);
+const sentence = (t = '') => (t === t.toUpperCase() ? t.toLowerCase().replace(/^./, (c) => c.toUpperCase()) : t);
+
+export function fromUsda(code, f) {
+  const per100 = (id) => f.foodNutrients?.find((n) => n.nutrientId === id)?.value ?? null;
+  const unit = /^(ml|mlt)$/i.test(f.servingSizeUnit || '') ? 'ml' : 'g';
+  const size = Number(f.servingSize) || null;
+  const k = size ? size / 100 : 1;
+  const kcal = per100(1008);
+  const at = (id, d = 1) => round((per100(id) || 0) * k, d) || 0;
+  const label = size ? `${f.householdServingFullText ? `${f.householdServingFullText} (${round(size, 1)} ${unit})` : `${round(size, 1)} ${unit}`}` : '100 g';
+  const name = titleCase(f.description || '').trim();
+  const item = (f.description || '').toLowerCase();
+  const ingredients = sentence(f.ingredients || '');
+  const sugar100 = per100(2000);
+  const grams = (f.packageWeight || '').match(/([\d.]+)\s*(g|ml)\b/i);
+  return {
+    barcode: code,
+    name: name || 'Unnamed product',
+    item,
+    brand: titleCase(f.brandName || f.brandOwner || ''),
+    size: (f.packageWeight || '').split('/')[0].trim(),
+    qty: 1,
+    unit: 'package',
+    pack: grams ? { qty: Math.round(Number(grams[1])), unit: grams[2].toLowerCase(), cupG: cupGrams(label, size) } : null,
+    image: '',
+    nutrition: kcal == null ? null : { portion: label, basis: size ? 'serving' : '100g', kcal: round(kcal * k), p: at(1003), c: at(1005), f: at(1004) },
+    ingredients,
+    additives: [],
+    nova: null,
+    sugar100,
+    grade: gradeIngredients(ingredients, [], null, { sugars_100g: sugar100 }),
+    aisle: guessAisle(`${item} ${f.foodCategory || ''}`),
+    source: 'USDA',
+  };
+}
+
 const round = (v, d = 0) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10 ** d) / 10 ** d);
+
+// "1/4 cup (28 g)" tells us how much a cup of this food weighs.
+export function cupGrams(serving = '', grams = null) {
+  const m = String(serving || '').match(/(\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+)\s*(cup|tbsp|tablespoon|tsp|teaspoon)/i);
+  const g = Number(grams) || Number((String(serving || '').match(/([\d.]+)\s*g\b/i) || [])[1]) || null;
+  if (!m || !g) return null;
+  const amount = m[1].split(/\s+/).reduce((a, x) => a + (x.includes('/') ? Number(x.split('/')[0]) / Number(x.split('/')[1]) : Number(x)), 0);
+  const cups = amount / (/^cup/i.test(m[2]) ? 1 : /^t(bsp|able)/i.test(m[2]) ? 16 : 48);
+  return cups > 0 ? Math.round(g / cups) : null;
+}
+
+const G_PER = { g: 1, oz: 28.3495, lb: 453.592 };
+const ML_PER = { ml: 1, tsp: 4.929, tbsp: 14.787, cup: 236.588 };
+
+// Converts an amount of one pantry item. Besides normal units it knows what one
+// package holds, and what a cup of it weighs when the label says so.
+export function convertFor(p, qty, from = '', to = '') {
+  if (qty == null) return null;
+  if (from === to) return qty;
+  const pack = p.pack;
+  const base = pack?.unit === 'ml' ? 'ml' : 'g';
+  const size = (u) => {
+    if (u === 'package') return pack?.qty || null;
+    if (base === 'ml') return ML_PER[u] || null;
+    if (u in G_PER) return G_PER[u];
+    if (u in ML_PER && pack?.cupG) return (ML_PER[u] / ML_PER.cup) * pack.cupG;
+    return null;
+  };
+  const a = size(from);
+  const b = size(to);
+  if (a && b) return (qty * a) / b;
+  return convert(qty, from, to);
+}
+
+// The label size in plain words, like "8 oz package".
+export const packNote = (p) => (p.size || (p.pack ? `${p.pack.qty} ${p.pack.unit}` : ''));
 
 function toProduct(code, p) {
   const n = p.nutriments || {};
@@ -170,14 +305,21 @@ function toProduct(code, p) {
   if (qUnit === 'l') qty = qty * 1000;
   if (qUnit === 'cl') qty = qty * 10;
   if (qUnit === 'fl oz') qty = qty * 29.57;
+  const sizeQty = qty ? Math.round(qty) : null;
   return {
     barcode: code,
     name: name || 'Unnamed product',
     item: generic,
     brand: (p.brands || '').split(',')[0].trim(),
     size: p.quantity || '',
-    qty: qty ? Math.round(qty) : null,
-    unit: qty ? unit : '',
+    // You bought one package; the label size is kept beside it.
+    qty: 1,
+    unit: 'package',
+    pack: sizeQty ? { qty: sizeQty, unit, cupG: cupGrams(p.serving_size, servingG) } : null,
+    additives: p.additives_tags || [],
+    nova: p.nova_group || null,
+    sugar100: n.sugars_100g ?? null,
+    source: 'Open Food Facts',
     image: p.image_front_small_url || '',
     nutrition,
     ingredients,
@@ -207,36 +349,65 @@ const FLAGS = [
   { kind: 'seed_oil', re: /\bpalm (kernel )?oil\b/i, why: 'Refined palm oil', cost: 10 },
 ];
 
+const NOVA_TEXT = { 1: 'Unprocessed', 2: 'Basic cooking ingredient', 3: 'Processed', 4: 'Ultra-processed' };
+export const novaText = (n) => NOVA_TEXT[n] || '';
+
+// Starts at 100. Every deduction is kept in `steps` so the score can be explained.
 export function gradeIngredients(text = '', additives = [], nova = null, nutriments = {}) {
   if (!text && !additives.length && !nova) return null;
-  let score = 100;
   const flags = [];
+  const steps = [];
+  const cut = (points, reason) => steps.push({ points, reason });
   for (const f of FLAGS) {
     const m = text.match(f.re);
     if (m) {
-      score -= f.cost;
       flags.push({ name: m[0].trim(), kind: f.kind, why: f.why });
+      cut(f.cost, `${m[0].trim()}: ${f.why.toLowerCase()}`);
     }
   }
-  const extraAdditives = Math.max(0, additives.length - flags.length);
-  score -= Math.min(20, extraAdditives * 4);
-  if (nova === 4) score -= 15;
-  else if (nova === 3) score -= 5;
+  const extra = Math.max(0, additives.length - flags.length);
+  if (extra) cut(Math.min(20, extra * 4), `${extra} more listed ${extra === 1 ? 'additive' : 'additives'} (4 points each, 20 at most)`);
+  if (nova === 4) cut(15, 'Processing level 4 of 4: ultra-processed');
+  else if (nova === 3) cut(5, 'Processing level 3 of 4: processed');
   const parts = text.toLowerCase().split(',').map((x) => x.trim());
   if (/\bsugar\b/.test(parts[0] || '')) {
-    score -= 25;
+    cut(25, 'Sugar is the main ingredient');
     flags.push({ name: 'Sugar', kind: 'sweetener', why: 'Is the main ingredient' });
   } else if (/\bsugar\b/.test(parts.slice(1, 3).join(','))) {
-    score -= 12;
+    cut(12, 'Sugar is one of the first 3 ingredients');
     flags.push({ name: 'Sugar', kind: 'sweetener', why: 'Is one of the first 3 ingredients' });
   }
   const sugar100 = Number(nutriments.sugars_100g);
   if (sugar100 > 22.5) {
-    score -= 15;
+    cut(15, `${Math.round(sugar100)} g of sugar per 100 g, which counts as high`);
     flags.push({ name: `${Math.round(sugar100)} g sugar`, kind: 'sweetener', why: 'Per 100 g, which counts as high' });
   }
-  score = Math.max(0, Math.min(100, Math.round(score)));
-  return { score, color: score >= 70 ? 'green' : score >= 40 ? 'yellow' : 'red', flags, nova: nova || null };
+  const total = steps.reduce((x, y) => x + y.points, 0);
+  const score = Math.max(0, 100 - total);
+  return { score, color: score >= 70 ? 'green' : score >= 40 ? 'yellow' : 'red', flags, steps, nova: nova || null, noList: !text };
+}
+
+// Splits an ingredient list into pieces, marking the flagged ones.
+export function markIngredients(text = '') {
+  const hits = [];
+  for (const f of FLAGS) {
+    const re = new RegExp(f.re.source, 'gi');
+    for (let m = re.exec(text); m; m = re.exec(text)) hits.push({ a: m.index, b: m.index + m[0].length, why: f.why });
+  }
+  const first = text.split(',').slice(0, 3).join(',');
+  const sugar = first.match(/\bsugar\b/i);
+  if (sugar) hits.push({ a: sugar.index, b: sugar.index + 5, why: 'One of the first 3 ingredients' });
+  hits.sort((x, y) => x.a - y.a || y.b - x.b);
+  const out = [];
+  let at = 0;
+  for (const h of hits) {
+    if (h.a < at) continue;
+    if (h.a > at) out.push({ text: text.slice(at, h.a) });
+    out.push({ text: text.slice(h.a, h.b), why: h.why });
+    at = h.b;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
 }
 
 export const pantryKey = (p) => groceryKey(p.item || p.name);
