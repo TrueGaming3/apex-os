@@ -59,6 +59,13 @@ export function ProfileCard() {
         <Field label="Activity level">
           <Select value={p.activity} onChange={(v) => set({ activity: v })} options={Object.entries(ACTIVITY_LEVELS).map(([k, v]) => ({ value: k, label: v.label }))} />
         </Field>
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-pill pl-4">
+          <span className="py-2">
+            <span className="block text-body">Match calories to my day</span>
+            <span className="block text-foot text-label2">Less on rest days, more on training days. Protein stays the same.</span>
+          </span>
+          <Toggle checked={state.settings.adaptiveCalories !== false} label="Match calories to my day" onChange={(v) => updateMasterState((d) => { d.settings.adaptiveCalories = v; })} />
+        </div>
         <Field label="Goal phase">
           <Select value={p.phase} onChange={(v) => set({ phase: v })} options={Object.entries(PHASES).map(([k, v]) => ({ value: k, label: `${v.label} (${v.note})` }))} />
         </Field>

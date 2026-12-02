@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
-import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, toast } from '../../components/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, Toggle, toast } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
-import { dayTotals, targets } from '../../state/derive.js';
+import { DAY_KINDS, dayTotals, targets } from '../../state/derive.js';
 import { ScannerOverlay } from '../horizons/Pantry.jsx';
 import { AlcoholSection } from '../../components/drinks.jsx';
 import { alcoholOn, isDrink } from '../../lib/alcohol.js';
 import { PHASES, ACTIVITY_LEVELS } from '../../state/defaults.js';
-import { fmt, todayKey, uid } from '../../lib/util.js';
+import { addDays, fmt, fmtDay, todayKey, uid } from '../../lib/util.js';
 
 const MACROS = [
   { key: 'p', target: 'protein', label: 'Protein', color: '#30D158' },
@@ -79,6 +79,7 @@ export function FuelCard() {
       <div className="mt-2">
         <ProgressBar value={tot.kcal} max={t.kcal} color="#FFFFFF" height={10} over label="Calories eaten" />
       </div>
+      {t.day && <DayTarget t={t} onInfo={() => setSheet('why')} />}
       <div className="mt-4 grid grid-cols-3 gap-3">
         {MACROS.map((m) => (
           <div key={m.key}>
@@ -184,14 +185,82 @@ export function FuelCard() {
           <Line k={`Activity: ${ACTIVITY_LEVELS[state.profile.activity]?.label}`} v={`x ${t.mult}`} />
           <Line k="Maintenance" v={`${fmt(t.tdee)} kcal`} />
           <Line k={`Phase: ${PHASES[t.phase]?.label}`} v={`${t.adj >= 0 ? '+' : ''}${Math.round(t.adj * 100)}%`} />
-          <Line k="Daily target" v={`${fmt(t.kcal)} kcal`} strong />
+          {t.day ? (
+            <>
+              <Line k="Plain daily target" v={`${fmt(t.baseKcal)} kcal`} />
+              <Line k={`Today: ${DAY_KINDS[t.day.kind].label.toLowerCase()}${t.day.burn ? `, about ${fmt(t.day.burn)} kcal burned` : ''}`} v={`${t.day.delta >= 0 ? '+' : '−'}${fmt(Math.abs(t.day.delta))} kcal`} />
+              <Line k="Today's target" v={`${fmt(t.kcal)} kcal`} strong />
+            </>
+          ) : (
+            <Line k="Daily target" v={`${fmt(t.kcal)} kcal`} strong />
+          )}
           <Line k={`Protein: ${state.profile.proteinPerLb} g per lb of ${fmt(t.weight, 1)} lbs`} v={`${t.protein} g`} />
-          <Line k="Fat: 27% of calories (at least 0.3 g/lb)" v={`${t.fat} g`} />
+          <Line k="Fat: 27% of calories (at least 0.3 g/lb), steady every day" v={`${t.fat} g`} />
           <Line k="Carbs: the rest" v={`${t.carbs} g`} />
           <p className="pt-2 text-foot text-label2">Weight comes from your latest weigh-in. Change age, height, activity and protein in Settings (gear on Home).</p>
+          <AdaptiveSection t={t} />
         </div>
       </Sheet>
     </Card>
+  );
+}
+
+// "Rest day: 2,330 target" under the calorie bar, with what changes it.
+function DayTarget({ t, onInfo }) {
+  const d = t.day;
+  const kind = DAY_KINDS[d.kind];
+  let note;
+  if (d.kind === 'rest') note = d.ifTrain > t.kcal ? `Work out today and it goes up to about ${fmt(d.ifTrain)}.` : 'No workout logged yet today.';
+  else if (d.kind === 'active') note = `Your Watch shows an active day, so you get ${fmt(Math.max(0, d.delta))} more than a rest day would.`;
+  else note = `Your training earned you ${fmt(Math.max(0, d.delta))} kcal more than your plain target. Fuel it.`;
+  if (d.floored) note = `${note} Kept at your safe minimum.`;
+  return (
+    <button type="button" onClick={onInfo} className="mt-3 flex w-full items-start gap-2.5 rounded-2xl bg-pill px-3.5 py-2.5 text-left" aria-label={`${kind.label}: ${fmt(t.kcal)} calorie target. ${note}`}>
+      <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: kind.color }} />
+      <span className="min-w-0 flex-1">
+        <span className="block font-round text-sub font-semibold tabular-nums">
+          {kind.label}: {fmt(t.kcal)} target
+          {d.delta !== 0 && <span className="ml-1.5 text-foot font-normal text-label2">({d.delta > 0 ? '+' : '−'}{fmt(Math.abs(d.delta))})</span>}
+        </span>
+        <span className="block text-foot text-label2">{note}</span>
+      </span>
+    </button>
+  );
+}
+
+// Inside "How your targets are set": the on/off switch and the last 7 days.
+function AdaptiveSection({ t }) {
+  const { state, updateMasterState } = useStore();
+  const on = state.settings.adaptiveCalories !== false;
+  const today = todayKey();
+  const week = useMemo(() => (on ? Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((k) => ({ k, t: targets(state, k) })) : []), [state, on, today]);
+  return (
+    <div className="pt-3">
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-pill pl-3.5">
+        <span className="py-2">
+          <span className="block text-sub font-semibold">Match calories to my day</span>
+          <span className="block text-foot text-label2">Less on rest days, more on training days</span>
+        </span>
+        <Toggle checked={on} label="Match calories to my day" onChange={(v) => updateMasterState((d) => { d.settings.adaptiveCalories = v; })} />
+      </div>
+      {on && (
+        <>
+          <div className="mt-2 space-y-1">
+            {week.map(({ k, t: x }) => (
+              <div key={k} className="flex items-center gap-2.5 rounded-xl px-3 py-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: DAY_KINDS[x.day.kind].color }} />
+                <span className="w-24 shrink-0 text-foot text-label2">{k === today ? 'Today' : fmtDay(k)}</span>
+                <span className="flex-1 text-foot">{DAY_KINDS[x.day.kind].label}</span>
+                <span className="font-round text-foot tabular-nums">{fmt(x.kcal)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="pt-2 text-foot text-label2">
+            Your activity level assumes about {fmt(t.day.typical)} kcal of exercise a day. APEX takes that out and adds back what you really did: logged workouts and runs, or your Watch&rsquo;s active calories above a normal rest day (whichever is bigger). Protein and fat stay the same; carbs move. A rest day never drops more than 15%, and the target never goes under {fmt(t.day.floor)} kcal.
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

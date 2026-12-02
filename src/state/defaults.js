@@ -186,6 +186,7 @@ export const defaultState = () => {
       mobility: false,
       autoGym: false,
       siriShortcut: false,
+      adaptiveCalories: true, // calorie target follows the day's training: lower on rest days (derive.js targets)
       shortcutLinks: { health: '' }, // iCloud install links for APEX's iPhone shortcuts (lib/health.js)
     },
     days: {},

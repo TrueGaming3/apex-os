@@ -2,6 +2,21 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Calorie target follows your day (rest vs training)
+**Added**
+- Food › Fuel: the calorie target now changes with the day. Rest days come in lower, training days higher, and a typical week averages out close to the old fixed target. A line under the calorie bar says why, for example "Rest day: 2,440 target (−190). Work out today and it goes up to about 2,710." or "Training day: 2,780 target (+150)". Tap it for the details.
+- "How your targets are set" shows the plain target, today's change and today's target, plus the last 7 days (rest / active / training / big training day and each day's target).
+- On/off switch "Match calories to my day" in that sheet and in Settings › Profile. On by default.
+- What counts: finished workouts and runs that day (logged calories when there are any, otherwise an estimate from distance or time), or Health active calories above your normal rest day, whichever is bigger, so a Watch workout isn't counted twice. The Health comparison starts once there are 4 rest days with active calories in the last 4 weeks.
+- Safety: a rest day never drops more than 15% below the plain target, and the target never goes under resting burn or 1,500 kcal (men) / 1,200 kcal (women). One day's exercise adds at most 1,000 kcal before the phase adjustment. Protein and fat stay the same every day; carbs take up the difference.
+- Demo data: 7, 6 and 4 days ago are now rest days, and Watch active calories are lower on rest days and higher on workout days, so the week list shows both.
+
+**Changed**
+- `targets(state, key)` returns the adaptive `kcal` (plus `baseKcal` and `day`), so Home's Fuel ring, Pantry ideas, Insights, CSV export, "Hit calories" and Game mode all use the day's target. Past days use their own workouts, so history stays accurate.
+
+**Data (backward compatible)**
+- New `settings.adaptiveCalories` (default `true`). Old saves get it from the defaults merge. Nothing else is stored; the day's target is worked out from existing workouts and `day.activeCal`.
+
 ## 2026-12-02: One-tap Apple Health shortcut install
 **Added**
 - Settings › Apple Health: "Install APEX Health Sync" button. It opens the shortcut's iCloud link, so Shortcuts shows Add Shortcut and nothing has to be built by hand.

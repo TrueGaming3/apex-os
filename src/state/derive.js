@@ -35,6 +35,10 @@ export function latestWeight(state, uptoKey = todayKey()) {
 }
 
 // Mifflin-St Jeor BMR x activity multiplier, then the goal phase adjustment.
+// With settings.adaptiveCalories on (the default), the calorie target also
+// follows the day's training (see dayActivity below): rest days come in under
+// the plain target, training days over it, and the week averages out to about
+// the same. Protein and fat stay put; carbs take up the difference.
 export function targets(state, key = todayKey()) {
   const p = state.profile;
   const w = latestWeight(state, key) || 180;
@@ -45,12 +49,124 @@ export function targets(state, key = todayKey()) {
   const tdee = bmr * mult;
   const phase = getDayRaw(state, key).phase || p.phase;
   const adj = PHASES[phase]?.adj ?? 0;
-  const kcal = roundTo(tdee * (1 + adj), 10);
+  const baseKcal = roundTo(tdee * (1 + adj), 10);
   const protein = Math.round(w * (p.proteinPerLb || 1));
-  const fat = Math.round(Math.max((kcal * 0.27) / 9, w * 0.3));
+  // Fat comes from the plain target so it doesn't swing day to day.
+  const fat = Math.round(Math.max((baseKcal * 0.27) / 9, w * 0.3));
+  let kcal = baseKcal;
+  let day = null;
+  if (state.settings?.adaptiveCalories !== false) {
+    day = dayActivity(state, key, kg);
+    const typical = TYPICAL_EXERCISE[p.activity] ?? TYPICAL_EXERCISE.moderate;
+    const floor = safeFloor(bmr, p.sex);
+    const raw = roundTo((tdee - typical + day.burn) * (1 + adj), 10);
+    // Never below the safe floor, and a rest day never drops more than 15%.
+    const lowest = Math.max(floor, roundTo(baseKcal * 0.85, 10));
+    kcal = Math.max(raw, Math.min(lowest, baseKcal));
+    day = { ...day, typical, floor, floored: raw < kcal && kcal < baseKcal + 1, delta: kcal - baseKcal };
+    // What a typical session would add, for "train today and it goes up" on a rest day.
+    if (day.kind === 'rest') day.ifTrain = Math.max(kcal, roundTo((tdee - typical + SESSION_KCAL(kg)) * (1 + adj), 10));
+  }
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), mult, adj, phase, kcal, protein, carbs, fat, weight: w };
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), mult, adj, phase, kcal, baseKcal, protein, carbs, fat, weight: w, day };
 }
+
+// ---------- adaptive calories (rest day vs training day) ----------
+
+// Exercise calories a day that the activity multiplier already assumes:
+// sessions a week x about 350 kcal, spread over 7 days. Taking it out and
+// adding the day's real burn back is what makes rest days lower.
+export const TYPICAL_EXERCISE = { sedentary: 0, light: 100, moderate: 200, very: 300, athlete: 350 };
+const SESSION_KCAL = (kg) => Math.round(4.5 * kg * 0.75); // a 45-minute lift
+const MAX_BURN = 1000; // the most one day's exercise can add
+
+// Never below resting burn, and never below 1,500 (men) / 1,200 (women).
+export const safeFloor = (bmr, sex) => roundTo(Math.max(bmr, sex === 'female' ? 1200 : 1500), 10);
+
+const byDateCache = new WeakMap();
+function workoutsByDate(state) {
+  const ws = state.workouts || [];
+  let m = byDateCache.get(ws);
+  if (!m) {
+    m = new Map();
+    for (const w of ws) if (w.endedAt) (m.get(w.date) || m.set(w.date, []).get(w.date)).push(w);
+    byDateCache.set(ws, m);
+  }
+  return m;
+}
+
+const minutesOf = (w) => {
+  const m = Number(w.durationMin) || (w.startedAt && w.endedAt ? (new Date(w.endedAt) - new Date(w.startedAt)) / 60000 : 0);
+  return m > 0 ? Math.min(m, 240) : 45;
+};
+
+// Calories one finished workout burned: the logged number when there is one
+// (Apple Watch, run log), otherwise an estimate from distance or time.
+export function workoutKcal(w, kg, custom = []) {
+  if (Number(w.kcal) > 0) return Math.round(Number(w.kcal));
+  let cardio = 0;
+  let cardioMin = 0;
+  let strengthSets = 0;
+  for (const it of w.exercises || []) {
+    const ex = getExercise(it.exId, custom);
+    const done = (it.sets || []).filter((s) => s.done);
+    if (ex?.mode === 'cardio') {
+      for (const s of done) {
+        const min = Number(s.minutes) || 0;
+        const mi = Number(s.distance) || 0;
+        cardioMin += min;
+        if (Number(s.kcal) > 0) cardio += Number(s.kcal);
+        else if (mi && (ex.pattern === 'run' || ex.pattern === 'walk')) cardio += mi * kg * (ex.pattern === 'run' ? 1.6 : 0.85);
+        else if (min) cardio += min * kg * (3 + 0.6 * (Number(w.effort) || 5)) / 60;
+      }
+    } else strengthSets += done.filter((s) => s.type !== 'warmup').length;
+  }
+  if (strengthSets) {
+    // Strength: about 4.5 METs for the time not spent on cardio.
+    const min = Math.max(10, minutesOf(w) - cardioMin);
+    cardio += 4.5 * kg * (min / 60);
+  }
+  return Math.round(cardio);
+}
+
+// Watch active calories on days without a workout, for comparing a day's
+// active calories with a normal rest day. Needs 4 such days in the last 28.
+function restActiveBaseline(state, key) {
+  const byDate = workoutsByDate(state);
+  const vals = [];
+  for (let i = 1; i <= 28; i++) {
+    const k = addDays(key, -i);
+    const a = state.days[k]?.activeCal;
+    if (a > 0 && !byDate.get(k)?.length) vals.push(a);
+  }
+  if (vals.length < 4) return null;
+  vals.sort((a, b) => a - b);
+  return vals[Math.floor(vals.length / 2)];
+}
+
+// What kind of day it was for food: workouts logged that day, plus Health
+// active calories above a normal rest day (taking whichever is bigger, so a
+// Watch workout isn't counted twice).
+export function dayActivity(state, key = todayKey(), kg = latestWeight(state, key) * 0.453592) {
+  const ws = workoutsByDate(state).get(key) || [];
+  const fromWorkouts = sum(ws.map((w) => workoutKcal(w, kg, state.customExercises)));
+  const active = state.days[key]?.activeCal || null;
+  let fromHealth = 0;
+  if (active) {
+    const base = restActiveBaseline(state, key);
+    if (base != null) fromHealth = Math.max(0, active - base);
+  }
+  const burn = Math.min(MAX_BURN, Math.round(Math.max(fromWorkouts, fromHealth)));
+  const kind = ws.length ? (burn >= 600 ? 'big' : 'training') : fromHealth >= 250 ? 'active' : 'rest';
+  return { kind, burn, workouts: ws.length, fromWorkouts: Math.round(fromWorkouts), fromHealth: Math.round(fromHealth), active, source: fromHealth > fromWorkouts ? 'health' : 'workouts' };
+}
+
+export const DAY_KINDS = {
+  rest: { label: 'Rest day', color: '#8E8E93' },
+  active: { label: 'Active day', color: '#64D2FF' },
+  training: { label: 'Training day', color: '#30D158' },
+  big: { label: 'Big training day', color: '#FF9F0A' },
+};
 
 export function dayTotals(day) {
   const items = day.food || [];

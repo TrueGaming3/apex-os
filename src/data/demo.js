@@ -54,14 +54,18 @@ export function loadDemo(d) {
     const existing = d.days[k];
     const hasOwn = existing && (existing.food?.length || existing.weight || existing.steps || existing.mood);
     w0 -= r(0.02, 0.12);
-    const trained = i % 2 === 0 || i === 0;
+    // Lifting every other day, with a few rest days (7, 6 and 4 days ago have
+    // no lift or run) so the rest-day calorie target shows in Fuel's week list.
+    const trained = (i % 2 === 0 && i !== 4 && i !== 6) || i === 0;
+    const anyWork = trained || [13, 11, 9, 5, 3, 1].includes(i);
     const sleep = Math.round(r(5.8, 8.6) * 10) / 10;
     if (!hasOwn) {
       const day = { ...emptyDay(), ...(existing || {}) };
       day.weight = Math.round((w0 + r(-0.6, 0.6)) * 10) / 10;
       day.sleep = sleep;
       day.steps = ri(5200, 13800);
-      day.activeCal = ri(320, 780);
+      // Watch active calories: lower on rest days, higher on workout days.
+      day.activeCal = anyWork ? ri(560, 860) : ri(300, 420);
       day.waterOz = pick([48, 64, 72, 80, 88, 96]);
       day.mood = Math.max(1, Math.min(5, Math.round(2.4 + (sleep - 6.5) * 0.8 + (trained ? 0.8 : 0) + r(-0.6, 0.6))));
       day.energy = Math.max(1, Math.min(5, Math.round(2.6 + (sleep - 6.5) * 0.9 + r(-0.5, 0.8))));
