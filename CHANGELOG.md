@@ -2,6 +2,16 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Hey Siri, Tell APEX
+**Added**
+- Settings › Siri: a step-by-step guide to build a "Tell APEX" iOS Shortcut that takes dictation and copies it to the clipboard with an `APEX-TELL:` marker. It also covers Back Tap and the Action button.
+- When the shortcut is marked as set up, Home shows a purple "Said something to Siri? Paste it" bar each time APEX opens (for 10 minutes). One tap pastes the message into Tell APEX and sorts it.
+- A message is remembered once it's saved, so pasting the same one twice says "already filed" instead of logging it again.
+
+**Data (backward compatible)**
+- New setting `settings.siriShortcut` (default `false`), filled in for older saves by the default merge.
+- The last filed Siri message is kept in `localStorage['apex_siri_last']`, outside the main data. It's only used to stop duplicates.
+
 ## 2026-12-02: Tell APEX and starter recipe removal
 **Added**
 - Tell APEX: type or talk in the Home box and Claude sorts one message into mood, energy and tags, a journal entry, food with macros, water, weight, sleep, steps, workout sets and cardio, tasks, groceries, habits and notes. You review the list and remove anything before it saves. This needs your API key; without one, the box works as the offline quick add.

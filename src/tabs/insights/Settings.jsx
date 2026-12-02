@@ -179,7 +179,7 @@ export function UsdaCard() {
   );
 }
 
-function CopyChip({ text }) {
+export function CopyChip({ text }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
@@ -198,7 +198,7 @@ function CopyChip({ text }) {
   );
 }
 
-const T = ({ children }) => <b className="font-semibold text-white">{children}</b>;
+export const T = ({ children }) => <b className="font-semibold text-white">{children}</b>;
 
 // One "Find Health Samples ... Set Variable" block per number.
 const healthBlocks = [

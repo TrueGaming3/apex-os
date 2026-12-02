@@ -20,5 +20,8 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 - `lib/claude.js` calls `api.anthropic.com` straight from the browser with the user's own key, which is stored only on the phone. It asks for JSON matching a schema.
 - Tell APEX (`lib/tell.js`) sends the message along with the list of exercise ids, habit ids and mood tags. Claude returns one structured answer. `planItems()` turns it into review items, each with its own `apply(draft)`. Nothing is written until the user taps Add.
 
+## Siri
+iOS Shortcuts can't open a Home Screen web app or write to its storage. The "Tell APEX" shortcut copies `APEX-TELL: <what you said>` to the clipboard. `SiriPastePill` (in `components/TellApex.jsx`) reads the clipboard when you tap it and hands the text to Tell APEX. `lib/siri.js` holds the marker, the parser and the duplicate guard.
+
 ## Cross-screen events
 Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe`, `apex-plan-recipe` and `apex-tell` (`openTell({ text, listen, run })`).

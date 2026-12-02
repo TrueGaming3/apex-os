@@ -160,6 +160,7 @@ export const defaultState = () => {
       warmups: true,
       mobility: false,
       autoGym: false,
+      siriShortcut: false,
     },
     days: {},
     habits: defaultHabits(),

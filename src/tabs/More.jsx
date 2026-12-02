@@ -1,10 +1,11 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
 import { Switchboard, PatternsCard, TrendsCard, YearCard, JournalCard } from './insights/InsightsTab.jsx';
 import { ProfileCard, AICard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
+import { SiriCard } from './insights/Siri.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
 
 const PAGES = [
@@ -13,6 +14,7 @@ const PAGES = [
   ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
   ['profile', 'Profile and targets', 'Stats, goals, calories', User, '#0A84FF'],
   ['ai', 'API keys', 'Claude and the USDA food database', Bot, '#BF5AF2'],
+  ['siri', 'Siri', 'Say “Hey Siri, Tell APEX” to log anything', Mic, '#BF5AF2'],
   ['health', 'Apple Health', 'Set up the sync shortcut', HeartPulse, '#FF453A'],
   ['privacy', 'Privacy PIN', 'Lock the app when it opens', Lock, '#30D158'],
   ['vault', 'Data vault', 'Export, back up, restore', Database, '#FF9F0A'],
@@ -63,6 +65,7 @@ export default function More({ page }) {
           <UsdaCard />
         </>
       )}
+      {page === 'siri' && <SiriCard />}
       {page === 'health' && <HealthCard />}
       {page === 'privacy' && <PrivacyCard />}
       {page === 'vault' && <VaultCard />}

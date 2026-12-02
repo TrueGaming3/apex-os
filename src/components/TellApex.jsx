@@ -5,6 +5,7 @@ import { useUI } from '../state/ui.jsx';
 import { Sheet, Button, TextArea, IconBtn, toast, cx } from './ui.jsx';
 import { tellApex, planItems } from '../lib/tell.js';
 import { saveQuick } from './QuickAdd.jsx';
+import { alreadyFiled, markFiled, parseSiri } from '../lib/siri.js';
 
 const KIND = {
   mood: [Smile, '#FFD60A', 'Mood'],
@@ -77,6 +78,7 @@ export function TellHost() {
   const [reply, setReply] = useState('');
   const [err, setErr] = useState('');
   const abort = useRef(null);
+  const siri = useRef(null); // what Siri captured, marked filed once saved
   const stateRef = useRef(state);
   stateRef.current = state;
   const textRef = useRef('');
@@ -106,6 +108,7 @@ export function TellHost() {
   useEffect(() => {
     const on = (e) => {
       const d = e.detail || {};
+      siri.current = d.siri || null;
       setOpen(true);
       setText(d.text || '');
       setItems([]);
@@ -129,6 +132,7 @@ export function TellHost() {
     updateMasterState((d) => {
       for (const it of keep) it.apply(d);
     });
+    if (siri.current) markFiled(siri.current);
     toast(keep.length === 1 ? `Added: ${keep[0].title}` : `Added ${keep.length} things`);
     setOpen(false);
   };
@@ -138,6 +142,7 @@ export function TellHost() {
     updateMasterState((d) => {
       msg = saveQuick(d, line);
     });
+    if (siri.current) markFiled(siri.current);
     toast(msg || 'Saved');
     setOpen(false);
   };
@@ -238,5 +243,57 @@ export function TellHost() {
         </div>
       )}
     </Sheet>
+  );
+}
+
+// Home bar that picks up what "Hey Siri, Tell APEX" copied. It shows each time
+// APEX comes back to the screen (Siri can't open the app itself).
+export function SiriPastePill() {
+  const { state } = useStore();
+  const on = !!state.settings.siriShortcut;
+  const [shownAt, setShownAt] = useState(() => Date.now());
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (!on) return undefined;
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        setShownAt(Date.now());
+        setHidden(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [on]);
+  if (!on || hidden || Date.now() - shownAt > 10 * 60 * 1000) return null;
+  const paste = async () => {
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      toast('iPhone blocked the paste. Tap Paste again and choose Allow Paste.');
+      return;
+    }
+    const said = parseSiri(text);
+    if (!said) {
+      toast('Nothing from Siri yet. Say “Hey Siri, Tell APEX” first.');
+      setHidden(true);
+      return;
+    }
+    if (alreadyFiled(said)) {
+      toast('That one is already filed.');
+      setHidden(true);
+      return;
+    }
+    setHidden(true);
+    openTell({ text: said, run: true, siri: said });
+  };
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-[#BF5AF2]/15 pr-1">
+      <button type="button" onClick={paste} className="flex min-h-[48px] flex-1 items-center gap-2.5 pl-4 text-left text-sub font-semibold text-[#D9A6FF] active:opacity-70">
+        <Mic size={17} aria-hidden />
+        <span className="flex-1">Said something to Siri? Paste it</span>
+      </button>
+      <IconBtn icon={X} label="Hide" filled={false} tone="text-label3" onClick={() => setHidden(true)} />
+    </div>
   );
 }

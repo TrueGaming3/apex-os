@@ -4,6 +4,7 @@ import { useStore, ensureDay, getDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
 import { QuickAdd } from '../components/QuickAdd.jsx';
+import { SiriPastePill } from '../components/TellApex.jsx';
 import { TaskRow, TaskSheet, sortTasks } from './today/PlanCard.jsx';
 import { toggleTask } from '../lib/tasks.js';
 import { todayNeeds, toggleDose } from '../lib/life.js';
@@ -98,6 +99,7 @@ export default function Home() {
         </h1>
       </header>
 
+      <SiriPastePill />
       {(listOn || state.settings.apiKey) && <QuickAdd plain={m.inboxCapture ? 'inbox' : 'today'} smart />}
 
       {m.fitbodWorkouts && state.activeWorkout && (

@@ -281,3 +281,6 @@ More kitchen tools (requested 2026-12-01)
 - [x] P6 Starter recipes can be removed (with Undo) and added back from "removed starter recipes"; removed ones also leave meal plan, pantry ideas and pick-dinner
 - [x] P7 Imported recipes show "Saved in your recipes" and appear under "Your saved recipes"
 - [x] P8 "Just save it as typed" keeps the offline quick add (inbox, repeats) available when a key is saved
+- [x] P9 Settings › Siri setup guide with copy buttons (Dictate Text, marker text, Copy to Clipboard, notification), plus Back Tap and Action button tips
+- [x] P10 Home "Paste it" bar after opening APEX; pastes the Siri capture into Tell APEX; a repeat paste says "already filed"
+- [~] P11 Real Siri run on iPhone *(needs the shortcut built on the phone)*
