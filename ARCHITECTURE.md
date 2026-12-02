@@ -128,3 +128,8 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `dayActivity(state, key)` → `{ kind: rest|active|training|big, burn, fromWorkouts, fromHealth, ... }`. `fromWorkouts` sums `workoutKcal(w)` (logged `w.kcal` or set `kcal`, else run/walk miles × kg × 1.6/0.85, other cardio by minutes and effort, strength 4.5 METs for its duration). `fromHealth` = `day.activeCal` minus the median active calories of rest days in the last 28 (needs 4). `burn` = the bigger one, capped at 1,000. Workouts are indexed by date per `state.workouts` array (WeakMap), so Game mode's replay stays fast.
 - `targets().day` adds `typical`, `floor`, `floored`, `delta` (vs `baseKcal`) and, on rest days, `ifTrain` (target after a typical 45-minute lift). `DAY_KINDS` holds labels and colors.
 - Every caller of `targets()` gets the day's target; there is no separate "adaptive" path to keep in sync.
+
+## Social recipe links (`lib/social.js`)
+- `readPost(url, { googleUrl })` gets a post's caption before Claude is called: TikTok and YouTube oEmbed (CORS-open) in the browser; Instagram and Facebook through the user's Apps Script (`GOOGLE_SCRIPT` in `lib/calendar.js`, `?post=<url>`, version 2+, allow-listed to social sites; it reads Instagram's public `/embed/captioned/` page). An older script answers with calendar events, which sets `needsUpdate`.
+- `ImportSheet` (Kitchen.jsx): caption of 60+ characters goes straight to `rewriteRecipe`; otherwise, or if that finds no recipe, `findRecipeText({ post })` gets the caption as context. Failures on social links show `SocialHelp`.
+- `GOOGLE_SCRIPT` is a `String.raw` template so its regexes keep their backslashes. Bump `GOOGLE_SCRIPT_VERSION` and the `apex` value it returns together.

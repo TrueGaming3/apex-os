@@ -2,6 +2,18 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Instagram recipe links
+**Fixed**
+- Importing a recipe from an Instagram link failed with a message about the fetch tool. Instagram blocks apps (and often Claude's web fetch) from opening posts. APEX now reads the post's caption first and only asks Claude to search the web when the caption doesn't have the recipe.
+
+**Added**
+- TikTok and YouTube links: the caption or title is read straight from their public embed info, no setup.
+- Instagram and Facebook links: read through your own Google helper script (the one Calendar uses). The script is now version 2 and can read a post's public caption. Settings › Calendar shows "Update your script" with 5 short steps when an older one is connected. Your link stays the same.
+- When a post still can't be read, the import sheet says why in plain words and offers Screenshots and Paste caption, plus a link to set up or update the Google helper.
+
+**Data (backward compatible)**
+- `calendar.sources.google.version` records which script version answered (1 if missing). No other changes.
+
 ## 2026-12-02: All Apple Health logging in one shortcut
 **Changed**
 - Apple Watch workouts now come in through the same APEX Health Sync shortcut as steps, sleep, weight and calories. Its setup (Settings › Apple Health) has a new "Apple Watch workout" part that adds the last 2 hours of exercise minutes, distance and active energy to the same text (`&wmin=&wmi=&wkcal=`), and an optional automation that runs the shortcut after every Watch workout.
