@@ -181,7 +181,10 @@ export function checkGoogleUrl(url) {
   return '';
 }
 
-export async function fetchGoogle(url, { timeout = 20000 } = {}) {
+// Apps Script can take 20 to 60 seconds on a busy calendar, more on a cold start.
+export const GOOGLE_TIMEOUT_MS = 90 * 1000;
+
+export async function fetchGoogle(url, { timeout = GOOGLE_TIMEOUT_MS } = {}) {
   const bad = checkGoogleUrl(url);
   if (bad) throw new Error(bad);
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -192,7 +195,7 @@ export async function fetchGoogle(url, { timeout = 20000 } = {}) {
     u.searchParams.set('days', String(KEEP_AFTER > 60 ? 60 : KEEP_AFTER));
     res = await fetch(u.toString(), { method: 'GET', credentials: 'omit', cache: 'no-store', signal: ctrl?.signal });
   } catch (e) {
-    if (e?.name === 'AbortError') throw new Error('Google took too long to answer. APEX will try again soon.');
+    if (e?.name === 'AbortError') throw Object.assign(new Error('Google is slow to answer right now. APEX keeps your last events and tries again in a few minutes.'), { slow: true });
     throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline. APEX will try again when you’re back online.' : 'Couldn’t reach your Google script. Check that it’s deployed with access set to Anyone.');
   } finally {
     if (timer) clearTimeout(timer);
@@ -254,7 +257,7 @@ export function storeEvents(draft, source, events, today = todayKey()) {
   const others = (cal.events || []).filter((e) => e.source !== source);
   cal.events = [...others, ...fresh].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).slice(0, MAX_EVENTS);
   const now = new Date().toISOString();
-  cal.sources[source] = { ...(cal.sources[source] || {}), lastSync: now, lastTry: now, count: fresh.length, error: '' };
+  cal.sources[source] = { ...(cal.sources[source] || {}), lastSync: now, lastTry: now, count: fresh.length, error: '', fails: 0 };
   // Forget "not a duplicate" choices for events that are long gone.
   const keys = new Set(cal.events.map((e) => e.key));
   for (const k of Object.keys(cal.keep || {})) if (!keys.has(k) && cal.keep[k] < from) delete cal.keep[k];
@@ -379,10 +382,19 @@ export function syncAge(iso) {
   return `${daysBetween(dateKey(new Date(iso)), todayKey())} days ago`;
 }
 
-// Should Google sync now? On open, then every 15 minutes.
+// Should Google sync now? On open, then every 15 minutes. After a failed try it
+// comes back sooner (2, then 5 minutes) so one slow answer doesn't leave Home stale.
 export function googleDue(state, now = Date.now()) {
   const g = state.calendar?.sources?.google;
   if (!state.calendar?.googleUrl) return false;
   if (!g?.lastTry) return true;
-  return now - new Date(g.lastTry).getTime() >= SYNC_EVERY_MIN * 60 * 1000;
+  const fails = g.fails || 0;
+  const wait = fails === 1 ? 2 : fails === 2 ? 5 : SYNC_EVERY_MIN;
+  return now - new Date(g.lastTry).getTime() >= wait * 60 * 1000;
 }
+
+// Home only mentions a problem once it has failed a few times in a row.
+export const googleProblem = (state) => {
+  const g = state.calendar?.sources?.google;
+  return g?.error && (g.fails || 0) >= 3 ? g.error : '';
+};

@@ -5,7 +5,7 @@ import { Dock } from './components/Dock.jsx';
 import { ToastHost, ConfirmHost, toast } from './components/ui.jsx';
 import { FloatingTimers, FlashHost } from './components/Timers.jsx';
 import { PinGate } from './components/PinGate.jsx';
-import { parseHealth, applyHealth } from './lib/health.js';
+import { parseHealth, applyHealth, countNewWorkouts } from './lib/health.js';
 import { EffortHost } from './components/EffortPrompt.jsx';
 import { buildCSV } from './state/derive.js';
 import { download, todayKey } from './lib/util.js';
@@ -79,8 +79,9 @@ function useLaunchLinks() {
     if (![...params.keys()].length) return;
     const parsed = parseHealth(params);
     if (parsed.has) {
+      const added = countNewWorkouts(stateRef.current, parsed.workouts);
       updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, parsed.workouts));
-      toast(parsed.workouts.length ? `✅ Synced from Apple Health, with ${parsed.workouts.length} workout${parsed.workouts.length > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
+      toast(added ? `✅ Synced from Apple Health, with ${added} workout${added > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
     }
     if (parsed.autosave) {
       const copy = structuredClone(stateRef.current);
@@ -132,8 +133,9 @@ function useLaunchLinks() {
                 toast('Nothing to paste: the clipboard didn’t have Health numbers.');
                 return;
               }
+              const added = countNewWorkouts(stateRef.current, parsed.workouts);
               updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, parsed.workouts));
-              toast(parsed.workouts.length ? `✅ Synced from Apple Health, with ${parsed.workouts.length} workout${parsed.workouts.length > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
+              toast(added ? `✅ Synced from Apple Health, with ${added} workout${added > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
             } catch {
               toast('Paste was blocked. Allow pasting when iPhone asks.');
             }
