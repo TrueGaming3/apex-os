@@ -42,7 +42,7 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `useEdgeSwipeBack` and `usePullToRefresh` are wired in `App.jsx`. Both stand down while a sheet or menu is open; pull to refresh also waits out running timers and workouts. Add `data-no-pull` to opt out.
 
 ## Autopilot (`lib/autopilot.js`, `components/Autopilot.jsx`)
-- `RULES` lists all 50 rules with a key, group, kind and wording for Settings. `autopilot.off[key] = true` turns one off; new rules are on by default.
+- `RULES` lists all 53 rules with a key, group, kind and wording for Settings. `autopilot.off[key] = true` turns one off; new rules are on by default.
 - **Auto rules** (`AUTO`, run in `AUTO_ORDER` by `runAutopilot(draft)`) change data. Each returns `{ text, undo }`, where `undo` is a short list of id-based steps (`taskDate`, `remove`, `restore`, `groceryBack`, `planShopped`, `book`, `listDone`, `fast`, `once`, `set`). `undoEntry(draft, entry)` replays them in reverse, touching only those items, and rests that rule until tomorrow so it doesn't redo the change. Rules must be idempotent; one-time work is keyed in `autopilot.once`.
 - `AutopilotHost` (mounted in `App.jsx`) runs `previewAutopilot` on a copy first and only writes when something would change. It runs on open, after 10 minutes in the background, and every 10 minutes.
 - **Tips** come from `tips(state)`: cards with actions. An action is `apply(draft)` (runs through `withUndo`), `logFood`, `recipe`, `go: [cat, sub]`, `href`, or `fn` (`health`, `backup`, `tell`). Dismissed tip ids live in `autopilot.dismissed` with the date; ids include a date or week so they come back when relevant.
@@ -56,3 +56,20 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - **Duplicates are derived, never stored**: `calendarEvents(state, from, to)` returns events with `dup` set to what they duplicate. Order: same event in another calendar (Google wins over iPhone), People birthday (date plus first name), People › Dates, Plan task (same day, same time if both have one, `sameTitle`), Upkeep due date. `calendar.keep[key]` ("Show it") overrides. `eventsOn(list, day)` gives the non-duplicates for a day, multi-day events included.
 - `CalendarHost` (mounted in `App.jsx`) syncs Google on open, on return, when back online, and every 15 minutes (`googleDue` uses `sources.google.lastTry`). It also offers Paste after the iPhone shortcut runs. `syncGoogle` is shared so syncs never overlap.
 - Home shows `CalendarCard` when `calendarSync` is on and a calendar is connected. Settings › Calendar is `CalendarSettings`.
+
+## Fitness extras (`lib/fitness.js`, `tabs/train/Fitness.jsx`)
+- Everything reads `state.workouts`. A run is a finished workout with a cardio item (`outdoor-run`, `treadmill-run`, `walk`, ...) whose sets carry `minutes`, `distance` (miles) and `kcal`; `w.effort` is 1 to 10 or null. Apple Health imports (built by the recovery/scoring work) use the same shape with `source: 'health'`. `makeRunWorkout()` builds one.
+- `cardioSessions(state)` flattens cardio items. `runRecords` estimates best mile/5K/10K/half from whole-run pace (runs at least that long, pace slower than 3:30/mi). `weekMiles`, `shoeMiles` (own `shoeId`, else the default shoe from its `added` date; walks only when picked).
+- Week streak: `weekStreak` counts Monday to Sunday weeks with at least `fitness.weeklyGoal` training days (any finished workout). The current week counts once met and never breaks the streak while it's running.
+- Strength goals: `liftGoalStatus` compares the best estimated 1RM (`e1rm`) with the goal's, and projects an ETA from a least-squares slope over the last 70 days (needs 3+ sessions).
+- Run plans: `fitness.runPlan = { goal, start (Monday), days (0=Mon), done: { sessionId: workoutId } }`. `planSessions` rebuilds the sessions from `RUN_GOALS`; each has `steps` of `{ kind, sec }` used by the voice coach. `RunPlanCard` links new runs dated on or after `start` to the next unfinished sessions in order, and drops links to deleted runs.
+- Voice coach (`GuidedRun`): wall-clock timing (start time and paused total), so it stays right after the screen locks; `speechSynthesis` for cues, `chime` for beeps, Screen Wake Lock where supported.
+- Photos: `idbGetKey/idbSetKey/idbDeleteKey` in `state/persist.js` store images as `photo:<id>` in the `kv` store; `fitness.photos` holds only `{ id, date, pose }`.
+- Screens: Train › Run (`RunPlanCard`, `RunsCard`), Progress (Goals = `WeekGoalCard` + `LiftGoalsCard`, Strength = `ProgressCard`, Recap = `RecapCard`), Body › Measure (`MeasureCard`).
+## Alcohol (`lib/alcohol.js`, `components/drinks.jsx`)
+- A drink is a food log item with `alcohol: { type, oz, abv, std }` (type is one of `DRINK_TYPES`; `std` = US standard drinks per serving, 14 g of alcohol). Always build one with `makeDrink(...)`, which fills in carbs and calories (`estimateKcal`: 7 kcal per g of alcohol + 4 per g of carbs) when they're missing. `isDrink(item)` tells them apart.
+- Because drinks sit in `day.food`, `dayTotals`, CSV, insights and fasting all count them with no extra code. `alcoholOn(day)` and `alcoholWeek(state)` (last 7 days) give the alcohol-only numbers; `drinkLimit(state)` reads `profile.drinkLimit` or the guideline by sex.
+- `AlcoholSection` is rendered inside `FuelCard` when `alcoholTracker` is on, and the food list then filters drinks out. When the module is off, drinks fall back into the food list.
+- Ways in: presets and `DrinkSheet` (in `drinks.jsx`); the `drink` mode in `SCAN_MODES` (`lib/claude.js`) plus `abv`/`oz` on meal and label items (`scannedToLog` in `food.jsx`); barcode `product.drink` from `toProduct` in `lib/pantry.js` and `drinkFromProduct`; Tell APEX food items with `abv > 0` (kind `drink` in `planItems`).
+- Autopilot tips `drinkLimit`, `drinkWater`, `drinkMorning`. `autoFavorite` and `usualFood` skip drinks on purpose.
+

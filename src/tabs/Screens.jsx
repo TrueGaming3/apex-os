@@ -14,6 +14,7 @@ import { KitchenCard, GroceryCard } from './horizons/Kitchen.jsx';
 import { PantryCard, openRecipe } from './horizons/Pantry.jsx';
 import { WeekCard } from './horizons/MealPlan.jsx';
 import { GoalBoard } from './horizons/HorizonsTab.jsx';
+import { WeekGoalCard, LiftGoalsCard, RecapCard, RunPlanCard, RunsCard, MeasureCard } from './train/Fitness.jsx';
 import { WorkoutScreen, RecoveryCard, ProgressCard, HistoryCard, TemplatesCard, LibraryCard } from './train/TrainTab.jsx';
 import { UpcomingCard, InboxCard, ReviewCard } from './plan/Plan.jsx';
 import { CalmCard, SleepCard, SoundsCard } from './mind/Calm.jsx';
@@ -38,6 +39,16 @@ function Views({ label, views }) {
     <>
       {on.length > 1 && <Segmented label={label} value={cur[0]} onChange={setV} options={on.map((x) => ({ value: x[0], label: x[1] }))} />}
       <Body />
+    </>
+  );
+}
+
+function GoalsView() {
+  const { state } = useStore();
+  return (
+    <>
+      <WeekGoalCard />
+      {state.settings.enabledModules.fitbodWorkouts && <LiftGoalsCard />}
     </>
   );
 }
@@ -82,9 +93,11 @@ export function Screen({ cat, sub }) {
     case 'train.workout':
       return <WorkoutScreen />;
     case 'train.body':
-      return <Views label="Recovery" views={[['muscles', 'Muscles', RecoveryCard, m.fitbodWorkouts], ['ready', 'Readiness', ReadinessCard, m.appleHealthSync]]} />;
+      return <Views label="Recovery" views={[['muscles', 'Muscles', RecoveryCard, m.fitbodWorkouts], ['ready', 'Readiness', ReadinessCard, m.appleHealthSync], ['measure', 'Measure', MeasureCard, m.fitbodWorkouts || m.runCoach]]} />;
+    case 'train.run':
+      return <Views label="Running" views={[['plan', 'Plan', RunPlanCard], ['runs', 'Runs', RunsCard]]} />;
     case 'train.progress':
-      return <ProgressCard />;
+      return <Views label="Progress" views={[['goals', 'Goals', GoalsView], ['strength', 'Strength', ProgressCard, m.fitbodWorkouts], ['recap', 'Recap', RecapCard]]} />;
     case 'train.history':
       return <HistoryCard />;
     case 'train.library':

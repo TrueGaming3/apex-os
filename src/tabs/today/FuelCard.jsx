@@ -6,6 +6,8 @@ import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
 import { dayTotals, targets } from '../../state/derive.js';
 import { ScannerOverlay } from '../horizons/Pantry.jsx';
+import { AlcoholSection } from '../../components/drinks.jsx';
+import { alcoholOn, isDrink } from '../../lib/alcohol.js';
 import { PHASES, ACTIVITY_LEVELS } from '../../state/defaults.js';
 import { fmt, todayKey, uid } from '../../lib/util.js';
 
@@ -25,6 +27,11 @@ export function FuelCard() {
   const [editItem, setEditItem] = useState(null);
   const scanner = state.settings.enabledModules.aiVisionScanner;
   const left = t.kcal - tot.kcal;
+  const alcoholOnOff = state.settings.enabledModules.alcoholTracker !== false;
+  const drinks = alcoholOn(day);
+  // With the Alcohol section on, drinks show there instead of the food list.
+  // Turned off, they fall back into the food list so nothing is hidden.
+  const foods = alcoholOnOff ? day.food.filter((it) => !isDrink(it)) : day.food;
 
   const setPhase = (ph) =>
     updateMasterState((d) => {
@@ -59,6 +66,12 @@ export function FuelCard() {
         </div>
         <p className="text-right font-round text-foot tabular-nums text-label2">
           {fmt(tot.kcal)} eaten
+          {alcoholOnOff && drinks.kcal > 0 && (
+            <>
+              <br />
+              <span className="text-ember">incl. {fmt(drinks.kcal)} from drinks</span>
+            </>
+          )}
           <br />
           {fmt(t.kcal)} target
         </p>
@@ -109,10 +122,10 @@ export function FuelCard() {
 
       <div className="mt-4">
         <p className="mb-2 px-1 text-foot font-semibold text-label2">Today&rsquo;s food log</p>
-        {day.food.length ? (
+        {foods.length ? (
           <ul className="space-y-1.5">
-            {day.food.map((it) => (
-              <SwipeRow key={it.id} title={it.name} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pl-3.5" onDelete={() => withUndo(updateMasterState, `Removed ${it.name}`, (d) => { const x = ensureDay(d, today); x.food = x.food.filter((f) => f.id !== it.id); })} onEdit={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }} menu={[{ label: 'Save as favorite', icon: Star, onClick: () => { updateMasterState((d) => { if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null }); }); toast(`${it.name} is now a favorite`); } }]}>
+            {foods.map((it) => (
+              <SwipeRow key={it.id} title={it.name} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pl-3.5" onDelete={() => withUndo(updateMasterState, `Removed ${it.name}`, (d) => { const x = ensureDay(d, today); x.food = x.food.filter((f) => f.id !== it.id); })} onEdit={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }} menu={[{ label: 'Save as favorite', icon: Star, onClick: () => { updateMasterState((d) => { if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null, ...(it.alcohol ? { alcohol: { ...it.alcohol } } : {}) }); }); toast(`${it.name} is now a favorite`); } }]}>
                 <button type="button" className="min-h-[52px] min-w-0 flex-1 py-2 text-left" onClick={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }}>
                   <span className="flex items-center gap-2">
                     <span className="truncate text-sub font-semibold">{it.name}</span>
@@ -131,7 +144,7 @@ export function FuelCard() {
                   tone="text-label3"
                   onClick={() => {
                     updateMasterState((d) => {
-                      if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null });
+                      if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null, ...(it.alcohol ? { alcohol: { ...it.alcohol } } : {}) });
                     });
                     toast(`${it.name} is now a favorite`);
                   }}
@@ -155,11 +168,13 @@ export function FuelCard() {
             ))}
           </ul>
         ) : (
-          <Empty icon={Utensils} title="Nothing logged yet" text={scanner ? 'Scan a meal, tap a favorite, or log it by hand.' : 'Tap a favorite or log it by hand.'} />
+          <Empty icon={Utensils} title={drinks.drinks.length && alcoholOnOff ? 'No food logged yet' : 'Nothing logged yet'} text={scanner ? 'Scan a meal, tap a favorite, or log it by hand.' : 'Tap a favorite or log it by hand.'} />
         )}
       </div>
 
-      {scanner && <ScannerSheet open={sheet === 'scan'} onClose={() => setSheet(null)} />}
+      {alcoholOnOff && <AlcoholSection onScan={scanner ? () => setSheet('scanDrink') : null} onBarcode={() => setSheet('barcode')} />}
+
+      {scanner && <ScannerSheet open={sheet === 'scan' || sheet === 'scanDrink'} initialMode={sheet === 'scanDrink' ? 'drink' : null} onClose={() => setSheet(null)} />}
       {sheet === 'barcode' && <ScannerOverlay purpose="log" onClose={() => setSheet(null)} />}
       <FoodEntrySheet open={sheet === 'log'} item={editItem} onClose={() => setSheet(null)} />
       <FavoritesManager open={sheet === 'favs'} onClose={() => setSheet(null)} />
