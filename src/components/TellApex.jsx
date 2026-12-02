@@ -153,9 +153,16 @@ export function TellHost() {
         </Button>
       </div>
     ) : phase === 'input' && hasKey ? (
-      <Button variant="primary" size="lg" full icon={Sparkles} onClick={() => sort()} disabled={!text.trim()}>
-        Sort it for me
-      </Button>
+      <div className="space-y-1">
+        <Button variant="primary" size="lg" full icon={Sparkles} onClick={() => sort()} disabled={!text.trim()}>
+          Sort it for me
+        </Button>
+        {text.trim() && (
+          <button type="button" onClick={offline} className="min-h-[44px] w-full text-foot font-semibold text-label2">
+            Just save it as typed (quick add, no AI)
+          </button>
+        )}
+      </div>
     ) : null;
 
   return (

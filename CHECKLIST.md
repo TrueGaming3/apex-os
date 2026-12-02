@@ -280,3 +280,4 @@ More kitchen tools (requested 2026-12-01)
 - [~] P5 Talk with the mic button (built-in speech recognition) *(needs an iPhone test; the keyboard's own mic always works)*
 - [x] P6 Starter recipes can be removed (with Undo) and added back from "removed starter recipes"; removed ones also leave meal plan, pantry ideas and pick-dinner
 - [x] P7 Imported recipes show "Saved in your recipes" and appear under "Your saved recipes"
+- [x] P8 "Just save it as typed" keeps the offline quick add (inbox, repeats) available when a key is saved
