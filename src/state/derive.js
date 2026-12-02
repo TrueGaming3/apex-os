@@ -3,6 +3,7 @@
 import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
 import { alcoholOn } from '../lib/alcohol.js';
 import { MUSCLES, getExercise } from '../data/exercises.js';
+import { DETAIL, DETAIL_KEYS, FEELS, cardioLoad, detailFor, effortFactor } from '../lib/muscles.js';
 import { addDays, avg, clamp, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
 
 const getDayRaw = (state, key) => state.days[key] || emptyDay();
@@ -224,6 +225,9 @@ export function dayXP(state, key) {
   if (tasks.length) parts.push(['Tasks', sum(tasks.map((t) => (t.priority ? 25 : 15)))]);
   const ws = workoutsOn(state, key);
   if (ws.length) parts.push(['Workouts', ws.length * 50 + sum(ws.map((w) => (w.prCount || 0) * 20))]);
+  // Effort bonus: up to +20 per workout for pushing hard and beating last time.
+  const bonus = sum(ws.map((w) => Math.round(workoutScore(state, w).score / 5)));
+  if (bonus) parts.push(['Workout score', bonus]);
   const fm = focusMinutesOn(state, key);
   if (fm) parts.push(['Focus', Math.floor(fm / 5)]);
   if (day.mood) parts.push(['Check-in', 5]);
@@ -264,33 +268,181 @@ export function levelInfo(xp) {
 // ---------- recovery ----------
 
 // Each hard set adds fatigue to the muscles it trains; fatigue fades linearly
-// over 48h (smaller muscles) or 72h (larger ones).
-export function recovery(state, now = Date.now()) {
-  const fatigue = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
-  const lastTrained = {};
+// over 48h (smaller muscles) or 72h (larger ones). How the set felt scales it
+// (easy 0.75x ... all out 1.4x). Cardio counts too: minutes x how hard the
+// session was (w.effort 1-10, unanswered = moderate) x how leg-heavy it is.
+function setLoad(s) {
+  if (FEELS[s.feel]) return FEELS[s.feel].load;
+  return s.type === 'failure' ? 1.3 : 1;
+}
+
+export function cardioMinutes(item) {
+  return sum((item.sets || []).filter((s) => s.done).map((s) => Number(s.minutes) || (Number(s.distance) || 0) * 10 || 0));
+}
+
+function fatigueModel(state, now = Date.now()) {
+  const base = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
+  const detail = Object.fromEntries(DETAIL_KEYS.map((m) => [m, 0]));
+  const lastBase = {};
+  const lastDetail = {};
+  const sources = {};
   const ws = [...finishedWorkouts(state), ...(state.activeWorkout ? [state.activeWorkout] : [])];
   for (const w of ws) {
     const t = new Date(w.endedAt || w.startedAt).getTime();
     const hours = (now - t) / 36e5;
-    if (hours > 96 || hours < -1) continue;
+    if (!Number.isFinite(hours) || hours > 96 || hours < -1) continue;
     for (const item of w.exercises || []) {
       const ex = getExercise(item.exId, state.customExercises);
-      if (!ex || ex.mode === 'cardio') continue;
-      const hard = (item.sets || []).filter((s) => s.done && s.type !== 'warmup').length;
-      if (!hard) continue;
-      const apply = (m, per) => {
-        if (!(m in fatigue)) return;
-        const left = Math.max(0, 1 - Math.max(0, hours) / MUSCLES[m].window);
-        fatigue[m] += hard * per * left;
-        if (!lastTrained[m] || lastTrained[m] < t) lastTrained[m] = t;
+      if (!ex) continue;
+      let amount; // fatigue points a main muscle gets from this item
+      if (ex.mode === 'cardio') {
+        const mins = cardioMinutes(item);
+        if (!mins) continue;
+        amount = Math.min(60, mins * cardioLoad(ex.id) * effortFactor(w.effort) * 0.9);
+      } else {
+        const sets = (item.sets || []).filter((s) => s.done && s.type !== 'warmup');
+        if (!sets.length) continue;
+        amount = sum(sets.map(setLoad)) * 11;
+      }
+      const fade = (win) => Math.max(0, 1 - Math.max(0, hours) / win);
+      const applyBase = (m, share) => {
+        if (!(m in base)) return;
+        base[m] += amount * share * fade(MUSCLES[m].window);
+        if (!lastBase[m] || lastBase[m] < t) lastBase[m] = t;
       };
-      ex.primary.forEach((m) => apply(m, 11));
-      ex.secondary.forEach((m) => apply(m, 4));
+      ex.primary.forEach((m) => applyBase(m, 1));
+      ex.secondary.forEach((m) => applyBase(m, 4 / 11));
+      for (const { m, w: share } of detailFor(ex)) {
+        const hit = amount * share * fade(DETAIL[m].window);
+        detail[m] += hit;
+        if (!lastDetail[m] || lastDetail[m] < t) lastDetail[m] = t;
+        if (hit >= 1) (sources[m] ||= []).push({ workoutId: w.id, title: ex.mode === 'cardio' ? ex.name : w.title || ex.name, exName: ex.name, at: t, hit: Math.round(hit), effort: ex.mode === 'cardio' ? w.effort ?? null : null, cardio: ex.mode === 'cardio' });
+      }
     }
   }
+  return { base, detail, lastBase, lastDetail, sources };
+}
+
+export function recovery(state, now = Date.now()) {
+  const { base, lastBase } = fatigueModel(state, now);
   const out = {};
-  for (const m of Object.keys(MUSCLES)) out[m] = { pct: Math.round(clamp(100 - fatigue[m], 0, 100)), last: lastTrained[m] || null };
+  for (const m of Object.keys(MUSCLES)) out[m] = { pct: Math.round(clamp(100 - base[m], 0, 100)), last: lastBase[m] || null };
   return out;
+}
+
+// The detailed regions the body map draws, with what caused the fatigue.
+export function muscleRecovery(state, now = Date.now()) {
+  const { detail, lastDetail, sources } = fatigueModel(state, now);
+  const out = {};
+  for (const m of DETAIL_KEYS) {
+    const src = Object.values(
+      (sources[m] || []).reduce((acc, s) => {
+        const k = `${s.workoutId}:${s.cardio ? s.exName : ''}`;
+        acc[k] = acc[k] ? { ...acc[k], hit: acc[k].hit + s.hit } : s;
+        return acc;
+      }, {}),
+    ).sort((a, b) => b.hit - a.hit);
+    const pct = Math.round(clamp(100 - detail[m], 0, 100));
+    const hoursLeft = detail[m] > 0 ? Math.ceil((Math.min(100, detail[m]) / 100) * DETAIL[m].window) : 0;
+    out[m] = { pct, last: lastDetail[m] || null, sources: src.slice(0, 3), hoursLeft };
+  }
+  return out;
+}
+
+// Effective sets per region over the last 7 days (feel-weighted), against a
+// weekly target, for the "This week" map.
+export const WEEKLY_TARGET = { chest: 10, frontDelts: 6, sideDelts: 8, rearDelts: 6, traps: 6, lats: 10, upperBack: 8, lowerBack: 5, biceps: 8, triceps: 8, forearms: 4, abs: 8, obliques: 5, glutes: 10, abductors: 4, adductors: 4, quads: 10, hamstrings: 8, calves: 8 };
+export function weeklyEffective(state, endKey = todayKey()) {
+  const start = addDays(endKey, -6);
+  const out = Object.fromEntries(DETAIL_KEYS.map((m) => [m, 0]));
+  for (const w of finishedWorkouts(state)) {
+    if (w.date < start || w.date > endKey) continue;
+    for (const item of w.exercises || []) {
+      const ex = getExercise(item.exId, state.customExercises);
+      if (!ex) continue;
+      let n;
+      if (ex.mode === 'cardio') n = Math.min(4, (cardioMinutes(item) / 10) * cardioLoad(ex.id) * (effortFactor(w.effort) / 0.9));
+      else n = sum((item.sets || []).filter((s) => s.done && s.type !== 'warmup').map((s) => FEELS[s.feel]?.effective ?? 1));
+      for (const { m, w: share } of detailFor(ex)) out[m] += n * (share >= 1 ? 1 : share >= 0.5 ? 0.5 : share);
+    }
+  }
+  return Object.fromEntries(DETAIL_KEYS.map((m) => [m, { sets: Math.round(out[m] * 10) / 10, target: WEEKLY_TARGET[m], pct: Math.min(1.5, out[m] / WEEKLY_TARGET[m]) }]));
+}
+
+// ---------- workout score ----------
+
+// 0-100 for one finished workout, built so showing up always earns points and
+// pushing (hard sets, hitting targets, beating last time) earns the rest.
+const FEEL_PTS = { easy: 0.45, good: 0.8, hard: 1, max: 1 };
+const scoreCache = new WeakMap();
+export function workoutScore(state, w) {
+  let byId = scoreCache.get(state.workouts);
+  if (!byId) scoreCache.set(state.workouts, (byId = new Map()));
+  const key = w.endedAt ? w.id : null;
+  if (key && byId.has(key)) return byId.get(key);
+  const res = scoreWorkout(state, w);
+  if (key) byId.set(key, res);
+  return res;
+}
+function scoreWorkout(state, w) {
+  const parts = [];
+  const items = (w.exercises || []).map((it) => ({ it, ex: getExercise(it.exId, state.customExercises) })).filter((x) => x.ex);
+  const work = items.flatMap(({ it, ex }) => (it.sets || []).filter((s) => s.done && s.type !== 'warmup').map((s) => ({ s, ex, it })));
+  const strength = work.filter((x) => x.ex.mode !== 'cardio');
+  const cardio = items.filter((x) => x.ex.mode === 'cardio');
+  // Showing up and finishing what was planned.
+  const planned = Number(w.plannedSets) || work.length;
+  const done = Math.min(1, planned ? work.length / planned : 1);
+  parts.push({ key: 'done', label: 'Finished the plan', pts: Math.round(10 + 15 * done), max: 25, note: !strength.length && cardio.length ? `${Math.round(sum(cardio.map((x) => cardioMinutes(x.it))))} min logged` : planned ? `${work.length} of ${planned} sets` : 'Showed up' });
+  // Hitting the targets.
+  const withTarget = strength.filter((x) => x.s.target && (x.s.target.reps || x.s.target.seconds));
+  const hit = withTarget.filter(({ s }) => (Number(s.weight) || 0) > (Number(s.target.weight) || 0) || (s.target.reps ? (Number(s.reps) || 0) >= s.target.reps : (Number(s.seconds) || 0) >= s.target.seconds));
+  const hitPct = withTarget.length ? hit.length / withTarget.length : cardio.length ? 1 : 0.7;
+  parts.push({ key: 'targets', label: 'Hit your targets', pts: Math.round(25 * hitPct), max: 25, note: withTarget.length ? `${hit.length} of ${withTarget.length} sets on target` : cardio.length && !strength.length ? 'Got it done' : 'No targets this time' });
+  // Effort: how the sets felt, or how hard the cardio was.
+  const feels = strength.map((x) => x.s.feel).filter((f) => FEEL_PTS[f] != null);
+  let effort;
+  let effortNote;
+  if (feels.length) {
+    effort = avg(feels.map((f) => FEEL_PTS[f]));
+    const hardN = feels.filter((f) => f === 'hard' || f === 'max').length;
+    effortNote = `${hardN} hard set${hardN === 1 ? '' : 's'} of ${feels.length} rated`;
+  } else if (cardio.length && w.effort) {
+    effort = Math.min(1, 0.35 + w.effort * 0.075);
+    effortNote = `Effort ${w.effort}/10`;
+  } else {
+    effort = 0.7;
+    effortNote = 'Rate your sets to earn the full effort points';
+  }
+  parts.push({ key: 'effort', label: 'Effort', pts: Math.round(25 * effort), max: 25, note: effortNote });
+  // Beating last time.
+  let better = 0;
+  let up = 0;
+  let compared = 0;
+  for (const { it, ex } of items) {
+    const sets = (it.sets || []).filter((s) => s.done && s.type !== 'warmup');
+    if (!sets.length) continue;
+    const prev = exerciseHistory(state, ex.id, w.id).find((h) => !w.endedAt || h.at < w.endedAt);
+    if (!prev) continue;
+    compared++;
+    const score = (ss) =>
+      ex.mode === 'cardio'
+        ? sum(ss.map((s) => (Number(s.distance) || 0) * 10 || Number(s.minutes) || 0))
+        : Math.max(...ss.map((s) => (ex.mode === 'time' ? Number(s.seconds) || 0 : e1rm(Number(s.weight) || 0, Number(s.reps) || 0) || Number(s.reps) || 0)));
+    const now = score(sets);
+    const then = score(prev.sets);
+    if (now > then + 0.01) {
+      better += 1;
+      up += 1;
+    }
+    else if (now >= then - 0.01) better += 0.5;
+  }
+  const prN = w.prCount || 0;
+  const prog = compared ? Math.min(1, better / compared + prN * 0.1) : prN ? 1 : 0.6;
+  parts.push({ key: 'progress', label: 'Beat last time', pts: Math.round(25 * prog), max: 25, note: compared ? `${up} of ${compared} ${strength.length ? 'lifts' : 'sessions'} up${better > up ? `, ${Math.round((better - up) * 2)} matched` : ''}${prN ? `, ${prN} PR${prN > 1 ? 's' : ''}` : ''}` : prN ? `${prN} PR${prN > 1 ? 's' : ''}` : strength.length ? 'New lifts set your baseline' : 'First one sets your baseline' });
+  const score = clamp(Math.round(sum(parts.map((p) => p.pts))), 0, 100);
+  const label = score >= 90 ? 'Beast mode' : score >= 78 ? 'Strong session' : score >= 62 ? 'Solid work' : 'Showed up. That counts';
+  return { score, label, parts };
 }
 
 export function groupRecovery(rec) {
