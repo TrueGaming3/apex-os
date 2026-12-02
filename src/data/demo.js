@@ -3,6 +3,7 @@
 // so "Remove demo data" takes it all back out. Days that already have your own
 // data are never touched.
 import { emptyDay, gameDefaults } from '../state/defaults.js';
+import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 
@@ -137,6 +138,26 @@ export function loadDemo(d) {
   }
   if (!d.badHabits.some((b) => b.id === 'demo-b1')) d.badHabits.push({ id: 'demo-b1', name: 'Late-night scrolling', replacement: 'Read 5 pages in bed', icon: 'Smartphone', startedAt: new Date(Date.now() - 6.4 * 864e5).toISOString(), bestMs: 9 * 864e5, resets: [] });
   if (!d.favorites.some((f) => f.id === 'demo-fav1')) d.favorites.push({ id: 'demo-fav1', name: 'Protein shake', portion: '1 scoop + milk', kcal: 250, p: 40, c: 10, f: 5 });
+  // A second, detailed gym so the gym editor has something to show: a pinned
+  // location, a machine out of order, notes and per-machine weight settings.
+  if (!d.gyms.some((g) => g.id === 'demo-gym-1')) {
+    const preset = GYM_PRESETS.commercial;
+    d.gyms.push({
+      ...makeGym('Downtown Iron (sample)', preset),
+      id: 'demo-gym-1',
+      equipment: [...preset.equipment, 'tbar', 'pendulum', 'sled', 'turf', 'battleropes'],
+      dbMax: 150,
+      details: {
+        legpress: { note: 'Back corner, seat 4' },
+        pendulum: { note: 'Usually free before 6 PM' },
+        cablecross: { max: 200, step: 10 },
+        pulldown: { max: 250, step: 10 },
+        hacksquat: { out: true, note: 'Cable snapped, staff say fixed by Friday' },
+      },
+      location: { lat: 30.26715, lng: -97.74306, address: 'Congress Ave, Austin, TX', source: 'search' },
+      radius: 250,
+    });
+  }
   addFitnessDemo(d, today);
   if (!d.favorites.some((f) => f.id === 'demo-fav2')) {
     const { id, time, qty, source, ...ultra } = makeDrink(DRINKS[1]);
@@ -166,6 +187,10 @@ export function removeDemo(d) {
     }
     d.game.rewards = (d.game.rewards || []).filter(notDemo);
     d.game.redeemed = (d.game.redeemed || []).filter((r) => !String(r.rewardId || '').startsWith('demo-'));
+  }
+  if (d.gyms.some((g) => !notDemo(g)) && d.gyms.some(notDemo)) {
+    d.gyms = d.gyms.filter(notDemo);
+    if (!d.gyms.some((g) => g.id === d.activeGymId)) d.activeGymId = d.gyms[0].id;
   }
   if (d.fitness) {
     for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
