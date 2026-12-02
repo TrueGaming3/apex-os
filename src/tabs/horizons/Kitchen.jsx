@@ -1,0 +1,961 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ChefHat, Clock3, Plus, Minus, ChevronRight, ChevronLeft, ClipboardPaste, Images, Type, Link2, ShoppingBasket, Utensils, Flame, Thermometer, Timer,
+  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check,
+} from 'lucide-react';
+import { useStore } from '../../state/store.jsx';
+import { useNow, useUI } from '../../state/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { addFoodItems } from '../../components/food.jsx';
+import { MEALS, PREP_FILTERS, DIET_FILTERS } from '../../data/meals.js';
+import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
+import { compressImage } from '../../lib/image.js';
+import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
+import { fmtClock, uid } from '../../lib/util.js';
+
+const DIET_LABEL = Object.fromEntries(DIET_FILTERS.map((d) => [d.key, d.label]));
+const timerText = (min) => (min < 1 ? `${Math.round(min * 60)}-sec` : `${frac(min)}-min`);
+// A step mentions an ingredient amount ("2 cups of water", "½ tsp salt").
+const AMOUNT_RE = /[\d½¼¾⅓⅔⅛]\s*(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|ml|cloves?|cans?|scoops?)\b/i;
+const extractUrl = (text = '') => (text.match(/https?:\/\/[^\s<>"']+/i) || [])[0] || '';
+
+function logServing(updateMasterState, r) {
+  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe' }]));
+  toast(`Logged a serving of ${r.name}`);
+}
+
+// ---------- kitchen card ----------
+
+export function KitchenCard() {
+  const { state, updateMasterState } = useStore();
+  const [prep, setPrep] = useState('all');
+  const [diet, setDiet] = useState([]);
+  const [openId, setOpenId] = useState(null);
+  const [cooking, setCooking] = useState(null);
+  const [importReq, setImportReq] = useState(null);
+  const mine = state.recipes || [];
+  const all = useMemo(() => [...mine, ...MEALS], [mine]);
+  const match = (r) => (prep === 'all' || r.prep === prep) && diet.every((d) => (r.tags || []).includes(d));
+  const mineShown = mine.filter(match);
+  const builtShown = MEALS.filter(match);
+  const open = all.find((r) => r.id === openId) || null;
+
+  const pasteLink = async () => {
+    let text = '';
+    let blocked = false;
+    try {
+      text = (await navigator.clipboard.readText()) || '';
+    } catch {
+      blocked = true;
+    }
+    const url = extractUrl(text);
+    if (url) setImportReq({ mode: 'link', url, auto: true, key: Math.random() });
+    else if (text.trim().length > 40) setImportReq({ mode: 'text', text: text.trim(), key: Math.random() });
+    else setImportReq({ mode: 'link', url: '', note: blocked ? 'iPhone didn’t allow the paste. Tap the box below and choose Paste.' : 'The clipboard didn’t have a link. Copy one first, or paste it below.', key: Math.random() });
+  };
+
+  return (
+    <Card>
+      <CardHeader icon={ChefHat} tone="text-ember" title="Kitchen" sub="Recipes with every step spelled out" />
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="primary" icon={ClipboardPaste} onClick={pasteLink}>
+          Paste link
+        </Button>
+        <Button icon={Images} onClick={() => setImportReq({ mode: 'choose', key: Math.random() })}>
+          More ways
+        </Button>
+      </div>
+      <p className="mt-2 px-1 text-cap text-label3">In Instagram, TikTok or Safari, tap Share › Copy link, then come back and tap Paste link.</p>
+
+      <div className="mt-4">
+        <Segmented label="Prep time" size="sm" value={prep} onChange={setPrep} options={PREP_FILTERS.map((p) => ({ value: p.key, label: p.label }))} />
+      </div>
+      <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4">
+        {DIET_FILTERS.map((d) => (
+          <Chip key={d.key} tone="vital" active={diet.includes(d.key)} onClick={() => setDiet((xs) => (xs.includes(d.key) ? xs.filter((x) => x !== d.key) : [...xs, d.key]))} className="shrink-0">
+            {d.label}
+          </Chip>
+        ))}
+      </div>
+
+      {mineShown.length > 0 && (
+        <>
+          <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Your recipes</h4>
+          <RecipeList list={mineShown} onOpen={setOpenId} onLog={(r) => logServing(updateMasterState, r)} />
+          <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Starter recipes</h4>
+        </>
+      )}
+      <div className={mineShown.length ? '' : 'mt-3'}>
+        <RecipeList list={builtShown} onOpen={setOpenId} onLog={(r) => logServing(updateMasterState, r)} />
+      </div>
+      {!mineShown.length && !builtShown.length && <Empty icon={ChefHat} title="No recipes match" text="Remove a filter to see more." />}
+
+      <RecipeSheet recipe={!cooking ? open : null} onClose={() => setOpenId(null)} onCook={(c) => setCooking(c)} />
+      {cooking && (
+        <CookMode
+          {...cooking}
+          onClose={(finished) => {
+            const r = cooking.recipe;
+            setCooking(null);
+            if (finished)
+              toast(`Nice work. Log a serving of ${r.name}?`, { duration: 6000, action: { label: 'Log it', onClick: () => logServing(updateMasterState, r) } });
+          }}
+        />
+      )}
+      <ImportSheet
+        req={importReq}
+        onClose={() => setImportReq(null)}
+        onSaved={(id) => {
+          setImportReq(null);
+          setPrep('all');
+          setDiet([]);
+          setOpenId(id);
+        }}
+      />
+    </Card>
+  );
+}
+
+function RecipeList({ list, onOpen, onLog }) {
+  return (
+    <ul className="space-y-2">
+      {list.map((r) => (
+        <li key={r.id} className="flex items-center rounded-[20px] bg-pill pr-1">
+          <button type="button" onClick={() => onOpen(r.id)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 pl-3.5 text-left active:opacity-70">
+            <div className="min-w-0 flex-1">
+              <p className="text-sub font-semibold">{r.name}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 font-round text-cap tabular-nums text-label2">
+                <span className="inline-flex items-center gap-1">
+                  {isOut(r) ? <Store size={12} aria-hidden /> : <Clock3 size={12} aria-hidden />}
+                  {isOut(r) ? 'Order guide' : `${r.minutes} min`}
+                </span>
+                {!isOut(r) && r.servings > 1 && <span>Makes {r.servings}</span>}
+                <span>
+                  {Math.round(r.kcal)} kcal <span className="text-vital">P {Math.round(r.p)}</span>
+                </span>
+              </p>
+            </div>
+            <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
+          </button>
+          <IconBtn icon={Plus} label={`Log a serving of ${r.name}`} tone="text-vital" filled={false} onClick={() => onLog(r)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- recipe view ----------
+
+function MacroStrip({ r }) {
+  const cells = [
+    ['Calories', Math.round(r.kcal), ''],
+    ['Protein', Math.round(r.p), 'g'],
+    ['Carbs', Math.round(r.c), 'g'],
+    ['Fat', Math.round(r.f), 'g'],
+  ];
+  return (
+    <div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {cells.map(([label, v, unit]) => (
+          <div key={label} className="rounded-2xl bg-pill px-1 py-2 text-center">
+            <div className={cx('font-round text-[20px] font-bold leading-6 tabular-nums', label === 'Protein' && 'text-vital')}>
+              {v}
+              {unit && <span className="text-cap font-semibold text-label2">{unit}</span>}
+            </div>
+            <div className="text-cap text-label2">{label}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 px-1 text-cap text-label3">Per serving{r.builtIn ? '' : ', estimated by Claude'}</p>
+    </div>
+  );
+}
+
+function ServingsStepper({ value, onChange, base }) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+      <div>
+        <span className="block text-body">Servings</span>
+        {value !== base && <span className="block text-cap text-label2">Amounts scaled from {base}</span>}
+      </div>
+      <div className="flex items-center">
+        <IconBtn icon={Minus} label="Fewer servings" filled={false} onClick={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} className="disabled:opacity-30" />
+        <span className="w-10 text-center font-round text-[22px] font-bold tabular-nums" aria-live="polite">
+          {value}
+        </span>
+        <IconBtn icon={Plus} label="More servings" filled={false} onClick={() => onChange(Math.min(24, value + 1))} />
+      </div>
+    </div>
+  );
+}
+
+function IngredientRows({ items, checked, onToggle }) {
+  return (
+    <ul className="space-y-1">
+      {items.map((ing, i) => {
+        const on = checked.has(i);
+        return (
+          <li key={i}>
+            <button type="button" aria-pressed={on} onClick={() => onToggle(i)} className="flex min-h-[48px] w-full items-center gap-1 rounded-2xl bg-pill pr-3 text-left active:opacity-80">
+              <span className="grid h-11 w-11 shrink-0 place-items-center">
+                <span className="grid h-6 w-6 place-items-center rounded-full border-2 transition-colors" style={{ borderColor: on ? '#30D158' : 'rgba(255,255,255,0.3)', background: on ? '#30D158' : 'transparent' }}>
+                  {on && <Check size={14} strokeWidth={3} className="text-black" aria-hidden />}
+                </span>
+              </span>
+              <span className={cx('min-w-0 flex-1 py-2', on && 'opacity-45')}>
+                <span className="text-sub">
+                  {ing.amount && <span className="mr-1.5 font-round font-bold tabular-nums">{ing.amount}</span>}
+                  <span className={cx(on && 'line-through')}>{ing.name}</span>
+                </span>
+                {ing.note && <span className="block text-cap text-label2">{ing.note}</span>}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function StepChips({ s, large = false }) {
+  if (!s.heat && !s.temp && !s.min) return null;
+  const cls = cx('inline-flex items-center gap-1 rounded-full font-semibold', large ? 'px-3 py-1.5 text-foot' : 'px-2 py-0.5 text-cap');
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {s.heat && (
+        <span className={cx(cls, 'bg-ember/15 text-ember')}>
+          <Flame size={large ? 14 : 12} aria-hidden />
+          {s.heat} heat
+        </span>
+      )}
+      {s.temp && (
+        <span className={cx(cls, 'bg-flare/15 text-[#FF7A70]')}>
+          <Thermometer size={large ? 14 : 12} aria-hidden />
+          Oven {s.temp}
+        </span>
+      )}
+      {s.min > 0 && !large && (
+        <span className={cx(cls, 'bg-signal/15 text-[#64B5FF]')}>
+          <Timer size={12} aria-hidden />
+          <span className="font-round tabular-nums">{timerText(s.min).replace('-', ' ')}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+function RecipeSheet({ recipe: r, onClose, onCook }) {
+  const { updateMasterState } = useStore();
+  const [servings, setServings] = useState(1);
+  const [checked, setChecked] = useState(() => new Set());
+  const lastId = useRef(null);
+  useEffect(() => {
+    if (r && r.id !== lastId.current) {
+      lastId.current = r.id;
+      setServings(r.servings || 1);
+      setChecked(new Set());
+    }
+  }, [r]);
+  if (!r) return <Sheet open={false} onClose={onClose} title="" />;
+
+  const out = isOut(r);
+  const factor = servings / (r.servings || 1);
+  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : scaleIngredient(ing, factor)));
+  const toggle = (i) =>
+    setChecked((s) => {
+      const n = new Set(s);
+      if (n.has(i)) n.delete(i);
+      else n.add(i);
+      return n;
+    });
+  const oven = ovenTemp(r);
+  const toGrocery = () => {
+    let n = 0;
+    updateMasterState((d) => {
+      n = addIngredientsToGrocery(d, r.ingredients, r.name, factor);
+    });
+    toast(`Added the ingredients for ${servings} ${servings === 1 ? 'serving' : 'servings'} to your grocery list`);
+    return n;
+  };
+  const remove = async () => {
+    const ok = await confirmAsk({ title: `Delete “${r.name}”?`, message: 'It comes off your recipes. Meals you already logged stay in your history.', confirm: 'Delete recipe', danger: true });
+    if (!ok) return;
+    updateMasterState((d) => {
+      d.recipes = (d.recipes || []).filter((x) => x.id !== r.id);
+    });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={r.name}
+      footer={
+        out ? (
+          <Button variant="vital" full icon={Utensils} onClick={() => logServing(updateMasterState, r)}>
+            Log this meal
+          </Button>
+        ) : (
+          <div className="space-y-2">
+            <Button variant="primary" size="lg" full icon={ChefHat} onClick={() => onCook({ recipe: r, servings, checked, setChecked })}>
+              Start cooking
+            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" icon={Utensils} onClick={() => logServing(updateMasterState, r)}>
+                Log a serving
+              </Button>
+              <Button size="sm" icon={ShoppingBasket} onClick={toGrocery}>
+                Add to groceries
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex flex-wrap gap-1.5">
+          <span className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-pill px-3 text-foot">
+            {out ? <Store size={14} className="text-label2" aria-hidden /> : <Clock3 size={14} className="text-label2" aria-hidden />}
+            <span className="font-round tabular-nums">{out ? 'Eating out' : `${r.minutes} min`}</span>
+          </span>
+          {oven && (
+            <span className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-flare/15 px-3 text-foot text-[#FF7A70]">
+              <Thermometer size={14} aria-hidden />
+              <span className="font-round tabular-nums">Oven {oven}</span>
+            </span>
+          )}
+          {(r.tags || []).map((t) => (
+            <span key={t} className="inline-flex min-h-[32px] items-center rounded-full bg-vital/10 px-3 text-foot text-vital">
+              {DIET_LABEL[t] || t}
+            </span>
+          ))}
+        </div>
+
+        <MacroStrip r={r} />
+
+        {!out && <ServingsStepper value={servings} onChange={setServings} base={r.servings || 1} />}
+
+        <section>
+          <h3 className="mb-2 flex items-baseline justify-between px-1">
+            <span className="text-headline">{out ? 'What to order' : 'Ingredients'}</span>
+            {!out && (
+              <span className="font-round text-cap tabular-nums text-label2">
+                {checked.size} of {items.length} ready
+              </span>
+            )}
+          </h3>
+          {out ? (
+            <ul className="space-y-1">
+              {items.map((ing, i) => (
+                <li key={i} className="rounded-2xl bg-pill px-3.5 py-2.5 text-sub">
+                  {ing.qty ? `${ing.qty} ${ing.unit ? ing.unit + ' ' : ''}` : ''}
+                  {ing.name}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <IngredientRows items={items} checked={checked} onToggle={toggle} />
+          )}
+        </section>
+
+        {!out && r.equipment?.length > 0 && (
+          <section>
+            <h3 className="mb-2 px-1 text-headline">Equipment</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {r.equipment.map((e) => (
+                <span key={e} className="rounded-full border border-white/10 px-3 py-1.5 text-foot text-label2">
+                  {e}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section>
+          <h3 className="mb-2 px-1 text-headline">{out ? 'How to order' : 'Steps'}</h3>
+          <ol className="space-y-2">
+            {(out ? r.order.map((text) => ({ text })) : r.steps).map((s, i) => (
+              <li key={i} className="flex gap-3 rounded-2xl bg-pill p-3">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 font-round text-foot font-bold tabular-nums">{i + 1}</span>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-sub">{s.text}</p>
+                  <StepChips s={s} />
+                  {s.done && (
+                    <p className="mt-1.5 flex gap-1.5 text-foot text-vital">
+                      <CircleCheck size={14} className="mt-0.5 shrink-0" aria-hidden />
+                      <span>{s.done}</span>
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {!out && factor !== 1 && <p className="mt-2 px-1 text-cap text-label3">Amounts written in the steps are for {r.servings}. Use the ingredient list above for {servings}.</p>}
+        </section>
+
+        {r.keeps && (
+          <p className="flex gap-2 rounded-2xl bg-pill p-3 text-foot text-label2">
+            <Refrigerator size={16} className="mt-0.5 shrink-0" aria-hidden />
+            <span>{r.keeps}</span>
+          </p>
+        )}
+
+        {!r.builtIn && (
+          <div className="flex items-center gap-2">
+            {r.source?.url ? (
+              <a href={r.source.url} target="_blank" rel="noreferrer" className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-pill px-4 text-foot text-[#64B5FF]">
+                <ExternalLink size={16} className="shrink-0" aria-hidden />
+                <span className="truncate">Original{r.source.author ? ` by ${r.source.author}` : ''}</span>
+              </a>
+            ) : (
+              <p className="flex-1 px-1 text-foot text-label2">Imported from {r.source?.kind === 'photos' ? 'screenshots' : 'pasted text'}{r.source?.author ? `, by ${r.source.author}` : ''}</p>
+            )}
+            <IconBtn icon={Trash2} label="Delete recipe" tone="text-flare" onClick={remove} />
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- cook mode ----------
+
+function TimerPill({ t, now, onAdd, onStop }) {
+  const left = (t.endsAt - now) / 1000;
+  const done = left <= 0;
+  return (
+    <div className={cx('flex items-center gap-2 rounded-full py-1 pl-4 pr-1', done ? 'bg-vital/15' : 'bg-pill')}>
+      <Timer size={16} className={done ? 'text-vital' : 'text-ember'} aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-foot text-label2">{t.label}</span>
+      <span className={cx('font-round text-[20px] font-bold tabular-nums', done && 'text-vital')}>{done ? 'Done' : fmtClock(Math.ceil(left))}</span>
+      <button type="button" onClick={onAdd} aria-label={`Add 1 minute to ${t.label}`} className="h-11 rounded-full px-3 font-round text-foot font-semibold tabular-nums active:scale-[0.94]">
+        +1 min
+      </button>
+      <IconBtn icon={X} label={done ? `Dismiss ${t.label}` : `Stop ${t.label}`} onClick={onStop} />
+    </div>
+  );
+}
+
+function CookMode({ recipe: r, servings, checked: startChecked, setChecked: syncChecked, onClose }) {
+  const { timers, startTimer, stopTimer, addTimer } = useUI();
+  const [checked, setCheckedLocal] = useState(startChecked);
+  const setChecked = (fn) => {
+    setCheckedLocal(fn);
+    syncChecked(fn);
+  };
+  const [i, setI] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [peek, setPeek] = useState(false);
+  const now = useNow(timers.length > 0, 250);
+  const n = r.steps.length;
+  const s = r.steps[i];
+  const factor = servings / (r.servings || 1);
+  const items = r.ingredients.map((ing) => scaleIngredient(ing, factor));
+  const label = s.label || 'Timer';
+  const running = timers.find((t) => t.label === label);
+
+  const go = (d) => {
+    setDir(d);
+    setI((x) => Math.min(n - 1, Math.max(0, x + d)));
+  };
+
+  useEffect(() => keepAwake(), []);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (peek) return;
+      if (e.key === 'ArrowRight') go(1);
+      if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === 'Escape') onClose(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [peek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`Cooking ${r.name}`} className="fixed inset-0 z-[45] animate-[fade-in_.2s_ease-out] bg-obsidian">
+      <div className="mx-auto flex h-full max-w-[430px] flex-col px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
+        <header className="flex items-center gap-2">
+          <IconBtn icon={X} label="Leave cook mode" onClick={() => onClose(false)} />
+          <p className="min-w-0 flex-1 truncate text-center text-foot font-semibold text-label2">{r.name}</p>
+          <IconBtn icon={ListChecks} label="Show ingredients" onClick={() => setPeek(true)} />
+        </header>
+
+        <div className="mt-3 flex gap-1" role="progressbar" aria-label="Recipe progress" aria-valuenow={i + 1} aria-valuemin={1} aria-valuemax={n}>
+          {r.steps.map((_, k) => (
+            <span key={k} className={cx('h-1.5 flex-1 rounded-full transition-colors duration-300', k < i ? 'bg-vital' : k === i ? 'bg-white' : 'bg-white/15')} />
+          ))}
+        </div>
+
+        <div className="no-scrollbar mt-4 flex-1 overflow-y-auto overscroll-contain pb-3">
+          <div key={i} className={dir > 0 ? 'animate-[step-next_.28s_cubic-bezier(.2,.9,.25,1)]' : 'animate-[step-back_.28s_cubic-bezier(.2,.9,.25,1)]'}>
+            <p className="flex items-baseline gap-2 font-round tabular-nums">
+              <span className="text-[56px] font-bold leading-[56px] text-ember">{i + 1}</span>
+              <span className="text-sub text-label2">of {n}</span>
+            </p>
+            <p className="mt-3 text-[26px] font-semibold leading-[33px]">{s.text}</p>
+            <StepChips s={s} large />
+            {s.done && (
+              <div className="mt-4 flex gap-3 rounded-[20px] bg-vital/10 p-4">
+                <CircleCheck size={20} className="mt-0.5 shrink-0 text-vital" aria-hidden />
+                <div>
+                  <p className="text-foot font-semibold text-vital">Done when</p>
+                  <p className="mt-0.5 text-body">{s.done}</p>
+                </div>
+              </div>
+            )}
+            {s.learn && (
+              <div className="mt-3 flex gap-3 rounded-[20px] bg-pill p-4">
+                <Lightbulb size={20} className="mt-0.5 shrink-0 text-ember" aria-hidden />
+                <div>
+                  <p className="text-foot font-semibold text-ember">{s.learn[0]}</p>
+                  <p className="mt-0.5 text-sub text-label2">{s.learn[1]}</p>
+                </div>
+              </div>
+            )}
+            {s.tip && <p className="mt-3 px-1 text-sub text-label2">{s.tip}</p>}
+            {factor !== 1 && AMOUNT_RE.test(s.text) && <p className="mt-3 px-1 text-cap text-label3">Amounts in this step are for {r.servings}. Your {servings}-serving amounts are under the ingredients button.</p>}
+          </div>
+        </div>
+
+        {timers.length > 0 && (
+          <div className="mb-2 space-y-1.5">
+            {timers.map((t) => (
+              <TimerPill key={t.id} t={t} now={now} onAdd={() => addTimer(t.id, 60)} onStop={() => stopTimer(t.id)} />
+            ))}
+          </div>
+        )}
+        {s.min > 0 && !running && (
+          <Button variant="ember" size="lg" full icon={Timer} className="mb-2" onClick={() => startTimer(Math.round(s.min * 60), label)}>
+            Start {timerText(s.min)} timer
+          </Button>
+        )}
+        <div className="grid grid-cols-[auto_1fr] gap-2">
+          <Button size="lg" icon={ChevronLeft} onClick={() => go(-1)} disabled={i === 0} aria-label="Previous step" className="w-[60px] px-0" />
+          {i < n - 1 ? (
+            <Button variant="primary" size="lg" onClick={() => go(1)}>
+              Next step
+              <ChevronRight size={18} aria-hidden />
+            </Button>
+          ) : (
+            <Button variant="vital" size="lg" icon={Check} onClick={() => onClose(true)}>
+              Finish
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Sheet open={peek} onClose={() => setPeek(false)} title={`Ingredients for ${servings}`}>
+        <IngredientRows
+          items={items}
+          checked={checked}
+          onToggle={(k) =>
+            setChecked((x) => {
+              const m = new Set(x);
+              if (m.has(k)) m.delete(k);
+              else m.add(k);
+              return m;
+            })
+          }
+        />
+      </Sheet>
+    </div>,
+    document.body,
+  );
+}
+
+// ---------- import ----------
+
+const toRecipe = (x, source) => ({
+  id: uid(),
+  builtIn: false,
+  name: x.name || 'Imported recipe',
+  prep: x.prep === 'quick' ? 'quick' : 'batch',
+  minutes: Math.max(1, Math.round(x.minutes || 0)),
+  servings: Math.max(1, Math.round(x.servings || 1)),
+  kcal: Math.round(x.kcal || 0),
+  p: Math.round(x.p || 0),
+  c: Math.round(x.c || 0),
+  f: Math.round(x.f || 0),
+  tags: x.tags || [],
+  equipment: x.equipment || [],
+  ingredients: (x.ingredients || []).map((i) => ({ qty: i.qty > 0 ? i.qty : null, unit: i.unit || '', item: i.item, note: i.note || '', aisle: i.aisle || guessAisle(i.item) })),
+  steps: (x.steps || []).map((s) => ({
+    text: s.text,
+    min: s.minutes > 0 ? s.minutes : 0,
+    label: s.timerLabel || 'Timer',
+    heat: s.heat || '',
+    temp: s.temp || '',
+    done: s.done || '',
+    tip: s.tip || '',
+    learn: s.learnTerm && s.learnMeaning ? [s.learnTerm, s.learnMeaning] : null,
+  })),
+  order: [],
+  keeps: x.keeps || '',
+  source: { ...source, author: x.author || '' },
+  importedAt: new Date().toISOString(),
+});
+
+function ImportSheet({ req, onClose, onSaved }) {
+  const { state, updateMasterState } = useStore();
+  const { setTab } = useUI();
+  const [mode, setMode] = useState('choose');
+  const [url, setUrl] = useState('');
+  const [text, setText] = useState('');
+  const [images, setImages] = useState([]);
+  const [note, setNote] = useState('');
+  const [phase, setPhase] = useState(null); // 'finding' | 'writing'
+  const [startedAt, setStartedAt] = useState(0);
+  const [err, setErr] = useState(null);
+  const abort = useRef(null);
+  const fileRef = useRef(null);
+  const now = useNow(!!phase, 1000);
+  const hasKey = !!state.settings.apiKey;
+
+  useEffect(() => {
+    if (!req) {
+      abort.current?.abort();
+      setPhase(null);
+      return;
+    }
+    setMode(req.mode || 'choose');
+    setUrl(req.url || '');
+    setText(req.text || '');
+    setImages([]);
+    setNote(req.note || '');
+    setErr(null);
+    setPhase(null);
+    if (req.auto && req.url && hasKey) run('link', { url: req.url });
+  }, [req]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (kind, input) => {
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    setErr(null);
+    setStartedAt(Date.now());
+    const key = state.settings.apiKey;
+    try {
+      let material = input.text || '';
+      if (kind === 'link') {
+        setPhase('finding');
+        material = await findRecipeText({ apiKey: key, url: input.url, signal: ctrl.signal });
+      }
+      setPhase('writing');
+      const x = await rewriteRecipe({ apiKey: key, text: material, images: input.images || [], sourceUrl: input.url || '', signal: ctrl.signal });
+      if (!x.found || !x.steps?.length || !x.ingredients?.length) {
+        setErr({ kind: 'notfound', message: x.problem || 'That didn’t include a full recipe with ingredients and steps.' });
+        setPhase(null);
+        return;
+      }
+      const recipe = toRecipe(x, { url: input.url || '', kind });
+      updateMasterState((d) => {
+        d.recipes = [recipe, ...(d.recipes || [])];
+      });
+      setPhase(null);
+      toast(`Saved ${recipe.name} to your recipes`);
+      onSaved(recipe.id);
+    } catch (e) {
+      setPhase(null);
+      if (e.kind === 'aborted') return;
+      setErr({ kind: e.kind || 'error', message: e.message || 'Import failed. Try again.' });
+    }
+  };
+
+  const addFiles = async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 4 - images.length);
+    e.target.value = '';
+    try {
+      const out = [];
+      for (const f of files) out.push(await compressImage(f, 1200, 0.8, 1568));
+      setImages((xs) => [...xs, ...out].slice(0, 4));
+    } catch {
+      setErr({ kind: 'error', message: 'One of those images couldn’t be opened. Try a PNG or JPEG screenshot.' });
+    }
+  };
+
+  const pasteInto = async (setter) => {
+    try {
+      setter((await navigator.clipboard.readText()) || '');
+    } catch {
+      toast('iPhone didn’t allow the paste. Press and hold in the box, then tap Paste.');
+    }
+  };
+
+  const busy = !!phase;
+  const cost = <p className="text-center text-cap text-label3">Uses Sonnet 5.5 on your API key, a few cents per import.</p>;
+  const titles = { choose: 'Import a recipe', link: 'Import from a link', photos: 'Import from screenshots', text: 'Import from text' };
+
+  return (
+    <Sheet open={!!req} onClose={() => { abort.current?.abort(); onClose(); }} title={titles[mode]}>
+      {!hasKey ? (
+        <div className="space-y-3 text-center">
+          <KeyRound size={28} className="mx-auto text-label2" aria-hidden />
+          <p className="text-sub">Importing uses your own Anthropic API key, stored only on this phone.</p>
+          <Button
+            variant="primary"
+            full
+            onClick={() => {
+              onClose();
+              setTab('insights');
+              setTimeout(() => document.getElementById('settings-ai')?.scrollIntoView({ behavior: 'smooth' }), 250);
+            }}
+          >
+            Add API key in Settings
+          </Button>
+        </div>
+      ) : busy ? (
+        <div className="space-y-4 py-2">
+          <ol className="space-y-2">
+            {[
+              mode === 'link' && ['finding', 'Reading the link', 'Social posts can take a minute: Claude looks for the creator’s written recipe.'],
+              ['writing', 'Writing beginner steps', 'Exact heat, times and what done looks like.'],
+            ]
+              .filter(Boolean)
+              .map(([k, title, sub]) => {
+                const active = phase === k;
+                const doneStep = phase === 'writing' && k === 'finding';
+                return (
+                  <li key={k} className={cx('flex gap-3 rounded-2xl p-3', active ? 'bg-pill' : 'opacity-50')}>
+                    <span className="grid h-7 w-7 shrink-0 place-items-center">
+                      {doneStep ? <CircleCheck size={22} className="text-vital" aria-hidden /> : active ? <LoaderCircle size={22} className="animate-spin text-signal" aria-hidden /> : <span className="h-2.5 w-2.5 rounded-full bg-white/30" />}
+                    </span>
+                    <div>
+                      <p className="text-sub font-semibold">{title}</p>
+                      <p className="text-foot text-label2">{sub}</p>
+                    </div>
+                  </li>
+                );
+              })}
+          </ol>
+          <p className="text-center font-round text-[28px] font-bold tabular-nums" aria-live="off">
+            {fmtClock((now - startedAt) / 1000)}
+          </p>
+          <p className="text-center text-foot text-label2">Keep APEX OS open until it finishes. Usually under a minute.</p>
+          <Button full onClick={() => { abort.current?.abort(); setPhase(null); }}>
+            Stop
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {err && (
+            <div className={cx('rounded-2xl p-3 text-foot', err.kind === 'notfound' ? 'bg-ember/10' : 'bg-flare/10 text-flare')}>
+              {err.kind === 'notfound' ? (
+                <>
+                  <p className="font-semibold text-ember">No full recipe found</p>
+                  <p className="mt-0.5 text-label2">{err.message}</p>
+                  <p className="mt-1.5 text-white">Send screenshots of the post or paste the caption, and Claude will write it up from those.</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Button size="sm" icon={ImagePlus} onClick={() => { setMode('photos'); setErr(null); }}>
+                      Screenshots
+                    </Button>
+                    <Button size="sm" icon={Type} onClick={() => { setMode('text'); setErr(null); }}>
+                      Caption text
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                err.message
+              )}
+            </div>
+          )}
+
+          {mode === 'choose' && (
+            <div className="space-y-2">
+              {[
+                ['link', Link2, 'Paste a link', 'Recipe sites, Instagram, TikTok, YouTube'],
+                ['photos', Images, 'Screenshots', 'Up to 4 screenshots of a post or recipe'],
+                ['text', Type, 'Caption or text', 'Paste a caption or any written recipe'],
+              ].map(([k, Icon, title, sub]) => (
+                <button key={k} type="button" onClick={() => setMode(k)} className="flex min-h-[64px] w-full items-center gap-3 rounded-[20px] bg-pill px-4 text-left active:scale-[0.98]">
+                  <Icon size={22} className="shrink-0 text-signal" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sub font-semibold">{title}</span>
+                    <span className="block text-cap text-label2">{sub}</span>
+                  </span>
+                  <ChevronRight size={18} className="text-label3" aria-hidden />
+                </button>
+              ))}
+              <p className="px-1 pt-1 text-cap text-label3">Claude rewrites every import in the same beginner style as the starter recipes.</p>
+            </div>
+          )}
+
+          {mode === 'link' && (
+            <>
+              {note && <p className="text-foot text-label2">{note}</p>}
+              <Field label="Recipe link">
+                <div className="flex gap-2">
+                  <TextInput type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
+                  <IconBtn icon={ClipboardPaste} label="Paste" onClick={() => pasteInto((t) => setUrl(extractUrl(t) || t))} />
+                </div>
+              </Field>
+              <Button variant="primary" size="lg" full disabled={!extractUrl(url)} onClick={() => run('link', { url: extractUrl(url) })}>
+                Import recipe
+              </Button>
+              {cost}
+            </>
+          )}
+
+          {mode === 'photos' && (
+            <>
+              <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={addFiles} />
+              {images.length > 0 && (
+                <div className="grid grid-cols-4 gap-2">
+                  {images.map((im, k) => (
+                    <div key={k} className="relative aspect-[9/16] overflow-hidden rounded-xl bg-pill">
+                      <img src={im.dataUrl} alt={`Screenshot ${k + 1}`} className="h-full w-full object-cover" />
+                      <button type="button" aria-label={`Remove screenshot ${k + 1}`} onClick={() => setImages((xs) => xs.filter((_, j) => j !== k))} className="absolute right-0 top-0 grid h-11 w-11 place-items-center">
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-black/70">
+                          <X size={14} aria-hidden />
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {images.length < 4 && (
+                <Button full icon={ImagePlus} onClick={() => fileRef.current?.click()}>
+                  {images.length ? `Add more (${4 - images.length} left)` : 'Choose screenshots'}
+                </Button>
+              )}
+              <p className="text-cap text-label2">Include the ingredient list and the steps. For a video, screenshot the caption or the part of the description with the recipe.</p>
+              <Button variant="primary" size="lg" full disabled={!images.length} onClick={() => run('photos', { images, url: extractUrl(url) })}>
+                Import recipe
+              </Button>
+              {cost}
+            </>
+          )}
+
+          {mode === 'text' && (
+            <>
+              <Field label="Caption or recipe text">
+                <TextArea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the caption or the written recipe" className="min-h-[180px]" />
+              </Field>
+              <Button full icon={ClipboardPaste} onClick={() => pasteInto(setText)}>
+                Paste from clipboard
+              </Button>
+              <Button variant="primary" size="lg" full disabled={text.trim().length < 20} onClick={() => run('text', { text: text.trim(), url: extractUrl(url) || extractUrl(text) })}>
+                Import recipe
+              </Button>
+              {cost}
+            </>
+          )}
+
+          {mode !== 'choose' && (
+            <button type="button" onClick={() => { setMode('choose'); setErr(null); }} className="mx-auto flex min-h-[44px] items-center gap-1 px-3 text-foot font-semibold text-signal">
+              <ChevronLeft size={16} aria-hidden />
+              Other ways to import
+            </button>
+          )}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// ---------- grocery list ----------
+
+function groceryLabel(g) {
+  const amount = groceryAmount(g);
+  const single = (g.amounts || []).length === 1 ? g.amounts[0] : null;
+  const name = single && !single.unit ? pluralize(g.name, single.qty) : g.name;
+  return { amount, name };
+}
+
+export function GroceryCard() {
+  const { state, updateMasterState } = useStore();
+  const [text, setText] = useState('');
+  const items = state.grocery;
+  const left = items.filter((i) => !i.checked).length;
+  const add = () => {
+    const name = text.trim();
+    if (!name) return;
+    updateMasterState((d) => {
+      d.grocery.push({ id: uid(), name, key: groceryKey(name), amounts: [], aisle: guessAisle(name), checked: false, source: 'manual' });
+    });
+    setText('');
+  };
+  const groups = AISLES.map((a) => ({ ...a, items: items.filter((i) => (i.aisle || guessAisle(i.name)) === a.key).sort((x, y) => Number(x.checked) - Number(y.checked)) })).filter((g) => g.items.length);
+
+  return (
+    <Card>
+      <CardHeader
+        icon={ShoppingBasket}
+        tone="text-vital"
+        title="Grocery list"
+        sub={items.length ? `${left} to buy, sorted by aisle` : 'Fills from recipes and ingredient swaps'}
+        action={
+          items.some((i) => i.checked) ? (
+            <IconBtn
+              icon={Eraser}
+              label="Clear checked items"
+              onClick={() =>
+                updateMasterState((d) => {
+                  d.grocery = d.grocery.filter((i) => !i.checked);
+                })
+              }
+            />
+          ) : null
+        }
+      />
+      <div className="flex gap-2">
+        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <IconBtn icon={Plus} label="Add item" tone="text-vital" onClick={add} />
+      </div>
+      {groups.map((g) => (
+        <section key={g.key} className="mt-4">
+          <h4 className="mb-1.5 flex items-baseline justify-between px-1">
+            <span className="text-foot font-semibold text-label2">{g.label}</span>
+            <span className="font-round text-cap tabular-nums text-label3">{g.items.filter((i) => !i.checked).length || 'All set'}</span>
+          </h4>
+          <ul className="space-y-1">
+            {g.items.map((i) => {
+              const { amount, name } = groceryLabel(i);
+              const from = i.sources?.length ? i.sources.join(', ') : i.source && i.source !== 'manual' ? (i.source === 'swap' ? 'Cleaner swap' : i.source) : '';
+              return (
+                <li key={i.id} className="flex items-center rounded-2xl bg-pill pr-1">
+                  <CheckCircle
+                    done={i.checked}
+                    label={`${name} ${i.checked ? 'bought' : 'not bought'}`}
+                    onClick={() =>
+                      updateMasterState((d) => {
+                        const x = d.grocery.find((y) => y.id === i.id);
+                        x.checked = !x.checked;
+                      })
+                    }
+                  />
+                  <span className={cx('min-w-0 flex-1 py-2 text-sub', i.checked && 'text-label3')}>
+                    <span className={cx(i.checked && 'line-through')}>
+                      {amount && <span className="mr-1.5 font-round font-semibold tabular-nums">{amount}</span>}
+                      {name}
+                    </span>
+                    {from && <span className="block truncate text-cap text-label3">{from}</span>}
+                  </span>
+                  <IconBtn
+                    icon={Trash2}
+                    label={`Remove ${name}`}
+                    filled={false}
+                    size={16}
+                    tone="text-label3"
+                    onClick={() =>
+                      updateMasterState((d) => {
+                        d.grocery = d.grocery.filter((y) => y.id !== i.id);
+                      })
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </Card>
+  );
+}

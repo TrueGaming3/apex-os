@@ -36,11 +36,26 @@ function Capsule({ children, onClick, label }) {
   );
 }
 
+// Fires the alert once when a kitchen timer reaches zero. Kept here (always
+// mounted) so it rings even while cook mode covers the floating capsules.
+function useKitchenAlerts(timers, now) {
+  const rung = useRef(new Set());
+  useEffect(() => {
+    for (const t of timers) {
+      if (t.endsAt <= now && !rung.current.has(t.id + t.endsAt)) {
+        rung.current.add(t.id + t.endsAt);
+        alertDone('#FF9F0A');
+      }
+    }
+  }, [timers, now]);
+}
+
 export function FloatingTimers() {
   const { state, updateMasterState } = useStore();
-  const { rest, stopRest, addRest, setTab } = useUI();
+  const { rest, stopRest, addRest, setTab, timers, stopTimer, addTimer } = useUI();
   const focus = state.activeFocus;
-  const now = useNow(!!rest || !!focus, 250);
+  const now = useNow(!!rest || !!focus || timers.length > 0, 250);
+  useKitchenAlerts(timers, now);
   const restAlerted = useRef(false);
   const [restDone, setRestDone] = useState(false);
 
@@ -69,7 +84,7 @@ export function FloatingTimers() {
     }
   }, [focus, focusLeft, updateMasterState]);
 
-  if (!rest && !focus) return null;
+  if (!rest && !focus && !timers.length) return null;
   const cat = focus && FOCUS_CATEGORIES.find((c) => c.key === focus.category);
 
   return (
@@ -103,6 +118,25 @@ export function FloatingTimers() {
           </button>
         </Capsule>
       )}
+      {timers.map((t) => {
+        const left = (t.endsAt - now) / 1000;
+        const done = left <= 0;
+        return (
+          <Capsule key={t.id} label={`${t.label} timer`}>
+            <Timer size={18} className={done ? 'text-vital' : 'text-ember'} aria-hidden />
+            <div className="min-w-[86px]" aria-live={done ? 'assertive' : 'off'}>
+              <span className="block max-w-[120px] truncate text-cap text-label2">{done ? `${t.label} done` : t.label}</span>
+              <span className="font-round text-[22px] font-bold leading-6 tabular-nums">{done ? 'Done' : fmtClock(Math.ceil(left))}</span>
+            </div>
+            <button type="button" aria-label={`Add 1 minute to ${t.label}`} className="flex h-11 min-w-[44px] items-center justify-center rounded-full bg-pill px-3 font-round text-foot font-semibold tabular-nums active:scale-[0.94]" onClick={() => addTimer(t.id, 60)}>
+              +1 min
+            </button>
+            <button type="button" aria-label={done ? `Dismiss ${t.label}` : `Stop ${t.label}`} className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]" onClick={() => stopTimer(t.id)}>
+              <X size={18} aria-hidden />
+            </button>
+          </Capsule>
+        );
+      })}
       {rest && (
         <Capsule label="Rest timer">
           <Timer size={18} className={restDone ? 'text-vital' : 'text-signal'} aria-hidden />

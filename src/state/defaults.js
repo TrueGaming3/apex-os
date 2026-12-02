@@ -157,6 +157,7 @@ export const defaultState = () => {
     journal: [],
     favorites: [],
     grocery: [],
+    recipes: [],
     gyms: [home],
     activeGymId: home.id,
     workouts: [],

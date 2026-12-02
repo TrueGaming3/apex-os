@@ -35,7 +35,8 @@ export function parseHealth(input) {
   if (steps !== undefined) values.steps = Math.round(steps);
   if (weight !== undefined && weight > 0) values.weight = Math.round(weight * 10) / 10;
   if (sleep !== undefined) {
-    if (sleep > 24) sleep = sleep / 60; // minutes from Health -> hours
+    if (sleep > 1440) sleep = sleep / 3600; // seconds from Shortcuts -> hours
+    else if (sleep > 24) sleep = sleep / 60; // minutes -> hours
     values.sleep = Math.round(sleep * 10) / 10;
   }
   if (activeCal !== undefined) values.activeCal = Math.round(activeCal);

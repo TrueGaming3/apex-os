@@ -1,7 +1,8 @@
 // Shrinks a photo to at most 1024px wide (JPEG) before it is sent anywhere.
-export async function compressImage(file, maxW = 1024, quality = 0.82) {
+// maxH also caps tall images such as phone screenshots.
+export async function compressImage(file, maxW = 1024, quality = 0.82, maxH = Infinity) {
   const bitmap = await loadBitmap(file);
-  const scale = Math.min(1, maxW / bitmap.width);
+  const scale = Math.min(1, maxW / bitmap.width, maxH / bitmap.height);
   const w = Math.round(bitmap.width * scale);
   const h = Math.round(bitmap.height * scale);
   const canvas = document.createElement('canvas');

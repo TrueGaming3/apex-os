@@ -1,10 +1,9 @@
-﻿import React, { useMemo, useState } from 'react';
-import { Mountain, Plus, Minus, Target, Flag, Trash2, Pencil, ChefHat, Clock3, ShoppingBasket, Check, ChevronDown, Utensils, Link2, Eraser } from 'lucide-react';
+import React, { useState } from 'react';
+import { Mountain, Plus, Minus, Target, Trash2, Link2 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
-import { addFoodItems } from '../../components/food.jsx';
+import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { KitchenCard, GroceryCard } from './Kitchen.jsx';
 import { goalProgress, periodLeft } from '../../state/derive.js';
-import { MEALS, PREP_FILTERS, DIET_FILTERS } from '../../data/meals.js';
 import { daysBetween, fmt, fmtDay, periodRange, todayKey, uid } from '../../lib/util.js';
 
 const HORIZONS = [
@@ -19,11 +18,11 @@ export default function HorizonsTab() {
   return (
     <div className="space-y-4">
       <header className="px-1 pt-2">
-        <p className="text-foot font-semibold text-label2">Goals and meals</p>
+        <p className="text-foot font-semibold text-label2">Goals and kitchen</p>
         <h1 className="text-large">Horizons</h1>
       </header>
       {m.horizonGoals && <GoalBoard />}
-      {m.macrosAndMFP && <MealsCard />}
+      {m.macrosAndMFP && <KitchenCard />}
       {m.macrosAndMFP && <GroceryCard />}
     </div>
   );
@@ -215,156 +214,5 @@ function GoalEditor({ goal, onClose }) {
         )}
       </div>
     </Sheet>
-  );
-}
-
-// ---------- meals ----------
-
-function MealsCard() {
-  const { state, updateMasterState } = useStore();
-  const [prep, setPrep] = useState('all');
-  const [diet, setDiet] = useState([]);
-  const [open, setOpen] = useState(null);
-  const list = MEALS.filter((m) => (prep === 'all' || m.prep === prep) && diet.every((d) => m.tags.includes(d)));
-
-  const log = (m) => {
-    updateMasterState((d) => addFoodItems(d, [{ name: m.name, portion: '1 serving', kcal: m.kcal, p: m.p, c: m.c, f: m.f, grade: { score: 90, color: 'green' }, source: 'meal' }]));
-    toast(`Logged ${m.name} to today`);
-  };
-  const toGrocery = (m) => {
-    updateMasterState((d) => {
-      for (const ing of m.ingredients) if (!d.grocery.some((g) => g.name.toLowerCase() === ing.toLowerCase() && !g.checked)) d.grocery.push({ id: uid(), name: ing, checked: false, source: m.name });
-    });
-    toast('Ingredients added to your grocery list');
-  };
-
-  return (
-    <Card>
-      <CardHeader icon={ChefHat} tone="text-vital" title="Clean meals" sub="High protein, whole-food ingredients, no seed oils" />
-      <Segmented label="Prep time" size="sm" value={prep} onChange={setPrep} options={PREP_FILTERS.map((p) => ({ value: p.key, label: p.label }))} />
-      <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4">
-        {DIET_FILTERS.map((d) => (
-          <Chip key={d.key} tone="vital" active={diet.includes(d.key)} onClick={() => setDiet((xs) => (xs.includes(d.key) ? xs.filter((x) => x !== d.key) : [...xs, d.key]))} className="shrink-0">
-            {d.label}
-          </Chip>
-        ))}
-      </div>
-      <ul className="mt-3 space-y-2">
-        {list.map((m) => {
-          const isOpen = open === m.id;
-          return (
-            <li key={m.id} className="rounded-[20px] bg-pill p-3">
-              <button type="button" onClick={() => setOpen(isOpen ? null : m.id)} className="flex min-h-[44px] w-full items-start gap-2 text-left" aria-expanded={isOpen}>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sub font-semibold">{m.name}</p>
-                  <p className="font-round text-cap tabular-nums text-label2">
-                    {m.kcal} kcal <span className="text-vital">P {m.p}</span> C {m.c} F {m.f}
-                  </p>
-                </div>
-                <span className="flex shrink-0 items-center gap-1 text-cap text-label2">
-                  <Clock3 size={12} aria-hidden />
-                  {m.prep === 'out' ? 'Out' : `${m.minutes}m`}
-                </span>
-                <ChevronDown size={16} className={cx('mt-0.5 shrink-0 text-label3 transition-transform', isOpen && 'rotate-180')} aria-hidden />
-              </button>
-              {isOpen && (
-                <div className="mt-2 space-y-2">
-                  <ul className="space-y-0.5 text-foot text-label2">
-                    {m.ingredients.map((i) => (
-                      <li key={i}>{i}</li>
-                    ))}
-                  </ul>
-                  <p className="text-foot">{m.how}</p>
-                </div>
-              )}
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <Button size="sm" variant="primary" icon={Utensils} onClick={() => log(m)}>
-                  Log meal
-                </Button>
-                <Button size="sm" icon={ShoppingBasket} onClick={() => toGrocery(m)}>
-                  {m.prep === 'out' ? 'Save list' : 'Groceries'}
-                </Button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {!list.length && <Empty icon={ChefHat} title="No meals match" text="Remove a filter to see more options." />}
-    </Card>
-  );
-}
-
-function GroceryCard() {
-  const { state, updateMasterState } = useStore();
-  const [text, setText] = useState('');
-  const items = state.grocery;
-  const left = items.filter((i) => !i.checked).length;
-  const add = () => {
-    if (!text.trim()) return;
-    updateMasterState((d) => {
-      d.grocery.push({ id: uid(), name: text.trim(), checked: false, source: 'manual' });
-    });
-    setText('');
-  };
-  return (
-    <Card>
-      <CardHeader
-        icon={ShoppingBasket}
-        tone="text-ember"
-        title="Grocery list"
-        sub={items.length ? `${left} to buy` : 'Fills from meals and ingredient swaps'}
-        action={
-          items.some((i) => i.checked) ? (
-            <IconBtn
-              icon={Eraser}
-              label="Clear checked items"
-              onClick={() =>
-                updateMasterState((d) => {
-                  d.grocery = d.grocery.filter((i) => !i.checked);
-                })
-              }
-            />
-          ) : null
-        }
-      />
-      <div className="flex gap-2">
-        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item" onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <IconBtn icon={Plus} label="Add item" tone="text-vital" onClick={add} />
-      </div>
-      {items.length > 0 && (
-        <ul className="mt-3 space-y-1">
-          {[...items].sort((a, b) => Number(a.checked) - Number(b.checked)).map((i) => (
-            <li key={i.id} className="flex items-center rounded-2xl bg-pill pr-1">
-              <CheckCircle
-                done={i.checked}
-                label={`${i.name} ${i.checked ? 'bought' : 'not bought'}`}
-                onClick={() =>
-                  updateMasterState((d) => {
-                    const x = d.grocery.find((y) => y.id === i.id);
-                    x.checked = !x.checked;
-                  })
-                }
-              />
-              <span className={cx('min-w-0 flex-1 py-2 text-sub', i.checked && 'text-label3 line-through')}>
-                {i.name}
-                {i.source && i.source !== 'manual' && <span className="block truncate text-cap text-label3">{i.source === 'swap' ? 'Cleaner swap' : i.source}</span>}
-              </span>
-              <IconBtn
-                icon={Trash2}
-                label={`Remove ${i.name}`}
-                filled={false}
-                size={16}
-                tone="text-label3"
-                onClick={() =>
-                  updateMasterState((d) => {
-                    d.grocery = d.grocery.filter((y) => y.id !== i.id);
-                  })
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
   );
 }

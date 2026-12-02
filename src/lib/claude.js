@@ -41,7 +41,7 @@ function friendly(status, msg) {
   return new ClaudeError(msg || `Request failed (${status}).`, 'request');
 }
 
-export async function askClaude({ apiKey, model, system, content, schema, tools, maxTokens = 2500 }) {
+export async function askClaude({ apiKey, model, system, content, schema, tools, maxTokens = 2500, effort = 'low', signal }) {
   if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Insights › Settings to use this.', 'nokey');
   const send = async (rich) => {
     const headers = {
@@ -58,7 +58,7 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
     };
     if (tools) body.tools = tools;
     if (rich) {
-      body.output_config = { effort: 'low', ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
+      body.output_config = { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
       // Server-side fallback if Sonnet 5.5 declines a request.
       if (model === 'claude-sonnet-5-5') {
         headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
@@ -67,8 +67,9 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
     }
     let res;
     try {
-      res = await fetch(API, { method: 'POST', headers, body: JSON.stringify(body) });
-    } catch {
+      res = await fetch(API, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new ClaudeError('Stopped.', 'aborted');
       throw new ClaudeError('No connection. Check your internet and try again.', 'network');
     }
     return res;
@@ -194,4 +195,148 @@ export async function findExerciseVideo({ apiKey, model, exerciseName, avoid = [
   const data = parseJSON(text);
   const videos = (data.videos || []).filter((v) => /^[\w-]{11}$/.test(v.videoId || '') && !avoid.includes(v.videoId));
   return { videos };
+}
+
+// ---------- recipe import ----------
+
+// Imports always use Sonnet 5.5: it has the newest web fetch and web search
+// tools and writes the clearest beginner steps. A few cents per import.
+export const IMPORT_MODEL = 'claude-sonnet-5-5';
+
+const AISLE_ENUM = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'spices', 'other'];
+const UNIT_ENUM = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'ml', 'can', 'clove', 'pinch', 'slice', 'scoop', 'bunch', 'pouch', 'head', 'inch', 'package', 'handful'];
+const HEAT_ENUM = ['', 'Low', 'Medium-low', 'Medium', 'Medium-high', 'High'];
+
+export const RECIPE_SCHEMA = obj({
+  found: { type: 'boolean' },
+  problem: str,
+  name: str,
+  author: str,
+  prep: { type: 'string', enum: ['quick', 'batch'] },
+  minutes: num,
+  servings: num,
+  kcal: num,
+  p: num,
+  c: num,
+  f: num,
+  tags: arr({ type: 'string', enum: ['vegetarian', 'vegan', 'dairy-free', 'gluten-free'] }),
+  equipment: arr(str),
+  ingredients: arr(obj({ qty: num, unit: { type: 'string', enum: UNIT_ENUM }, item: str, note: str, aisle: { type: 'string', enum: AISLE_ENUM } })),
+  steps: arr(obj({ text: str, minutes: num, timerLabel: str, heat: { type: 'string', enum: HEAT_ENUM }, temp: str, done: str, tip: str, learnTerm: str, learnMeaning: str })),
+  keeps: str,
+});
+
+const REWRITE_SYSTEM = `You turn recipes into clear, beginner-proof instructions for someone who is new to cooking, inside a private nutrition app. Respond only with JSON that matches the schema.
+
+Stay faithful to the original: same dish, same ingredients and amounts, same method. Do not invent a different recipe. If the material does not contain a real recipe (ingredients and a method), set found to false, explain in "problem" in one plain sentence what is missing, and leave the other fields empty or 0.
+
+Ingredients: US units (cup, tbsp, tsp, oz, lb, or a count with unit ""). qty is a plain number (0.5, not "1/2"); use 0 for "to taste". "item" is the ingredient in singular form for counts ("large egg", "lemon"); put prep or size words in "note" ("diced", "about 2 cups"). Pick the store aisle for each: produce (fruit, vegetables, fresh herbs, tofu), meat (meat, poultry, fish, seafood), dairy (milk, cheese, yogurt, butter, eggs), bakery (bread, tortillas, wraps), pantry (canned and dry goods, grains, pasta, nuts, sauces, protein powder), frozen, spices (spices, dried herbs, salt, pepper, oils, vinegar), other.
+
+Steps: exactly one action per step, in order. Give exact heat (heat field plus the words, e.g. "over medium-high heat"), oven temps in °F (also in "temp", e.g. "425°F", else ""), and times. "minutes" is the timer for that step (decimals allowed, 0 if none) with a 1 to 2 word "timerLabel" like "Simmer" or "Rice". "done" says what done looks like, sounds like or smells like. Give safe internal temperatures where they apply: chicken and turkey 165°F, ground meat 160°F, pork 145°F with a 3 minute rest, fish 145°F, egg dishes 160°F, steak 135°F for medium (and mention USDA's 145°F). The first time a cooking technique appears (sauté, simmer, sear, fold, deglaze, mince, etc.) explain it in plain words in learnTerm and learnMeaning; otherwise leave them "". "tip" is an optional short helpful note, else "". Add food-safety notes (washing hands after raw meat, refrigerating within 2 hours) where they matter.
+
+Per-serving macros (kcal, p, c, f in grams) are your careful estimate from the ingredients. prep is "quick" if it takes 10 minutes or less, else "batch". minutes is total time. Tags only when strictly true. equipment lists every tool needed. keeps says how long leftovers last and how to reheat, or "". author is the creator's name or handle if known, else "". Sentence case, no emoji.`;
+
+// Turns recipe text and/or screenshots into the app's beginner recipe format.
+export async function rewriteRecipe({ apiKey, text = '', images = [], sourceUrl = '', signal }) {
+  const content = [
+    ...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } })),
+    {
+      type: 'text',
+      text: [
+        images.length ? `These ${images.length === 1 ? 'is a screenshot' : `are ${images.length} screenshots`} of a recipe, in order.` : '',
+        sourceUrl ? `Original link: ${sourceUrl}` : '',
+        text ? `Recipe material:\n${text}` : '',
+        'Rewrite it in the beginner format.',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    },
+  ];
+  return askClaude({ apiKey, model: IMPORT_MODEL, system: REWRITE_SYSTEM, content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+}
+
+async function postRaw(apiKey, body, beta, signal) {
+  const headers = {
+    'content-type': 'application/json',
+    'x-api-key': apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  if (beta.length) headers['anthropic-beta'] = beta.join(',');
+  try {
+    return await fetch(API, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new ClaudeError('Stopped.', 'aborted');
+    throw new ClaudeError('No connection. Check your internet and try again.', 'network');
+  }
+}
+
+// Reads a recipe link with Claude's web fetch tool. For Instagram, TikTok or
+// YouTube posts it falls back to the page title and caption and searches for
+// the creator's written recipe. Returns the recipe as plain text.
+export async function findRecipeText({ apiKey, url, signal }) {
+  if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Insights › Settings to use this.', 'nokey');
+  const prompt = `Find the full written recipe for this link: ${url}
+
+1. Fetch the link with web_fetch.
+2. If the page is a social video post (Instagram, TikTok, YouTube, Facebook) or the recipe is not on the page, use what you can read (page title, caption, description, creator name or handle) to search the web for that creator's own written version of this recipe: their blog or website, or a caption or video description that lists the ingredients and steps. Fetch the best match.
+3. Only use a recipe that clearly matches this post. Never invent or guess one.
+
+Reply in plain text with: the title, the creator, the URL you used, servings, every ingredient with its amount, and every step as written.
+If you could not find both the ingredients and the steps, reply with a first line of exactly NOT_FOUND, then one plain sentence saying what you did find.`;
+
+  const system = 'You find recipes on the web for a private cooking app. Be quick and use as few tool calls as you can. Reply in plain text.';
+  let variant = 'new';
+  const tools = () =>
+    variant === 'new'
+      ? [
+          { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 4, max_content_tokens: 30000 },
+          { type: 'web_search_20260209', name: 'web_search', max_uses: 3 },
+        ]
+      : [
+          { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 4, max_content_tokens: 30000 },
+          { type: 'web_search_20250305', name: 'web_search', max_uses: 3 },
+        ];
+
+  const messages = [{ role: 'user', content: prompt }];
+  let data = null;
+  for (let turn = 0; turn < 5; turn++) {
+    const body = { model: IMPORT_MODEL, max_tokens: 8000, system, messages, tools: tools(), output_config: { effort: 'medium' }, fallbacks: 'default' };
+    let beta = ['server-side-fallback-2026-07-01'];
+    if (variant === 'old') beta = [...beta, 'web-fetch-2025-09-10'];
+    let res = await postRaw(apiKey, body, beta, signal);
+    if (res.status === 400) {
+      const msg = (await res.clone().json().catch(() => ({})))?.error?.message || '';
+      if (variant === 'new' && /web_fetch|web_search|tool/i.test(msg)) {
+        variant = 'old';
+        turn--;
+        continue;
+      }
+      if (/fallback|beta|effort|output_config/i.test(msg)) {
+        delete body.fallbacks;
+        delete body.output_config;
+        res = await postRaw(apiKey, body, variant === 'old' ? ['web-fetch-2025-09-10'] : [], signal);
+      }
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw friendly(res.status, err?.error?.message);
+    }
+    data = await res.json();
+    if (data.stop_reason === 'refusal') throw new ClaudeError('Claude declined this link. Try screenshots or the caption text instead.', 'refusal');
+    // The server pauses long tool runs; send its work back and it picks up where it stopped.
+    if (data.stop_reason === 'pause_turn') {
+      const last = messages[messages.length - 1];
+      if (last.role === 'assistant') last.content = [...last.content, ...data.content];
+      else messages.push({ role: 'assistant', content: [...data.content] });
+      continue;
+    }
+    break;
+  }
+  if (data?.stop_reason === 'pause_turn') throw new ClaudeError('Reading that page took too long. Try screenshots or the caption text instead.', 'notfound');
+  const text = (data?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  if (!text) throw new ClaudeError('Claude couldn’t read that link. Try screenshots or the caption text instead.', 'notfound');
+  const nf = text.match(/NOT_FOUND\s*:?\s*([\s\S]*)/);
+  if (nf) throw new ClaudeError(nf[1].trim() || 'No written recipe turned up for that link.', 'notfound');
+  return text;
 }

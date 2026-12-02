@@ -150,46 +150,147 @@ function AICard() {
   );
 }
 
-function HealthCard() {
-  const url = healthShortcutURL();
-  const copy = async (text) => {
+function CopyChip({ text }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      toast('Copied');
+      setDone(true);
+      setTimeout(() => setDone(false), 1500);
     } catch {
       toast('Copy was blocked. Press and hold the text to copy it.');
     }
   };
+  return (
+    <button type="button" onClick={copy} aria-label={`Copy ${text}`} className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 text-left font-round text-foot font-semibold active:scale-[0.97]">
+      <span className="break-all">{text}</span>
+      {done ? <Check size={15} className="shrink-0 text-vital" aria-hidden /> : <Copy size={15} className="shrink-0 text-label2" aria-hidden />}
+    </button>
+  );
+}
+
+const T = ({ children }) => <b className="font-semibold text-white">{children}</b>;
+
+// One "Find Health Samples ... Set Variable" block per number.
+const healthBlocks = [
+  {
+    title: 'Steps',
+    steps: [
+      { text: <>Tap <T>Search Actions</T> at the bottom, paste this, and tap the result:</>, copy: ['Find Health Samples'] },
+      { text: <>In the new action, tap <T>Type</T> and choose <T>Steps</T>.</> },
+      { text: <>Tap <T>Add Filter</T>. Make the new line read <T>Start Date is today</T> by tapping each blue word.</> },
+      { text: <>Search for this action and tap it, then tap <T>Average</T> and change it to <T>Sum</T>:</>, copy: ['Calculate Statistics'] },
+      { text: <>Search for this action and tap it, then tap <T>Variable Name</T> and paste the second one:</>, copy: ['Set Variable', 'Steps'] },
+    ],
+  },
+  {
+    title: 'Active calories',
+    steps: [
+      { text: <>Add <T>Find Health Samples</T> again. Tap <T>Type</T> and choose <T>Active Energy</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is today</T>.</> },
+      { text: <>Add <T>Calculate Statistics</T> and change <T>Average</T> to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
+      { text: <>Add <T>Set Variable</T> and name it:</>, copy: ['Active'] },
+    ],
+  },
+  {
+    title: 'Weight',
+    steps: [
+      { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Weight</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Set <T>Sort by</T> to <T>Start Date</T>, <T>Order</T> to <T>Latest First</T>, turn on <T>Limit</T>, and set it to <T>1</T>.</> },
+      { text: <>Add <T>Set Variable</T> and name it:</>, copy: ['Weight'] },
+    ],
+  },
+  {
+    title: 'Sleep',
+    steps: [
+      { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Sleep Analysis</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 days</T>.</> },
+      { text: <>Tap <T>Add Filter</T> twice more and make them <T>Value is not In Bed</T> and <T>Value is not Awake</T>.</> },
+      { text: <>Add this action, then tap the blue detail word in it and choose <T>Duration</T>:</>, copy: ['Get Details of Health Sample'] },
+      { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Sleep'] },
+    ],
+  },
+];
+
+function HealthCard() {
+  const [open, setOpen] = useState(false);
   const standalone = isStandalone();
+  const url = healthShortcutURL();
+  // Plain function (not a component) so the running number is assigned in order.
+  let n = 0;
+  const step = ({ text, copy }, key) => {
+    n += 1;
+    return (
+      <li key={key} className="flex gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-flare/15 font-round text-foot font-bold tabular-nums text-flare">{n}</span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-sub text-label2">{text}</p>
+          {copy && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {copy.map((c) => (
+                <CopyChip key={c} text={c} />
+              ))}
+            </div>
+          )}
+        </div>
+      </li>
+    );
+  };
   return (
     <Card>
-      <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Pull steps, sleep, weight and active calories in automatically" />
-      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health directly, so an iOS Shortcut hands the numbers to APEX OS. Set it up once.</p>
+      <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Steps, sleep, weight and active calories" />
+      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so a shortcut copies your numbers and APEX OS pastes them in. You build it once, in about 10 minutes, then it&rsquo;s 2 taps a day.</p>
       <div className="mt-3 rounded-2xl bg-pill p-3">
-        <p className="mb-1 text-cap text-label2">Your app link with every hook</p>
-        <p className="break-all font-mono text-cap text-white">{url}</p>
-        <Button size="sm" icon={Copy} className="mt-2" onClick={() => copy(url)}>
-          Copy link
-        </Button>
+        <p className="text-sub font-semibold">Every day</p>
+        <p className="mt-0.5 text-foot text-label2">
+          On Today, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top.
+        </p>
       </div>
-      <ol className="mt-3 space-y-2 text-foot">
-        {[
-          `In the Shortcuts app, create a shortcut named “${SHORTCUT_NAME}”.`,
-          'Add “Find Health Samples” for Steps (today), then “Calculate Statistics”: Sum.',
-          'Repeat for Weight (latest 1 sample), Sleep (last night, asleep, total hours) and Active Energy (today, sum).',
-          'Add a Text action: steps=[Steps]&weight=[Weight]&sleep=[Sleep]&active_cal=[Active Energy]',
-          standalone
-            ? 'You use APEX OS from the Home Screen, so end with “Copy to Clipboard”. Then tap Sync from Health on Today and tap Paste when you come back.'
-            : 'End with “Open URLs”: your app link, then ? and the text. Add &autosave=1 to also copy your CSV backup.',
-          'Optional: Automation › Time of Day › Daily, Run Immediately, so it runs on its own.',
-        ].map((t, i) => (
-          <li key={i} className="flex gap-2.5">
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-flare/15 font-round text-cap font-bold text-flare">{i + 1}</span>
-            <span className="text-label2">{t}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-2 text-cap text-label3">Action names can differ slightly between iOS versions. Health data never leaves your phone.</p>
+      <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
+        {open ? 'Hide the setup steps' : 'Show the setup steps'}
+      </Button>
+      {open && (
+        <div className="mt-4 space-y-5">
+          <section>
+            <h4 className="mb-2 text-headline">Start the shortcut</h4>
+            <ol className="space-y-3">
+              {step({ text: <>Open the <T>Shortcuts</T> app and tap <T>+</T> in the top right.</> }, 'open')}
+              {step({ text: <>Tap <T>New Shortcut</T> at the top, tap <T>Rename</T>, and paste this name exactly:</>, copy: [SHORTCUT_NAME] }, 'name')}
+            </ol>
+          </section>
+          {healthBlocks.map((b) => (
+            <section key={b.title}>
+              <h4 className="mb-2 text-headline">{b.title}</h4>
+              <ol className="space-y-3">
+                {b.steps.map((st, i) => step(st, i))}
+              </ol>
+            </section>
+          ))}
+          <section>
+            <h4 className="mb-2 text-headline">Finish</h4>
+            <ol className="space-y-3">
+              {step({ text: <>Add a <T>Text</T> action and tap inside its box.</>, copy: ['Text'] }, 'text')}
+              {step(
+                {
+                  text: (
+                    <>
+                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
+                    </>
+                  ),
+                  copy: ['steps=', '&weight=', '&sleep=', '&active_cal='],
+                },
+                'pieces',
+              )}
+              {standalone
+                ? step({ text: <>Add <T>Copy to Clipboard</T> as the last action, then tap <T>Done</T>.</>, copy: ['Copy to Clipboard'] }, 'copy')
+                : step({ text: <>Add <T>Open URLs</T> as the last action. In its box, paste this link, then tap the <T>Text</T> variable right after it. Tap <T>Done</T>.</>, copy: ['Open URLs', url.split('?')[0] + '?'] }, 'open-url')}
+              {step({ text: <>The first time it runs, iPhone asks to let Shortcuts read Health{standalone ? ' and lets APEX OS paste' : ''}. Tap <T>Allow</T>.</> }, 'allow')}
+            </ol>
+          </section>
+          {!standalone && <p className="text-cap text-label2">Using APEX OS from the Home Screen? End the shortcut with Copy to Clipboard instead: shortcuts open Safari, not the Home Screen app.</p>}
+          <p className="text-cap text-label3">Action names can differ slightly between iOS versions; if one doesn&rsquo;t match, search its first word. Health data stays on your phone.</p>
+        </div>
+      )}
     </Card>
   );
 }

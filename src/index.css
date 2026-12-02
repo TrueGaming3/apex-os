@@ -104,6 +104,16 @@ button,
   20%, 60% { opacity: 1; }
 }
 
+@keyframes step-next {
+  from { transform: translate3d(28px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes step-back {
+  from { transform: translate3d(-28px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 @keyframes toast-in {
   from { transform: translate3d(0, -16px, 0); opacity: 0; }
   to { transform: translate3d(0, 0, 0); opacity: 1; }

@@ -55,7 +55,7 @@ Every requirement from [SPEC.md](SPEC.md), one line each.
 - [~] D6 URL hook `?autosave=1` copies CSV to clipboard, shows "📋 Auto-Copied CSV for iCloud Backup", cleans URL *(fallback button verified; the automatic copy needs an iPhone test)*
 
 ## E. AI vision scanner
-- [~] E1 Direct call to `api.anthropic.com/v1/messages` with the user's saved key and the browser-access header *(needs your API key)*
+- [x] E1 Direct call to `api.anthropic.com/v1/messages` with the user's saved key and the browser-access header *(Test connection passed on iPhone, 2026-12-01)*
 - [~] E2 Photos shrunk to max 1024px with canvas before sending *(needs a real photo test)*
 - [x] E3 One camera/upload button (`accept="image/*" capture="environment"`)
 - [~] E4 Mode: meal photo (portions, kcal, P/C/F) *(needs your API key)*
@@ -102,10 +102,10 @@ Every requirement from [SPEC.md](SPEC.md), one line each.
 - [x] T2.8 1-tap exercise swap
 - [x] T2.9 Floating rest timer 60s/90s/2m/3m with visual + vibration alert
 
-## Tab 3 — Horizons & Clean Meals
+## Tab 3 — Horizons & Kitchen
 - [x] T3.1 Weekly / monthly / yearly goals, numeric and milestone
 - [x] T3.2 Progress bars auto-increment when linked Tab 1 tasks are done
-- [x] T3.3 High-protein clean meal templates, filter by prep time (<10 min, Batch Prep, Eating Out) and dietary rules
+- [x] T3.3 High-protein clean meal templates, filter by prep time (<10 min, Batch Prep, Eating Out) and dietary rules *(now full recipes in the Kitchen, see K)*
 - [x] T3.4 1-tap "Log Meal" to today
 - [x] T3.5 Auto grocery checklist with checkboxes
 
@@ -179,6 +179,31 @@ Progress
 - [ ] H3 Rest-timer alert on the lock screen, real vibration/haptics
 - [ ] H4 Automatic backups to iCloud Drive
 - Needs: Apple Developer Program ($99/year)
+
+## K. Kitchen (requested 2026-12-01)
+Beginner recipes
+- [x] K1 All 16 home meals are full recipes: servings, equipment, ingredients with amounts and a store aisle, one action per step with exact heat, °F oven temps, times, what "done" looks like, safe internal temps, and plain-word technique explanations the first time each appears
+- [x] K2 The 6 eating-out meals have a "how to order" guide instead of cooking steps
+Recipe import (new `recipes` list, saved on the phone)
+- [~] K3 Paste a link (recipe sites, Instagram, TikTok, YouTube): Claude Sonnet 5.5 reads it with web fetch, searches for the creator's written recipe when the post itself has none, and resumes when the server pauses a long search *(full flow verified with simulated replies; needs your API key for a real import)*
+- [~] K4 Up to 4 screenshots, shrunk to 1568px on the long side before sending *(needs your API key)*
+- [~] K5 Pasted caption or recipe text *(needs your API key)*
+- [x] K6 When no reliable recipe turns up, the app says what was found and asks for screenshots or the caption *(verified with a simulated reply)*
+- [x] K7 Every import is rewritten in the same beginner style, with per-serving macro estimates
+- [~] K8 Two-tap flow: Share › Copy link in Instagram or Safari, then "Paste link" in APEX OS *(needs an iPhone test; iPhone shows its own Paste button the first time)*
+- [x] K9 Each import shows its cost ("a few cents") before you start, with a Stop button while it runs
+Recipe view
+- [x] K10 Servings stepper that scales amounts, shown as kitchen fractions (½, ⅓, ¾) and friendlier units (¾ lb becomes 12 oz)
+- [x] K11 Per-serving macros, ingredient checklist, Add to grocery list, Log a serving, link back to the original
+Cook mode
+- [x] K12 One large step at a time with a progress bar, Back and Next
+- [x] K13 "Start N-min timer" on timed steps; labeled kitchen timers ("Rice", "Simmer") run side by side and stay on screen when done
+- [~] K14 Screen kept awake while cooking (Wake Lock) *(needs an iPhone test)*
+- [x] K15 Ingredients peek with the scaled amounts
+Grocery list
+- [x] K16 Grouped by aisle (Produce, Meat & seafood, Dairy & eggs, Bakery, Pantry, Frozen, Spices & oils), with amounts, and duplicates merged across recipes
+Apple Health setup
+- [~] K17 Settings guide rewritten as tap-by-tap steps (which action to search for, what to tap) with copy buttons for everything you type *(needs following on the iPhone; iOS action names can differ slightly)*
 
 ## Decisions / deviations (approved 2026-12-01)
 1. **AI models:** use `claude-haiku-5-5` (default, cheapest) and `claude-sonnet-5-5` instead of the older `-4-5` models the spec names.

@@ -316,7 +316,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
           <div className="h-[5px] w-9 rounded-full bg-white/25" />
         </div>
         <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-1">
-          <h2 className="truncate text-headline">{title}</h2>
+          <h2 className="line-clamp-2 text-headline">{title}</h2>
           <IconBtn icon={X} label="Close" onClick={onClose} />
         </header>
         <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
