@@ -2,6 +2,27 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Muscle recovery, workout score and detailed exercise figure
+**Added**
+- Runs, rides and walks now drain your muscles on the recovery map. How much depends on minutes (or miles), how leg-heavy the activity is (a run counts about 5 times more than a walk) and how hard it was (1 to 10). An unrated session counts as moderate until you rate it.
+- Apple Watch workouts: Train › Workout › "Log run or ride" has **Paste from Apple Watch** plus a guide for an "Apple Watch Workout ends" Shortcuts automation that copies `APEX-WORKOUT: min=..&mi=..&kcal=..`. The Health sync link also accepts `workout=Type|min|mi|kcal|end`. Imports are deduped, and the kind (run, walk, ride...) is guessed from the pace when missing, with one-tap fixing.
+- "How hard was that 3.1 mi run?" card: shows above the dock for any finished cardio session from the last 2 days without an effort rating, then tells you where your legs are and what's fresh instead.
+- Muscle recovery map redrawn: 19 muscles (chest, front/side/rear delts, traps, lats, upper back, lower back, biceps, triceps, forearms, abs, obliques, glutes, abductors, adductors, quads, hamstrings, calves) on a properly proportioned front and back figure. Tap a muscle to see what hit it (e.g. "Outdoor run, today, effort 8/10: −27%") and when it's back to full.
+- "This week" map: effective sets per muscle against a weekly target (grey, blue, green when hit, gold for bonus), with "5 more hard sets this week to hit your target".
+- How did that set feel: after each working set, tap Easy, Good, Hard or All out (can be turned off in the builder's settings). It feeds recovery (easy 0.75x to all out 1.4x fatigue), the "This week" map (hard sets count extra) and next time's targets (easy top sets earn a double weight jump; an all-out miss keeps the weight with an encouraging note).
+- Workout score (0 to 100) on the Finish sheet, in Progress with a trend of the last 8 and in History: finished the plan, hit your targets, effort, beat last time. Labels stay positive ("Showed up. That counts" up to "Beast mode"). Adds up to +20 XP per workout as a "Workout score" XP part.
+- Exercise figure: three-piece spine that bows and crunches, shoulder blades that lift and push or pull with the arms, pelvis that turns with the torso, counter-rotating run stride, heels, feet and hands, a head that keeps its gaze, tapered limbs with muscle bellies, and a 4-ring torso with pecs, abs, obliques, lats, traps, upper back, lower back and glutes. Working muscles glow and swell with each rep (orange = main, blue = helpers). Pulls and hinges open on a back view.
+- Exercise detail: a small 19-muscle map of what the exercise works.
+- Demo data: set feel on every demo set, set targets, an Apple Watch run from this morning waiting for its effort rating, and a ride.
+
+**Fixed**
+- The old recovery map's outline didn't line up with its muscles (arms outside the body, floating legs).
+- The reps box in a workout cut off two-digit numbers ("1" instead of "10").
+
+**Data (backward compatible)**
+- New optional fields: `set.feel` ('easy' | 'good' | 'hard' | 'max'), `workout.plannedSets`, `workout.healthId`, `workout.kindGuessed`, `workout.effortSkipped`, and `settings.askSetFeel` (default on, added through `defaultState`). Old workouts without them score and recover exactly as before (no feel = 1x).
+- `recovery(state)` keeps its shape for the workout builder; the new `muscleRecovery(state)` returns the 19 regions.
+
 ## 2026-12-02: Detailed gym editor, 94 pieces of equipment with pictures, and gym locations you can set by hand
 **Added**
 - The gym editor is now three tabs: Equipment, Weights and Location.

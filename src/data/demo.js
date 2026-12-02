@@ -99,14 +99,49 @@ export function loadDemo(d) {
           rest: 90,
           note: '',
           group: null,
-          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [] })),
+          // How each set felt: easier early in the block, harder on the last set.
+          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [], feel: s === 2 ? pick(['hard', 'hard', 'max']) : s === 1 ? pick(['good', 'hard']) : pick(['easy', 'good']), target: { weight: wt + bump, reps } })),
         })),
         notes: '',
         prCount: workoutN > 3 ? 1 : 0,
+        plannedSets: 12,
         durationMin: 55,
         demo: true,
       });
     }
+  }
+  // An Apple Watch run from this morning waiting for
+  // "how hard was it?" (prompt + leg recovery) and an older ride.
+  const runs = [
+    { id: 'demo-run-2', daysAgo: 0, hour: 7, exId: 'outdoor-run', minutes: 28, miles: 3.1, kcal: 350, effort: null },
+    { id: 'demo-run-3', daysAgo: 5, hour: 9, exId: 'bike', minutes: 45, miles: 12.4, kcal: 520, effort: 5 },
+  ];
+  for (const x of runs) {
+    if (d.workouts.some((w) => w.id === x.id)) continue;
+    const end = new Date();
+    end.setDate(end.getDate() - x.daysAgo);
+    end.setHours(x.hour, 30, 0, 0);
+    if (end > new Date()) end.setTime(Date.now() - 60 * 60000);
+    const start = new Date(end.getTime() - x.minutes * 60000);
+    d.workouts.push({
+      id: x.id,
+      date: addDays(today, -x.daysAgo),
+      startedAt: start.toISOString(),
+      endedAt: end.toISOString(),
+      gymId: null,
+      splitDay: 'cardio',
+      goal: 'muscle',
+      title: x.exId === 'bike' ? 'Stationary bike' : 'Outdoor run',
+      exercises: [{ uid: `${x.id}-i`, exId: x.exId, rest: 0, note: '', group: null, sets: [{ id: `${x.id}-s`, type: 'working', done: true, minutes: x.minutes, distance: x.miles, kcal: x.kcal }] }],
+      notes: '',
+      prCount: 0,
+      durationMin: x.minutes,
+      kcal: x.kcal,
+      source: 'health',
+      healthId: `${x.exId}:demo-${x.daysAgo}`,
+      effort: x.effort,
+      demo: true,
+    });
   }
   if (!d.goals.some((g) => g.id === 'demo-g1')) {
     d.goals.push({ id: 'demo-g1', title: 'Train 4 times', horizon: 'week', kind: 'numeric', target: 4, unit: 'sessions', perTask: 1, manual: 2, milestones: [], archived: false, anchor: today, createdAt: tag.at });

@@ -82,3 +82,20 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Ways in: presets and `DrinkSheet` (in `drinks.jsx`); the `drink` mode in `SCAN_MODES` (`lib/claude.js`) plus `abv`/`oz` on meal and label items (`scannedToLog` in `food.jsx`); barcode `product.drink` from `toProduct` in `lib/pantry.js` and `drinkFromProduct`; Tell APEX food items with `abv > 0` (kind `drink` in `planItems`).
 - Autopilot tips `drinkLimit`, `drinkWater`, `drinkMorning`. `autoFavorite` and `usualFood` skip drinks on purpose.
 
+
+## Muscles, recovery and scoring (`lib/muscles.js`, `state/derive.js`)
+- `data/exercises.js` keeps its 10 base muscles (the workout builder uses them). `lib/muscles.js` splits them into 19 `DETAIL` regions with `detailFor(ex)` → `[{ m, w }]` (w 1 = main, < 1 = helper), derived from the base muscles plus the exercise's `pattern`/`id` (rows → upper back + lats + rear delts, pulldowns → lats, hinges → lower back, laterals → side delts, sumo → adductors...). New exercises need no extra data.
+- `FEELS` (set feel: `load` scales fatigue, `effective` scales weekly sets), `effortFactor(effort)` (cardio 1-10, null = 5) and `cardioLoad(exId)` (leg load per minute relative to running).
+- One fatigue model (`fatigueModel`, private) feeds `recovery()` (10 base muscles, unchanged shape) and `muscleRecovery()` (19 regions with `pct`, `hoursLeft` and the top 3 `sources`). Strength: sets × feel × 11 per main muscle. Cardio: minutes (or miles × 10) × `cardioLoad` × `effortFactor` × 0.9, capped at 60 per session. Fatigue fades linearly over each region's `window`.
+- `weeklyEffective(state)` = feel-weighted sets per region in the last 7 days vs `WEEKLY_TARGET`.
+- `workoutScore(state, w)` → `{ score, label, parts }` (4 × 25 points), memoized per `state.workouts` array. `dayXP` adds `round(score / 5)` per workout as the "Workout score" part; the levels game reads that part instead of re-deriving effort.
+- `targetFor` (lib/workout.js) reads the top sets' `feel` from last time.
+
+## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
+- `parseWorkouts(text | URLSearchParams)` reads `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
+- `importWorkouts(draft, list, source)` adds finished cardio workouts in the same shape as `makeRunWorkout` (lib/fitness.js), deduped by `healthId` or same exercise ending within 20 minutes.
+- `EffortHost` (mounted in `App.jsx`) shows the effort card for `needsEffort(state)` (cardio-only workouts from the last 48 h with `effort == null`), hidden during an active workout. It also hosts `CardioLogSheet`, opened with `openCardioLog()` (the `apex-log-cardio` event).
+
+## Body map and exercise figure
+- `components/BodyMap.jsx`: each region is one path for the figure's right half, mirrored for the left. `BodyMap({ values, color, onPick, selected, label })`; `recoveryColor`, `weekColor`, and `TargetMap({ work })` for exercise pages.
+- `components/Mannequin.jsx`: `framesAt` returns the pose plus `phase` (0..1 through the rep), `curl` (spine flexion for `SPINE_CURL` patterns) and `breath`. `skeleton` adds a lumbar and chest point, shoulder girdle (`girdle`), turned pelvis, heels, balls of the feet and hands. `figurePrims` draws limb capsules, torso slabs and torso muscle patches, each tagged with detail muscles; `paint` colors them by `detailFor(ex)` weight × the rep `phase`. Poses in `data/poses.js` are unchanged.

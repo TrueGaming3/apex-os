@@ -1,17 +1,19 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftRight, Trash2, Library, History, Trophy, Plus, Zap, LayoutList, Settings2, Share2 } from 'lucide-react';
+import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftRight, Trash2, Library, History, Trophy, Plus, Zap, LayoutList, Settings2, Share2, Footprints } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Row, Field, NumInput, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
-import { BodyMap, recoveryColor } from '../../components/BodyMap.jsx';
+import { BodyMap, recoveryColor, weekColor } from '../../components/BodyMap.jsx';
+import { DETAIL } from '../../lib/muscles.js';
 import { ActiveWorkout } from './ActiveWorkout.jsx';
+import { openCardioLog } from '../../components/EffortPrompt.jsx';
 import { GymSheet, autoPickGym } from './GymSheet.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, MUSCLE_GROUPS, getExercise, allExercises, isAvailable } from '../../data/exercises.js';
-import { recovery, groupRecovery, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
+import { muscleRecovery, workoutScore, weeklyEffective, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
 import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym } from '../../lib/workout.js';
-import { addDays, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
+import { addDays, dateKey, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
 
 export function WorkoutScreen() {
   const { state, updateMasterState } = useStore();
@@ -32,7 +34,14 @@ export function WorkoutScreen() {
       {state.activeWorkout ? (
         <ActiveWorkout />
       ) : (
-        <BuilderCard />
+        <>
+          <button type="button" onClick={openCardioLog} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
+            <Footprints size={15} className="shrink-0 text-vital" aria-hidden />
+            <span className="truncate">Log run or ride</span>
+            <span className="ml-auto shrink-0 text-cap font-normal text-label2">Apple Watch or by hand</span>
+          </button>
+          <BuilderCard />
+        </>
       )}
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
     </div>
@@ -41,44 +50,112 @@ export function WorkoutScreen() {
 
 // ---------- recovery ----------
 
+const REGION_ORDER = ['chest', 'frontDelts', 'sideDelts', 'rearDelts', 'traps', 'lats', 'upperBack', 'lowerBack', 'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'glutes', 'abductors', 'adductors', 'quads', 'hamstrings', 'calves'];
+const ago = (t) => {
+  const d = relDay(dateKey(new Date(t)));
+  return d === 'Today' || d === 'Yesterday' ? d.toLowerCase() : d;
+};
+const HEADLINE_ORDER = ['chest', 'lats', 'quads', 'glutes', 'hamstrings', 'upperBack', 'frontDelts', 'sideDelts', 'biceps', 'triceps', 'calves', 'abs', 'rearDelts', 'traps', 'lowerBack', 'obliques'];
+const listNames = (ms) => (ms.length > 2 ? `${ms.slice(0, -1).join(', ')} and ${ms[ms.length - 1]}` : ms.join(' and '));
+
 export function RecoveryCard() {
   const { state } = useStore();
-  const rec = useMemo(() => recovery(state), [state]);
-  const groups = groupRecovery(rec);
+  const rec = useMemo(() => muscleRecovery(state), [state]);
+  const week = useMemo(() => weeklyEffective(state), [state]);
   const [view, setView] = useState('map');
   const [picked, setPicked] = useState(null);
-  const last = picked && rec[picked].last;
+  const fresh = HEADLINE_ORDER.filter((m) => rec[m].pct >= 90);
+  const tired = REGION_ORDER.filter((m) => rec[m].pct < 60).sort((a, b) => rec[a].pct - rec[b].pct);
+  const behind = REGION_ORDER.filter((m) => week[m].pct < 0.5 && rec[m].pct >= 75).sort((a, b) => week[a].pct - week[b].pct);
+  const hitTarget = REGION_ORDER.filter((m) => week[m].pct >= 1);
+  const label = (m) => DETAIL[m].label;
+
+  let headline;
+  if (view === 'week') headline = hitTarget.length ? `🎯 ${hitTarget.length} of 19 muscles hit their weekly target${behind.length ? `. ${listNames(behind.slice(0, 2).map(label))} want${behind.length === 1 ? 's' : ''} work next.` : '. Keep it rolling.'}` : behind.length ? `Fresh week. ${listNames(behind.slice(0, 3).map(label))} are first in line.` : 'Every muscle is on its way.';
+  else if (!tired.length) headline = '🟢 Everything is recovered. Any workout you pick today is a green light.';
+  else headline = `${fresh.length ? `💪 Ready to hit: ${listNames(fresh.slice(0, 3).map(label))}. ` : ''}Recovering: ${listNames(tired.slice(0, 2).map(label))}.`;
+
+  const r = picked && rec[picked];
+  const wk = picked && week[picked];
   return (
     <Card>
-      <CardHeader icon={Activity} tone="text-vital" title="Muscle recovery" sub="Drops after training, refills over 48–72 hours" />
+      <CardHeader icon={Activity} tone="text-vital" title="Muscle recovery" sub="19 muscles. Lifts, runs and rides all count." />
       <Segmented
         label="Recovery view"
         value={view}
-        onChange={setView}
+        onChange={(v) => setView(v)}
         options={[
-          { value: 'map', label: 'Body map' },
-          { value: 'bars', label: 'All groups' },
+          { value: 'map', label: 'Recovery' },
+          { value: 'week', label: 'This week' },
+          { value: 'list', label: 'List' },
         ]}
       />
-      {view === 'map' ? (
-        <div className="mt-3">
-          <BodyMap rec={rec} onPick={setPicked} selected={picked} />
-          <p className="mt-2 min-h-[20px] text-center text-foot text-label2">
-            {picked ? `${MUSCLES[picked].label}: ${rec[picked].pct}% recovered${last ? `, last trained ${relDay(new Date(last).toISOString().slice(0, 10)).toLowerCase()}` : ''}` : 'Tap a muscle for details'}
-          </p>
-        </div>
-      ) : (
+      <p className="mt-3 text-foot text-label2">{headline}</p>
+      {view === 'list' ? (
         <ul className="mt-3 space-y-2">
-          {MUSCLE_GROUPS.map((g) => (
-            <li key={g} className="flex items-center gap-3">
-              <span className="w-24 text-foot">{g}</span>
+          {REGION_ORDER.map((m) => (
+            <li key={m} className="flex items-center gap-3">
+              <span className="w-24 truncate text-foot">{label(m)}</span>
               <div className="flex-1">
-                <ProgressBar value={groups[g]} max={100} color={recoveryColor(groups[g])} label={`${g} recovery`} />
+                <ProgressBar value={rec[m].pct} max={100} color={recoveryColor(rec[m].pct)} label={`${label(m)} recovery`} />
               </div>
-              <span className="w-10 text-right font-round text-foot tabular-nums">{groups[g]}%</span>
+              <span className="w-10 text-right font-round text-foot tabular-nums">{rec[m].pct}%</span>
             </li>
           ))}
         </ul>
+      ) : (
+        <div className="mt-3">
+          {view === 'map' ? (
+            <BodyMap values={rec} onPick={(m) => setPicked((p) => (p === m ? null : m))} selected={picked} />
+          ) : (
+            <BodyMap values={Object.fromEntries(REGION_ORDER.map((m) => [m, { pct: week[m].pct }]))} color={weekColor} onPick={(m) => setPicked((p) => (p === m ? null : m))} selected={picked} label={(v) => `${Math.round(v * 100)}% of weekly target`} />
+          )}
+          <div className="mt-2 flex justify-center gap-3 text-cap text-label2">
+            {(view === 'map'
+              ? [['Tired', recoveryColor(15)], ['Recovering', recoveryColor(55)], ['Ready', recoveryColor(100)]]
+              : [['Not yet', weekColor(0)], ['Building', weekColor(0.5)], ['Target hit', weekColor(1)], ['Bonus', weekColor(1.4)]]
+            ).map(([t, c]) => (
+              <span key={t} className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} aria-hidden /> {t}
+              </span>
+            ))}
+          </div>
+          <div className="mt-3 min-h-[56px] rounded-2xl bg-pill px-3.5 py-2.5" aria-live="polite">
+            {!picked ? (
+              <p className="text-foot text-label2">Tap a muscle to see what hit it and when it&rsquo;s ready.</p>
+            ) : view === 'map' ? (
+              <>
+                <p className="flex items-baseline justify-between text-sub font-semibold">
+                  <span>{label(picked)}</span>
+                  <span className="font-round tabular-nums" style={{ color: recoveryColor(r.pct) }}>
+                    {r.pct}%
+                  </span>
+                </p>
+                <p className="text-foot text-label2">{r.pct >= 90 ? 'Fully charged. Go train it.' : r.hoursLeft ? `Back to full in about ${r.hoursLeft < 24 ? `${r.hoursLeft} hours` : `${Math.round(r.hoursLeft / 24)} day${Math.round(r.hoursLeft / 24) > 1 ? 's' : ''}`}. ${r.pct >= 70 ? 'Light work is fine.' : 'Let it rebuild stronger.'}` : 'Ready.'}</p>
+                {r.sources.length > 0 && (
+                  <ul className="mt-1.5 space-y-0.5 text-cap text-label2">
+                    {r.sources.map((s) => (
+                      <li key={s.workoutId + s.exName}>
+                        {s.cardio ? '🏃' : '🏋️'} {s.cardio ? s.exName : s.title}, {ago(s.at)}
+                        {s.cardio ? (s.effort ? `, effort ${s.effort}/10` : ', effort not rated yet') : ''}: <span className="text-flare">−{Math.min(100, s.hit)}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="flex items-baseline justify-between text-sub font-semibold">
+                  <span>{label(picked)}</span>
+                  <span className="font-round tabular-nums">
+                    {wk.sets} / {wk.target} sets
+                  </span>
+                </p>
+                <p className="text-foot text-label2">{wk.sets >= wk.target ? `Target smashed${wk.sets >= wk.target * 1.3 ? ', bonus volume banked' : ''}. 🎯` : `${Math.ceil(wk.target - wk.sets)} more hard set${Math.ceil(wk.target - wk.sets) === 1 ? '' : 's'} this week to hit your target.`} Hard and all-out sets count extra.</p>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </Card>
   );
@@ -298,6 +375,13 @@ function BuilderCard() {
             </div>
             <Toggle checked={s.warmups} onChange={(v) => set({ warmups: v })} label="Warm-up sets" />
           </div>
+          <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+            <div className="py-2">
+              <p className="text-body">Ask how each set felt</p>
+              <p className="text-cap text-label2">Easy, Good, Hard or All out. Sharpens your next targets, recovery and workout score</p>
+            </div>
+            <Toggle checked={s.askSetFeel !== false} onChange={(v) => set({ askSetFeel: v })} label="Ask how each set felt" />
+          </div>
         </div>
       </Sheet>
     </Card>
@@ -380,7 +464,8 @@ export function ProgressCard() {
   const maxSets = Math.max(10, ...Object.values(weekly));
   return (
     <Card>
-      <CardHeader icon={Trophy} tone="text-ember" title="Progress" sub="Strength score, weekly volume and records" />
+      <CardHeader icon={Trophy} tone="text-ember" title="Progress" sub="Workout score, strength, weekly volume and records" />
+      <ScoreTrend />
       <div className="flex items-center gap-4 rounded-[20px] bg-pill p-3">
         <div className="text-center">
           <p className="font-round text-[40px] font-bold leading-none tabular-nums text-ember">{str.overall ?? '–'}</p>
@@ -427,6 +512,56 @@ export function ProgressCard() {
         </>
       )}
     </Card>
+  );
+}
+
+// Last workouts' scores, newest on the right, with what made up the latest one.
+function ScoreTrend() {
+  const { state } = useStore();
+  const recent = useMemo(
+    () =>
+      finishedWorkouts(state)
+        .sort((a, b) => (a.endedAt < b.endedAt ? -1 : 1))
+        .slice(-8)
+        .map((w) => ({ w, sc: workoutScore(state, w) })),
+    [state],
+  );
+  if (!recent.length) return null;
+  const last = recent[recent.length - 1];
+  const prevAvg = recent.length > 1 ? Math.round(recent.slice(0, -1).reduce((a, x) => a + x.sc.score, 0) / (recent.length - 1)) : null;
+  const best = Math.max(...recent.map((x) => x.sc.score));
+  return (
+    <div className="mb-4 rounded-[20px] bg-pill p-3">
+      <div className="flex items-end gap-3">
+        <div>
+          <p className="font-round text-[40px] font-bold leading-none tabular-nums text-vital">{last.sc.score}</p>
+          <p className="mt-1 text-cap text-label2">Last workout score</p>
+        </div>
+        <div className="flex h-12 flex-1 items-end gap-1" aria-label="Recent workout scores">
+          {recent.map((x, i) => (
+            <div key={x.w.id} className={cx('flex-1 rounded-t-md', i === recent.length - 1 ? 'bg-vital' : 'bg-white/20')} style={{ height: `${Math.max(8, x.sc.score)}%` }} title={`${x.w.title}: ${x.sc.score}`} />
+          ))}
+        </div>
+      </div>
+      <p className="mt-2 text-foot font-semibold">
+        {last.sc.label}
+        {last.sc.score === best && recent.length > 2 ? ' · best of your last ' + recent.length + ' 🏆' : prevAvg != null && last.sc.score > prevAvg ? ` · +${last.sc.score - prevAvg} on your average 📈` : ''}
+      </p>
+      <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+        {last.sc.parts.map((p) => (
+          <li key={p.key} className="text-cap">
+            <div className="flex justify-between text-label2">
+              <span>{p.label}</span>
+              <span className="font-round tabular-nums">
+                {p.pts}/{p.max}
+              </span>
+            </div>
+            <ProgressBar value={p.pts} max={p.max} color="#30D158" height={4} label={p.label} />
+          </li>
+        ))}
+      </ul>
+      {last.sc.parts.find((p) => p.key === 'effort')?.note.startsWith('Rate') && <p className="mt-2 text-cap text-label3">Tip: tap how each set felt during your workout to unlock the full effort score.</p>}
+    </div>
   );
 }
 
@@ -493,7 +628,7 @@ export function HistoryCard() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sub font-semibold">{w.title}</p>
                 <p className="font-round text-cap tabular-nums text-label2">
-                  {relDay(w.date)}, {w.durationMin ?? '–'} min, {fmt(w.volume || workoutVolume(w))} lb{w.prCount ? `, ${w.prCount} PR` : ''}
+                  {relDay(w.date)}, {w.durationMin ?? '–'} min, {fmt(w.volume || workoutVolume(w))} lb{w.prCount ? `, ${w.prCount} PR` : ''}, score {workoutScore(state, w).score}
                 </p>
               </div>
             </Row>
