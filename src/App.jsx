@@ -6,6 +6,7 @@ import { ToastHost, ConfirmHost, toast } from './components/ui.jsx';
 import { FloatingTimers, FlashHost } from './components/Timers.jsx';
 import { PinGate } from './components/PinGate.jsx';
 import { parseHealth, applyHealth } from './lib/health.js';
+import { EffortHost } from './components/EffortPrompt.jsx';
 import { buildCSV } from './state/derive.js';
 import { download, todayKey } from './lib/util.js';
 import { visibleCategories } from './lib/nav.js';
@@ -20,6 +21,7 @@ import { loadLibrary } from './lib/recipes.js';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
 import { CalendarHost } from './components/Calendar.jsx';
+import { GameHost } from './components/Game.jsx';
 import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 import { shareBackup } from './lib/backup.js';
@@ -77,12 +79,12 @@ function useLaunchLinks() {
     if (![...params.keys()].length) return;
     const parsed = parseHealth(params);
     if (parsed.has) {
-      updateMasterState((d) => applyHealth(d, parsed.values, parsed.date));
-      toast('✅ Synced from Apple Health');
+      updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, parsed.workouts));
+      toast(parsed.workouts.length ? `✅ Synced from Apple Health, with ${parsed.workouts.length} workout${parsed.workouts.length > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
     }
     if (parsed.autosave) {
       const copy = structuredClone(stateRef.current);
-      if (parsed.has) applyHealth(copy, parsed.values, parsed.date);
+      if (parsed.has) applyHealth(copy, parsed.values, parsed.date, parsed.workouts);
       const csv = buildCSV(normalize(copy));
       copyCSV(csv)
         .then(() => toast('📋 Auto-Copied CSV for iCloud Backup', { duration: 4500 }))
@@ -130,8 +132,8 @@ function useLaunchLinks() {
                 toast('Nothing to paste: the clipboard didn’t have Health numbers.');
                 return;
               }
-              updateMasterState((d) => applyHealth(d, parsed.values, parsed.date));
-              toast('✅ Synced from Apple Health');
+              updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, parsed.workouts));
+              toast(parsed.workouts.length ? `✅ Synced from Apple Health, with ${parsed.workouts.length} workout${parsed.workouts.length > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
             } catch {
               toast('Paste was blocked. Allow pasting when iPhone asks.');
             }
@@ -226,6 +228,8 @@ function Shell() {
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
       {unlocked && <CalendarHost />}
+      {unlocked && <GameHost />}
+      {unlocked && <EffortHost />}
       <MenuHost />
       <SaveBanner />
       <ToastHost />

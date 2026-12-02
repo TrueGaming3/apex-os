@@ -4,6 +4,8 @@
 //   flags: C/I = compound/isolation, digit = priority (3 = main lift), B = bodyweight reps,
 //          T = timed hold, K = cardio, U = one side at a time
 
+import { gymEquipmentSet } from './gyms.js';
+
 export const MUSCLES = {
   chest: { label: 'Chest', group: 'Chest', window: 72 },
   back: { label: 'Back', group: 'Back', window: 72 },
@@ -20,7 +22,7 @@ export const MUSCLES = {
 export const MUSCLE_GROUPS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Core', 'Glutes', 'Quads', 'Hamstrings', 'Calves'];
 
 const LOAD_BY_EQUIP = {
-  barbell: 'bar', ezbar: 'bar', trapbar: 'bar', smith: 'bar',
+  barbell: 'bar', ezbar: 'bar', trapbar: 'bar', smith: 'bar', safetybar: 'bar', swissbar: 'bar',
   dumbbells: 'db', kettlebells: 'kb', bands: 'band',
 };
 
@@ -94,21 +96,21 @@ export const EXERCISES = [
   E('bb-row', 'Barbell bent-over row', 'back', 'biceps,shoulders', 'barbell', 'row:bar', 'C3', 'Hinge until your torso is about 45 degrees, bar hanging at arm’s length.', 'Pull the bar to your lower ribs and squeeze your shoulder blades.'),
   E('pendlay-row', 'Pendlay row', 'back', 'biceps', 'barbell', 'row:bar:flat', 'C2', 'Torso parallel to the floor, bar resting on the floor.', 'Explode the bar to your chest, then return it to the floor each rep.'),
   E('seal-row', 'Seal row', 'back', 'biceps', 'barbell+bench', 'row:bar:chest', 'C2', 'Lie face down on a raised bench with the bar below you.', 'Pull to the bench without lifting your chest.'),
-  E('tbar-row', 'T-bar row', 'back', 'biceps', 'barbell', 'row:bar', 'C2', 'Wedge one end of a barbell into a corner and straddle the other end.', 'Pull the handle to your chest, keeping your back flat.'),
+  E('tbar-row', 'T-bar row', 'back', 'biceps', 'barbell|tbar|landmine', 'row:bar', 'C2', 'Wedge one end of a barbell into a corner and straddle the other end.', 'Pull the handle to your chest, keeping your back flat.'),
   E('meadows-row', 'Meadows row', 'back', 'biceps', 'barbell', 'row:bar:one', 'C1U', 'Stand side-on to a landmine bar and grip the sleeve overhand.', 'Drive your elbow up and back toward your hip.'),
   E('db-row', 'One-arm dumbbell row', 'back', 'biceps', 'dumbbells+bench', 'row:db:one', 'C2U', 'Brace one hand and knee on a bench, dumbbell hanging below your shoulder.', 'Pull the dumbbell toward your hip, not your armpit.'),
   E('db-row-2', 'Two-dumbbell bent-over row', 'back', 'biceps', 'dumbbells', 'row:db', 'C2', 'Hinge to about 45 degrees with a dumbbell in each hand.', 'Row both to your lower ribs and pause.'),
   E('chest-supported-row', 'Chest-supported dumbbell row', 'back', 'biceps,shoulders', 'dumbbells+bench', 'row:db:chest', 'C2', 'Lie face down on an incline bench with dumbbells hanging.', 'Row without lifting your chest off the pad.'),
   E('kb-row', 'Kettlebell row', 'back', 'biceps', 'kettlebells', 'row:kb:one', 'C1U', 'Split stance, one hand on your knee, kettlebell hanging.', 'Row to your hip and keep your shoulders square.'),
   E('smith-row', 'Smith machine row', 'back', 'biceps', 'smith', 'row:bar', 'C1', 'Set the bar at knee height and hinge to 45 degrees.', 'Pull to your lower ribs and squeeze.'),
-  E('seated-cable-row', 'Seated cable row', 'back', 'biceps', 'cable', 'seatedrow:cable', 'C2', 'Sit with feet on the platform and a slight knee bend.', 'Pull the handle to your stomach; keep your torso still.'),
+  E('seated-cable-row', 'Seated cable row', 'back', 'biceps', 'cable|cablerow', 'seatedrow:cable', 'C2', 'Sit with feet on the platform and a slight knee bend.', 'Pull the handle to your stomach; keep your torso still.'),
   E('single-cable-row', 'Single-arm cable row', 'back', 'biceps', 'cable', 'seatedrow:cable:one', 'C1U', 'Set the pulley at chest height and take a split stance.', 'Pull your elbow past your ribs; allow a slight rotation at the end.'),
   E('band-row', 'Band row', 'back', 'biceps', 'bands', 'seatedrow:band', 'C1', 'Anchor a band at chest height and step back until it is taut.', 'Pull your hands to your ribs and squeeze your shoulder blades.'),
   E('inverted-row', 'Inverted row', 'back', 'biceps,core', 'barbell+rack|smith', 'invrow', 'C2B', 'Set a bar at hip height and hang underneath with straight legs.', 'Pull your chest to the bar with a rigid body.'),
   E('pullup', 'Pull-up', 'back', 'biceps', 'pullupbar', 'pullup', 'C3B', 'Hang with an overhand grip a bit wider than your shoulders.', 'Pull your chest toward the bar; lower all the way to a dead hang.'),
   E('chinup', 'Chin-up', 'back', 'biceps', 'pullupbar', 'pullup:none:under', 'C3B', 'Hang with an underhand grip at shoulder width.', 'Drive your elbows down to your ribs until your chin clears the bar.'),
   E('neutral-pullup', 'Neutral-grip pull-up', 'back', 'biceps', 'pullupbar', 'pullup', 'C2B', 'Grip the parallel handles with palms facing each other.', 'Pull until your chin passes the handles.'),
-  E('weighted-pullup', 'Weighted pull-up', 'back', 'biceps', 'pullupbar+dumbbells', 'pullup', 'C3', 'Hold a dumbbell between your feet or wear a dip belt.', 'Same full range as a regular pull-up.'),
+  E('weighted-pullup', 'Weighted pull-up', 'back', 'biceps', 'pullupbar+dumbbells|dipbelt|weightvest', 'pullup', 'C3', 'Hold a dumbbell between your feet or wear a dip belt.', 'Same full range as a regular pull-up.'),
   E('lat-pulldown', 'Lat pulldown', 'back', 'biceps', 'pulldown', 'pulldown:machine', 'C3', 'Lock your thighs under the pads, grip a bit wider than your shoulders.', 'Pull the bar to your upper chest, leaning back only slightly.'),
   E('wide-pulldown', 'Wide-grip pulldown', 'back', 'biceps', 'pulldown', 'pulldown:machine', 'C2', 'Take a wide overhand grip near the ends of the bar.', 'Lead with your elbows driving down and out.'),
   E('cg-pulldown', 'Close-grip pulldown', 'back', 'biceps', 'pulldown', 'pulldown:machine', 'C2', 'Use a V-handle or close neutral grip.', 'Pull to your upper chest and keep your elbows close.'),
@@ -119,7 +121,7 @@ export const EXERCISES = [
   E('db-shrug', 'Dumbbell shrug', 'back', '', 'dumbbells', 'shrug:db', 'I1', 'Hold dumbbells at your sides.', 'Shrug straight up, not in circles.'),
   E('trapbar-shrug', 'Trap bar shrug', 'back', '', 'trapbar', 'shrug:trap', 'I1', 'Stand inside the trap bar holding the handles.', 'Shrug up and hold for a second at the top.'),
   E('cable-shrug', 'Cable shrug', 'back', '', 'cable', 'shrug:cable', 'I1', 'Stand between low pulleys or hold a bar attached low.', 'Pause at the top for a full squeeze.'),
-  E('back-ext', 'Back extension', 'back', 'glutes,hamstrings', 'hyperext', 'backext', 'I1B', 'Set the pad just below your hip bones and hook your heels.', 'Lower with a flat back, rise until your body forms a straight line.'),
+  E('back-ext', 'Back extension', 'back', 'glutes,hamstrings', 'hyperext|backextmachine', 'backext', 'I1B', 'Set the pad just below your hip bones and hook your heels.', 'Lower with a flat back, rise until your body forms a straight line.'),
   E('good-morning', 'Good morning', 'hamstrings', 'back,glutes', 'barbell+rack', 'rdl:barback', 'C2', 'Rest the bar on your upper back as for a squat.', 'Push your hips back with soft knees until your torso is near parallel.'),
 
   // ---------------- Shoulders ----------------
@@ -130,7 +132,7 @@ export const EXERCISES = [
   E('arnold-press', 'Arnold press', 'shoulders', 'triceps', 'dumbbells+bench', 'ohp:db:seated', 'C2', 'Start with dumbbells in front of your face, palms toward you.', 'Rotate your palms forward as you press up.'),
   E('machine-shoulder', 'Machine shoulder press', 'shoulders', 'triceps', 'shoulderpress', 'ohp:machine:seated', 'C2', 'Set the seat so the handles start at shoulder height.', 'Press up smoothly; stop just short of locking out.'),
   E('smith-ohp', 'Smith machine shoulder press', 'shoulders', 'triceps', 'smith+bench', 'ohp:bar:seated', 'C2', 'Place an upright bench under the bar so it lowers to your chin.', 'Keep your back against the pad.'),
-  E('landmine-press', 'Landmine press', 'shoulders', 'chest,triceps', 'barbell', 'ohp:bar:one', 'C2U', 'Wedge one end of the bar in a corner; hold the other end at your shoulder.', 'Press up and forward in an arc.'),
+  E('landmine-press', 'Landmine press', 'shoulders', 'chest,triceps', 'barbell|landmine', 'ohp:bar:one', 'C2U', 'Wedge one end of the bar in a corner; hold the other end at your shoulder.', 'Press up and forward in an arc.'),
   E('kb-press', 'Kettlebell overhead press', 'shoulders', 'triceps,core', 'kettlebells', 'ohp:kb:one', 'C1U', 'Clean the kettlebell to the rack position at your shoulder.', 'Press straight up with your wrist stacked over your elbow.'),
   E('pike-pushup', 'Pike push-up', 'shoulders', 'triceps', '', 'pike', 'C2B', 'Start in a downward-dog shape, hips high.', 'Lower the top of your head toward the floor between your hands.'),
   E('lateral-raise', 'Dumbbell lateral raise', 'shoulders', '', 'dumbbells', 'lateral:db', 'I2', 'Stand with dumbbells at your sides, slight bend in the elbows.', 'Raise out to the sides to shoulder height, leading with your elbows.'),
@@ -155,7 +157,7 @@ export const EXERCISES = [
   E('db-curl', 'Dumbbell curl', 'biceps', '', 'dumbbells', 'curl:db', 'I2', 'Stand with dumbbells at your sides, palms forward.', 'Turn your pinky up slightly at the top.'),
   E('hammer-curl', 'Hammer curl', 'biceps', '', 'dumbbells', 'curl:db', 'I2', 'Hold dumbbells with palms facing your body.', 'Keep the neutral grip all the way up.'),
   E('incline-curl', 'Incline dumbbell curl', 'biceps', '', 'dumbbells+bench', 'curl:db:incline', 'I1', 'Set the bench to about 50 degrees and let your arms hang straight down.', 'Curl without moving your upper arms forward.'),
-  E('preacher-curl', 'Preacher curl', 'biceps', '', 'ezbar+bench', 'curl:bar:preacher', 'I1', 'Rest the backs of your arms on a preacher pad or incline bench back.', 'Lower until your arms are almost straight; don’t bounce.'),
+  E('preacher-curl', 'Preacher curl', 'biceps', '', 'ezbar|dumbbells+preacher|bench', 'curl:bar:preacher', 'I1', 'Rest the backs of your arms on a preacher pad or incline bench back.', 'Lower until your arms are almost straight; don’t bounce.'),
   E('spider-curl', 'Spider curl', 'biceps', '', 'dumbbells+bench', 'curl:db:spider', 'I1', 'Lie chest-down on an incline bench, arms hanging straight.', 'Curl up and squeeze hard at the top.'),
   E('concentration-curl', 'Concentration curl', 'biceps', '', 'dumbbells+bench', 'curl:db:seated', 'I1U', 'Sit and brace your elbow against the inside of your thigh.', 'Curl slowly and keep your upper arm still.'),
   E('cable-curl', 'Cable curl', 'biceps', '', 'cable', 'curl:cable', 'I1', 'Attach a bar to a low pulley and stand facing it.', 'Keep tension on through the whole range.'),
@@ -179,7 +181,7 @@ export const EXERCISES = [
   E('db-skull', 'Dumbbell skull crusher', 'triceps', '', 'dumbbells+bench', 'skull:db', 'I1', 'Lie flat with dumbbells over your chest, palms facing each other.', 'Lower beside your head and extend back up.'),
   E('cg-db-press', 'Close-grip dumbbell press', 'triceps', 'chest', 'dumbbells+bench', 'bench:db', 'C1', 'Lie flat holding dumbbells pressed together.', 'Keep elbows tucked as you press.'),
   E('tricep-dip', 'Triceps dip', 'triceps', 'chest,shoulders', 'dipbars', 'dip', 'C2B', 'Support yourself on the bars with your torso upright.', 'Lower until your elbows reach 90 degrees.'),
-  E('bench-dip', 'Bench dip', 'triceps', 'shoulders', 'bench', 'benchdip', 'C1B', 'Hands on the edge of a bench behind you, legs out front.', 'Lower until your elbows are at 90 degrees.'),
+  E('bench-dip', 'Bench dip', 'triceps', 'shoulders', 'bench|flatbench|box', 'benchdip', 'C1B', 'Hands on the edge of a bench behind you, legs out front.', 'Lower until your elbows are at 90 degrees.'),
   E('kickback', 'Dumbbell kickback', 'triceps', '', 'dumbbells', 'kickback:db', 'I1', 'Hinge forward with your upper arm parallel to the floor.', 'Extend your arm straight back and squeeze.'),
   E('cable-kickback', 'Cable triceps kickback', 'triceps', '', 'cable', 'kickback:cable:one', 'I1U', 'Set the pulley low and hinge forward.', 'Extend your arm straight back and hold briefly.'),
 
@@ -227,7 +229,7 @@ export const EXERCISES = [
   E('db-hip-thrust', 'Dumbbell hip thrust', 'glutes', 'hamstrings', 'dumbbells+bench', 'hipthrust:db', 'C2', 'Upper back on the bench, a dumbbell held on your hips.', 'Pause one second at the top.'),
   E('smith-hip-thrust', 'Smith machine hip thrust', 'glutes', 'hamstrings', 'smith+bench', 'hipthrust:bar', 'C2', 'Set the bench under the Smith bar so it sits over your hips.', 'Drive through your heels until your hips are level.'),
   E('machine-hip-thrust', 'Hip thrust machine', 'glutes', 'hamstrings', 'hipthrust', 'hipthrust:machine', 'C2', 'Set the belt or pad across your hips.', 'Lock out by squeezing your glutes, not arching your back.'),
-  E('sl-hip-thrust', 'Single-leg hip thrust', 'glutes', 'hamstrings', 'bench', 'hipthrust::one', 'I1BU', 'Upper back on the bench, one foot planted, other leg lifted.', 'Keep your hips level as you drive up.'),
+  E('sl-hip-thrust', 'Single-leg hip thrust', 'glutes', 'hamstrings', 'bench|flatbench|box', 'hipthrust::one', 'I1BU', 'Upper back on the bench, one foot planted, other leg lifted.', 'Keep your hips level as you drive up.'),
   E('glute-bridge', 'Glute bridge', 'glutes', 'hamstrings', '', 'bridge', 'I1B', 'Lie on your back, knees bent, feet flat near your hips.', 'Drive your hips up and squeeze for a second.'),
   E('sl-glute-bridge', 'Single-leg glute bridge', 'glutes', 'hamstrings', '', 'bridge::one', 'I1BU', 'Lie on your back with one foot planted and the other leg extended.', 'Lift with the planted leg; keep your pelvis level.'),
   E('band-bridge', 'Banded glute bridge', 'glutes', 'hamstrings', 'bands', 'bridge:band', 'I1', 'Loop a band just above your knees.', 'Push your knees out against the band as you bridge.'),
@@ -239,7 +241,7 @@ export const EXERCISES = [
 
   // ---------------- Calves ----------------
   E('standing-calf', 'Standing calf raise', 'calves', '', 'calfmachine', 'calf:machine', 'I2', 'Shoulders under the pads, balls of your feet on the edge.', 'Lower your heels for a full stretch, then rise as high as you can.'),
-  E('seated-calf', 'Seated calf raise', 'calves', '', 'calfmachine', 'calf:machine:seated', 'I1', 'Pads on your lower thighs, balls of your feet on the platform.', 'Pause at the top and bottom.'),
+  E('seated-calf', 'Seated calf raise', 'calves', '', 'calfmachine|seatedcalf', 'calf:machine:seated', 'I1', 'Pads on your lower thighs, balls of your feet on the platform.', 'Pause at the top and bottom.'),
   E('db-calf', 'Dumbbell calf raise', 'calves', '', 'dumbbells', 'calf:db', 'I1', 'Hold dumbbells at your sides, balls of your feet on a step.', 'Rise up high and lower slowly.'),
   E('seated-db-calf', 'Seated dumbbell calf raise', 'calves', '', 'dumbbells+bench', 'calf:db:seated', 'I1', 'Sit with dumbbells resting on your knees.', 'Rise onto the balls of your feet and hold.'),
   E('sl-calf', 'Single-leg calf raise', 'calves', '', '', 'calf::one', 'I1BU', 'Stand on one foot on a step, holding a wall.', 'Go from a full stretch to a full rise.'),
@@ -254,10 +256,10 @@ export const EXERCISES = [
   E('bicycle-crunch', 'Bicycle crunch', 'core', '', '', 'crunch::bicycle', 'I1B', 'Lie on your back with hands behind your head, legs raised.', 'Bring each elbow toward the opposite knee as the other leg extends.'),
   E('reverse-crunch', 'Reverse crunch', 'core', '', '', 'legraise::reverse', 'I1B', 'Lie on your back with knees bent and lifted.', 'Curl your hips off the floor toward your ribs.'),
   E('situp', 'Sit-up', 'core', '', '', 'crunch::situp', 'I1B', 'Lie on your back with knees bent and feet anchored.', 'Roll up one vertebra at a time.'),
-  E('decline-situp', 'Decline sit-up', 'core', '', 'bench', 'crunch::situp', 'I1B', 'Hook your feet on a decline bench.', 'Come up under control and lower slowly.'),
+  E('decline-situp', 'Decline sit-up', 'core', '', 'bench|declinebench', 'crunch::situp', 'I1B', 'Hook your feet on a decline bench.', 'Come up under control and lower slowly.'),
   E('cable-crunch', 'Cable crunch', 'core', '', 'cable', 'cablecrunch:cable', 'I2', 'Kneel facing a high pulley, rope held beside your head.', 'Crunch your ribs toward your hips; keep your hips still.'),
   E('hanging-leg-raise', 'Hanging leg raise', 'core', '', 'pullupbar', 'hangraise', 'I2B', 'Hang from the bar with straight arms.', 'Raise your legs to hip height without swinging.'),
-  E('hanging-knee-raise', 'Hanging knee raise', 'core', '', 'pullupbar|dipbars', 'hangraise::knee', 'I1B', 'Hang from a bar or support yourself on dip bars.', 'Bring your knees to your chest and lower slowly.'),
+  E('hanging-knee-raise', 'Hanging knee raise', 'core', '', 'pullupbar|dipbars|powertower', 'hangraise::knee', 'I1B', 'Hang from a bar or support yourself on dip bars.', 'Bring your knees to your chest and lower slowly.'),
   E('toes-to-bar', 'Toes to bar', 'core', 'back', 'pullupbar', 'hangraise::toes', 'I1B', 'Hang with a shoulder-width grip.', 'Lift your toes all the way to the bar.'),
   E('lying-leg-raise', 'Lying leg raise', 'core', '', '', 'legraise', 'I1B', 'Lie flat with hands under your hips.', 'Raise straight legs to vertical; lower without arching.'),
   E('ab-wheel', 'Ab wheel rollout', 'core', 'shoulders', 'abwheel', 'rollout', 'I2B', 'Kneel holding the wheel under your shoulders.', 'Roll out as far as you can without your hips sagging.'),
@@ -269,7 +271,7 @@ export const EXERCISES = [
   E('band-pallof', 'Band Pallof press', 'core', '', 'bands', 'cablepress:band:pallof', 'I1', 'Anchor a band at chest height and stand side-on.', 'Press out, hold 2 seconds, return.'),
   E('woodchop', 'Cable woodchop', 'core', 'shoulders', 'cable', 'woodchop:cable', 'I1', 'Set the pulley high and stand side-on.', 'Pull diagonally down across your body, rotating through your torso.'),
   E('mountain-climber', 'Mountain climber', 'core', 'shoulders', '', 'climber', 'I1T', 'Start in a high plank.', 'Drive your knees toward your chest one at a time, quickly.'),
-  E('copenhagen-plank', 'Copenhagen plank', 'core', 'quads', 'bench', 'sideplank::copen', 'I1TU', 'Side plank with your top leg resting on a bench.', 'Lift your hips and hold.'),
+  E('copenhagen-plank', 'Copenhagen plank', 'core', 'quads', 'bench|flatbench|box', 'sideplank::copen', 'I1TU', 'Side plank with your top leg resting on a bench.', 'Lift your hips and hold.'),
   E('farmer-carry', 'Farmer’s carry', 'core', 'back,shoulders', 'dumbbells|kettlebells', 'carry:db', 'C1T', 'Pick up heavy weights in each hand.', 'Walk tall with short, quick steps and your shoulders down.'),
   E('suitcase-carry', 'Suitcase carry', 'core', '', 'dumbbells|kettlebells', 'carry:db:one', 'C1TU', 'Hold a heavy weight in one hand only.', 'Walk without leaning toward the weight.'),
 
@@ -279,13 +281,57 @@ export const EXERCISES = [
   E('burpee', 'Burpee', 'quads', 'chest,core', '', 'burpee', 'C1B', 'Stand with feet shoulder-width.', 'Squat, jump your feet back to a plank, return, and jump up.'),
   E('jumping-jacks', 'Jumping jacks', 'calves', 'shoulders', '', 'jacks', 'I1K', 'Stand with feet together, arms at your sides.', 'Jump your feet out as your arms go overhead, then back.'),
 
+  // ---------------- Added with the bigger gym editor (2026-12-02) ----------------
+  E('iso-chest-press', 'Plate-loaded chest press', 'chest', 'triceps,shoulders', 'isochest', 'cablepress:machine:seated', 'C2', 'Set the seat so the handles line up with mid-chest.', 'Press one arm or both; control the way back for a full stretch.'),
+  E('iso-incline-press', 'Plate-loaded incline press', 'chest', 'shoulders,triceps', 'isoincline', 'cablepress:machine:seated', 'C2', 'Seat low enough that the handles start at your upper chest.', 'Drive up and slightly in; don’t let the shoulders roll forward.'),
+  E('swiss-bench', 'Multi-grip bar bench press', 'chest', 'triceps,shoulders', 'swissbar+bench+rack|benchstation', 'bench:bar', 'C2', 'Use the neutral handles about shoulder width.', 'Elbows stay a little tucked; touch the lower chest.'),
+  E('machine-row', 'Seated row machine', 'back', 'biceps', 'seatedrow', 'seatedrow:cable', 'C2', 'Chest against the pad, arms long.', 'Pull your elbows back and squeeze the shoulder blades together.'),
+  E('iso-row', 'Plate-loaded row', 'back', 'biceps', 'isorow', 'row:db:chest', 'C2', 'Chest on the pad, feet braced.', 'Lead with the elbows; pause a beat at the top.'),
+  E('tbar-machine-row', 'Chest-supported T-bar row', 'back', 'biceps', 'tbar', 'row:db:chest', 'C3', 'Lie on the pad and grab the wide or close handles.', 'Pull to your lower ribs without lifting your chest off the pad.'),
+  E('landmine-row', 'Landmine row', 'back', 'biceps', 'landmine', 'row:bar', 'C2', 'Straddle the bar and hinge forward with a flat back.', 'Row the bar end to your belly button.'),
+  E('iso-pulldown', 'Plate-loaded pulldown', 'back', 'biceps', 'isopulldown', 'pulldown:machine', 'C2', 'Lock your thighs under the pads.', 'Drive your elbows down to your sides.'),
+  E('assisted-pullup', 'Assisted pull-up', 'back', 'biceps', 'assistpullup', 'pullup', 'C2B', 'Kneel on the pad. More weight on the stack means more help.', 'Use the least help you can for clean reps; drop the help over time.'),
+  E('assisted-dip', 'Assisted dip', 'triceps', 'chest,shoulders', 'assistpullup', 'dip', 'C1B', 'Kneel on the pad and hold the dip handles.', 'Lower until your upper arms are level, then press up.'),
+  E('ssb-squat', 'Safety bar squat', 'quads', 'glutes,back', 'safetybar+rack', 'squat:barback', 'C3', 'Set the pads on your traps and hold the handles in front.', 'Stay tall; the bar wants to tip you forward.'),
+  E('pendulum-squat', 'Pendulum squat', 'quads', 'glutes', 'pendulum', 'squat:machine', 'C3', 'Shoulders under the pads, feet mid-platform.', 'Sink deep with control; drive through the whole foot.'),
+  E('belt-squat', 'Belt squat', 'quads', 'glutes', 'beltsquat', 'squat:machine', 'C2', 'Clip the belt to your hips and stand tall.', 'Squat straight down. Your back stays unloaded.'),
+  E('v-squat', 'V-squat', 'quads', 'glutes', 'vsquat', 'squat:machine', 'C2', 'Shoulders under the pads, feet shoulder width.', 'Go deep and keep your heels down.'),
+  E('glute-ham-raise', 'Glute-ham raise', 'hamstrings', 'glutes', 'ghd', 'nordic', 'I2B', 'Feet locked, knees just behind the pad.', 'Lower slowly and pull yourself up with your hamstrings.'),
+  E('reverse-hyper', 'Reverse hyper', 'glutes', 'hamstrings,back', 'reversehyper', 'backext', 'I1', 'Lie face down with hips at the pad edge.', 'Swing your legs up with your glutes, not momentum.'),
+  E('machine-lateral', 'Machine lateral raise', 'shoulders', '', 'lateralmachine', 'lateral:db:seated', 'I2', 'Pads on the outside of your upper arms.', 'Raise to shoulder height and lower for 2–3 seconds.'),
+  E('iso-shoulder-press', 'Plate-loaded shoulder press', 'shoulders', 'triceps', 'isoshoulder', 'ohp:machine:seated', 'C2', 'Seat so the handles start at shoulder height.', 'Press up without arching your back off the pad.'),
+  E('machine-curl', 'Machine biceps curl', 'biceps', '', 'bicepsmachine', 'curl:bar:preacher', 'I2', 'Armpits snug on the pad, elbows lined up with the pivot.', 'Squeeze at the top and lower slowly.'),
+  E('machine-dip', 'Seated dip machine', 'triceps', 'chest', 'tricepsmachine', 'dip', 'C2', 'Sit tall and grab the handles beside you.', 'Press down until your arms lock out.'),
+  E('machine-crunch', 'Ab crunch machine', 'core', '', 'abmachine', 'crunch', 'I2', 'Feet hooked, hands on the handles or pads on your chest.', 'Curl your ribs toward your hips; don’t pull with your arms.'),
+  E('rotary-torso', 'Rotary torso', 'core', '', 'rotary', 'twist', 'I1', 'Sit with your chest against the pad.', 'Turn from your ribs and come back slowly. Both sides.'),
+  E('machine-back-ext', 'Back extension machine', 'back', 'glutes', 'backextmachine', 'backext', 'I1', 'Pad across your upper back.', 'Extend smoothly; stop at upright.'),
+  E('glute-kick-machine', 'Glute kickback machine', 'glutes', 'hamstrings', 'glutekick', 'glutekick:cable', 'I2U', 'Chest on the pad, one foot on the plate.', 'Drive back with your heel and squeeze at the top.'),
+  E('machine-shrug', 'Machine shrug', 'back', '', 'shrugmachine', 'shrug:trap', 'I1', 'Stand between the handles.', 'Shrug straight up and pause.'),
+  E('weighted-dip', 'Weighted dip', 'triceps', 'chest,shoulders', 'dipbars+dipbelt|dumbbells', 'dip::lean', 'C3', 'Hang a plate from a dip belt or hold a dumbbell between your feet.', 'Lower until your shoulders are just below your elbows.'),
+  E('ring-dip', 'Ring dip', 'triceps', 'chest', 'rings', 'dip', 'C2B', 'Hold the rings at your sides, arms locked.', 'Keep the rings close to your body on the way down.'),
+  E('ring-row', 'Ring or TRX row', 'back', 'biceps', 'rings|trx', 'invrow', 'C1B', 'Lean back with straight arms; walk your feet forward to make it harder.', 'Pull your chest to your hands and keep your body straight.'),
+  E('trx-pushup', 'Suspension push-up', 'chest', 'triceps,core', 'trx|rings', 'pushup', 'C1B', 'Hands in the straps, body in a plank.', 'Control the wobble; lower until your hands reach your chest.'),
+  E('ball-leg-curl', 'Stability ball leg curl', 'hamstrings', 'glutes', 'stabilityball', 'bridge::curl', 'I1B', 'Lie on your back, heels on the ball, hips up.', 'Roll the ball in with your heels while keeping your hips high.'),
+  E('band-walk', 'Banded lateral walk', 'glutes', '', 'minibands|bands', 'abduct', 'I1B', 'Loop a band above your knees and get into a half squat.', 'Step sideways without letting your knees cave in.'),
+  E('landmine-squat', 'Landmine squat', 'quads', 'glutes', 'landmine', 'squat:goblet', 'C2', 'Hold the bar end at your chest.', 'Sit between your heels and stand up tall.'),
+  E('med-ball-slam', 'Medicine ball slam', 'core', 'shoulders,back', 'slamball|medball', 'thruster::clean', 'C1B', 'Hold the ball overhead on your toes.', 'Slam it down hard with your whole body; catch and repeat.'),
+  E('parallette-pushup', 'Parallette push-up', 'chest', 'triceps,shoulders', 'parallettes', 'pushup', 'C1B', 'Hands on the parallettes, body in a plank.', 'Lower below your hands for a deeper stretch.'),
+  E('sandbag-carry', 'Sandbag bear-hug carry', 'core', 'back,quads', 'sandbag', 'carry:db', 'C1T', 'Hug the bag high on your chest.', 'Walk tall with short, steady steps.'),
+  E('tire-flip', 'Tire flip', 'glutes', 'hamstrings,quads,back', 'tire', 'hinge', 'C1B', 'Fingers under the tire, chest against it, hips low.', 'Drive with your legs, then push it over.'),
+  E('rope-climb', 'Rope climb', 'back', 'biceps,core', 'climbrope', 'pullup', 'C1B', 'Grip high and lock the rope between your feet.', 'Stand up on your feet, then reach; climb down hand over hand.'),
+  E('sled-push', 'Sled push', 'quads', 'glutes,calves', 'sled', 'run', 'C2T', 'Load the sled, hands on the tall poles.', 'Lean in and drive with short, powerful steps.'),
+  E('battle-ropes', 'Battle ropes', 'shoulders', 'core', 'battleropes', 'boxing', 'I1K', 'Athletic stance, one rope end in each hand.', 'Make fast waves; 20–30 seconds on, rest, repeat.'),
+  E('air-bike', 'Air bike intervals', 'quads', 'shoulders', 'airbike', 'bike::sprint', 'C1K', 'Set the seat so your knee is slightly bent at the bottom.', 'Push and pull the handles; 20 seconds hard, 40 easy.'),
+  E('ski-erg', 'Ski erg', 'back', 'core,triceps', 'skierg', 'straightarm', 'C1K', 'Stand tall, handles overhead.', 'Hinge and pull down with your lats, not just your arms.'),
+  E('vertical-climber', 'Vertical climber', 'shoulders', 'quads', 'vclimber', 'climber', 'C1K', 'Hands and feet on the handles and pedals.', 'Long, smooth climbing strokes.'),
+
   // ---------------- Cardio ----------------
-  E('treadmill-run', 'Treadmill run', 'quads,calves', 'hamstrings', 'treadmill', 'run', 'C1K', 'Start at a walk and build to your target pace.', 'Run tall with relaxed shoulders and short, quick steps.'),
+  E('treadmill-run', 'Treadmill run', 'quads,calves', 'hamstrings', 'treadmill|curvedtread', 'run', 'C1K', 'Start at a walk and build to your target pace.', 'Run tall with relaxed shoulders and short, quick steps.'),
   E('incline-walk', 'Incline treadmill walk', 'glutes,calves', 'hamstrings', 'treadmill', 'walk::incline', 'C1K', 'Set an incline of 8–15% and a brisk walking speed.', 'Don’t hold the rails; let your arms swing.'),
   E('outdoor-run', 'Outdoor run', 'quads,calves', 'hamstrings', '', 'run', 'C1K', 'Warm up with 5 minutes of easy jogging.', 'Most runs should feel conversational.'),
   E('walk', 'Walk', 'calves', '', '', 'walk', 'I1K', 'Comfortable shoes, brisk pace.', 'Count it toward your steps too.'),
-  E('bike', 'Stationary bike', 'quads', 'calves', 'bike', 'bike', 'C1K', 'Set the seat so your knee is slightly bent at the bottom.', 'Keep a smooth cadence around 80–90 rpm.'),
-  E('bike-sprints', 'Bike sprints', 'quads', 'glutes', 'bike', 'bike::sprint', 'C1K', 'Warm up for 5 minutes.', 'Sprint 20–30 seconds hard, recover 60–90 seconds easy; repeat.'),
+  E('bike', 'Stationary bike', 'quads', 'calves', 'bike|recumbent|airbike', 'bike', 'C1K', 'Set the seat so your knee is slightly bent at the bottom.', 'Keep a smooth cadence around 80–90 rpm.'),
+  E('bike-sprints', 'Bike sprints', 'quads', 'glutes', 'bike|airbike', 'bike::sprint', 'C1K', 'Warm up for 5 minutes.', 'Sprint 20–30 seconds hard, recover 60–90 seconds easy; repeat.'),
   E('rower', 'Rowing machine', 'back', 'quads,hamstrings', 'rower', 'rowerg', 'C1K', 'Strap your feet in, damper around 4–5.', 'Legs, then hips, then arms on the drive; reverse on the return.'),
   E('row-sprints', 'Rowing intervals', 'back', 'quads', 'rower', 'rowerg::sprint', 'C1K', 'Warm up for 5 minutes.', 'Row 250m hard, rest 1 minute; repeat.'),
   E('elliptical', 'Elliptical', 'quads', 'glutes', 'elliptical', 'walk::elliptical', 'C1K', 'Stand tall and hold the moving handles lightly.', 'Push through your heels.'),
@@ -329,9 +375,17 @@ export function allExercises(customList = []) {
 }
 
 // Can this exercise be done with this gym's equipment?
+// Uses gymEquipmentSet, so a power rack counts as a pull-up bar and anything
+// marked out of order is skipped.
+const setCache = new WeakMap();
 export function isAvailable(ex, gym) {
   if (!gym) return true;
-  return ex.equip.every((group) => group.some((item) => gym.equipment.includes(item)));
+  let has = setCache.get(gym);
+  if (!has) {
+    has = gymEquipmentSet(gym);
+    setCache.set(gym, has);
+  }
+  return ex.equip.every((group) => group.some((item) => has.has(item)));
 }
 
 export const isCardio = (ex) => ex.mode === 'cardio';

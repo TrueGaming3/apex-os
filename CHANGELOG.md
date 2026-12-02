@@ -22,6 +22,59 @@ Newest first. Dates are when the change was made.
 - New `savedLibrary: []` (library recipe ids you saved) and `prepSession: null` (`{ id, items: [{ id, servings }], createdAt, shopped }`), filled in for older saves by the default merge.
 - Meal plan entries can point at library ids (`lib-...`). Until the library has loaded they wait instead of disappearing, and Autopilot won't suggest planning dinners for days that already have one.
 
+## 2026-12-02: Game mode (levels, quests, bosses and consequences)
+**Added**
+- Game mode, on by default, with a switch in Settings › Game mode and in the Game sheet. Off hides everything game-related and APEX looks as before. Progress keeps counting while it's off.
+- A Game card on Home: level and rank (Rookie, Grinder, Contender, Athlete, Elite, Apex, one every 10 levels), XP to the next level, coins, HP, streak and Streak Shields, today's 3 quests, the weekly boss and a rust warning. Tap it for the Game sheet: Today (quests with one swap a day, boss details, bonus XP, what happened), Stats (radar of 5 stats and rust status), Badges (32), Shop (your own rewards priced in coins) and Rules.
+- Five stats: Strength, Endurance, Fuel, Mind, Discipline. Every bit of XP feeds one.
+- Bonus XP on top of the usual XP: set effort (Easy/Good/Hard/All out) and run effort, beating last time, step goal, protein, sleep, a rest day after lifting, quests, full clears, bosses, a comeback day (double), and +5% per week of streak (up to +25%). When the workout score from the recovery work is present, it is used instead of the set-effort bonus so nothing counts twice.
+- Consequences, with a Gentle / Normal / Hardcore setting: stats rust after their grace days and win back at double speed; missed quests cost HP, and at 0 HP you're knocked out (no coins until a full clear); a boss that escapes on Sunday steals coins and 20 HP; a missed day breaks the streak unless a Shield saves it. Your level never goes down, and nothing counts from before Game mode started.
+- Full-screen celebrations for level-ups, new ranks, boss wins and badges (Quiet celebrations turns them into a toast).
+- Evening nudge: after 6 PM, a "For you" card lists the quests left and what you lose by skipping them (Autopilot rule "Evening quest nudge").
+- Demo data now starts Game mode two weeks back with quests, a beaten boss and an escaped one, set ratings, a run and three shop rewards. Remove demo data takes them back out.
+
+**Data (backward compatible)**
+- New top-level `game: { enabled, intensity, calm, nudge, startedAt, quests, rerolls, bosses, rewards, redeemed, seen }`, filled in for older saves by the default merge. Levels, stats, coins, HP, streaks and badges are worked out from history and never stored. Picks older than 60 days are cleared. Existing data and the existing XP numbers are unchanged; the old XP total is the starting point of the game level.
+- `latestWeight` caches its lookup when it's handed a frozen `days` object (only Game mode's replay does this), so long histories stay fast. Behaviour is unchanged.
+## 2026-12-02: Muscle recovery, workout score and detailed exercise figure
+**Added**
+- Runs, rides and walks now drain your muscles on the recovery map. How much depends on minutes (or miles), how leg-heavy the activity is (a run counts about 5 times more than a walk) and how hard it was (1 to 10). An unrated session counts as moderate until you rate it.
+- Apple Watch workouts: Train › Workout › "Log run or ride" has **Paste from Apple Watch** plus a guide for an "Apple Watch Workout ends" Shortcuts automation that copies `APEX-WORKOUT: min=..&mi=..&kcal=..`. The Health sync link also accepts `workout=Type|min|mi|kcal|end`. Imports are deduped, and the kind (run, walk, ride...) is guessed from the pace when missing, with one-tap fixing.
+- "How hard was that 3.1 mi run?" card: shows above the dock for any finished cardio session from the last 2 days without an effort rating, then tells you where your legs are and what's fresh instead.
+- Muscle recovery map redrawn: 19 muscles (chest, front/side/rear delts, traps, lats, upper back, lower back, biceps, triceps, forearms, abs, obliques, glutes, abductors, adductors, quads, hamstrings, calves) on a properly proportioned front and back figure. Tap a muscle to see what hit it (e.g. "Outdoor run, today, effort 8/10: −27%") and when it's back to full.
+- "This week" map: effective sets per muscle against a weekly target (grey, blue, green when hit, gold for bonus), with "5 more hard sets this week to hit your target".
+- How did that set feel: after each working set, tap Easy, Good, Hard or All out (can be turned off in the builder's settings). It feeds recovery (easy 0.75x to all out 1.4x fatigue), the "This week" map (hard sets count extra) and next time's targets (easy top sets earn a double weight jump; an all-out miss keeps the weight with an encouraging note).
+- Workout score (0 to 100) on the Finish sheet, in Progress with a trend of the last 8 and in History: finished the plan, hit your targets, effort, beat last time. Labels stay positive ("Showed up. That counts" up to "Beast mode"). Adds up to +20 XP per workout as a "Workout score" XP part.
+- Exercise figure: three-piece spine that bows and crunches, shoulder blades that lift and push or pull with the arms, pelvis that turns with the torso, counter-rotating run stride, heels, feet and hands, a head that keeps its gaze, tapered limbs with muscle bellies, and a 4-ring torso with pecs, abs, obliques, lats, traps, upper back, lower back and glutes. Working muscles glow and swell with each rep (orange = main, blue = helpers). Pulls and hinges open on a back view.
+- Exercise detail: a small 19-muscle map of what the exercise works.
+- Demo data: set feel on every demo set, set targets, an Apple Watch run from this morning waiting for its effort rating, and a ride.
+
+**Fixed**
+- The old recovery map's outline didn't line up with its muscles (arms outside the body, floating legs).
+- The reps box in a workout cut off two-digit numbers ("1" instead of "10").
+
+**Data (backward compatible)**
+- New optional fields: `set.feel` ('easy' | 'good' | 'hard' | 'max'), `workout.plannedSets`, `workout.healthId`, `workout.kindGuessed`, `workout.effortSkipped`, and `settings.askSetFeel` (default on, added through `defaultState`). Old workouts without them score and recover exactly as before (no feel = 1x).
+- `recovery(state)` keeps its shape for the workout builder; the new `muscleRecovery(state)` returns the 19 regions.
+
+## 2026-12-02: Detailed gym editor, 94 pieces of equipment with pictures, and gym locations you can set by hand
+**Added**
+- The gym editor is now three tabs: Equipment, Weights and Location.
+- Equipment: 94 pieces (up from 32), each with its own drawing, grouped into free weights, racks and benches, pin machines, plate-loaded machines, cables, cardio, functional gear and small gear. Search, "Have" and "Don't have" filters, "Select all" per group, and presets for commercial, home, dumbbells only, bodyweight, hotel, apartment or office, strength, and CrossFit gyms.
+- A live count of how many exercises the gym unlocks, so you can see what each machine adds.
+- Tap ⓘ on any machine for a big picture, what it is, which exercises it unlocks, an "Out of order for now" switch (workouts skip it until you turn it back on), a note (seat setting, where it is, busy times) and, for weight machines, the heaviest setting and the weight jumps. Workouts round machine weights to those jumps and never suggest more than the heaviest setting. The note shows under the exercise during a workout.
+- Weights: lightest dumbbell, which kettlebells the gym has, bar weight, plates (now including 100, 15 and 1.25), and the usual machine jumps.
+- Location: search by gym name or address, paste a Google or Apple Maps link or coordinates, or use where you are. A small map shows the pin; tap it to move the pin. Choose how close you need to be (150 to 800 m) for "Pick my gym by location" to switch to it. Open the spot in Apple Maps.
+- 41 new exercises that use the new equipment (T-bar row, pendulum squat, belt squat, safety bar squat, assisted pull-up, machine lateral raise, glute-ham raise, sled push, ski erg and more). Some existing ones now also accept matching equipment, for example the preacher curl works with dumbbells and the preacher bench.
+- New gyms open straight into the editor.
+- Gyms saved before this update show "APEX now knows 62 more machines" until you review them once.
+- Demo data adds a second sample gym with a pinned location, notes, per-machine weights and one machine out of order. Remove demo data takes it out again.
+
+**Data (backward compatible)**
+- New gym fields, filled in on load for older saves: `dbMin` (5), `kbWeights` (null = all), `details` ({}), `radius` (400), `eqVersion` (1 for old gyms, 2 after a save). `location` may now also carry `address` and `source`; old `{ lat, lng }` locations still work.
+- No equipment id was renamed or removed, and nothing in an existing gym's list is changed on load.
+- Location search and the map use OpenStreetMap over the internet. Nothing else is sent anywhere.
+
 ## 2026-12-02: Running, goals and progress (ideas from top fitness apps)
 **Added**
 - Train › Run (new): run plans for a first 5K, a faster 5K, a 10K or a half marathon, with your own run days. Today's run shows up with a colored outline of the workout. "Start with voice coach" talks you through it out loud (run, walk, fast, halfway, last one, 10 seconds), keeps the screen on and catches up if the phone locked. When it ends it asks how hard the run was (1 to 10).
@@ -40,6 +93,7 @@ Newest first. Dates are when the change was made.
 - Runs are normal entries in `workouts` (a cardio item with `minutes`, `distance`, `kcal`). New optional workout fields: `effort` (1 to 10), `source` ('manual' or 'health'), `shoeId`, `planSession`. Older workouts without them work as before.
 - Progress photos are stored in IndexedDB under `photo:<id>` (same `kv` store), not in the main state, so saves and the localStorage mirror stay small. They are not in JSON backups.
 - The run plan stores only its settings and which sessions are done; the sessions are rebuilt from those.
+
 ## 2026-12-02: Alcohol in Calories (scan, tap or tell)
 **Added**
 - An Alcohol section inside Food › Fuel › Calories, under today's food log. It shows drinks today, calories from drinks, and standard drinks over the last 7 days against a weekly limit (bar turns orange at 80% and red when over, plus how many of the 7 days were alcohol-free).

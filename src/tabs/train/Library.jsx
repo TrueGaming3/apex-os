@@ -3,9 +3,11 @@ import { Search, Star, Ban, Plus, Video, ExternalLink, SkipForward, Trophy, Chec
 import { useStore } from '../../state/store.jsx';
 import { Sheet, Button, IconBtn, Field, TextInput, TextArea, Toggle, Chip, Segmented, Empty, Select, toast, cx } from '../../components/ui.jsx';
 import { Mannequin } from '../../components/Mannequin.jsx';
+import { TargetMap } from '../../components/BodyMap.jsx';
+import { DETAIL, detailFor } from '../../lib/muscles.js';
 import { LineChart } from '../../components/charts.jsx';
 import { MUSCLES, allExercises, getExercise, isAvailable } from '../../data/exercises.js';
-import { EQUIPMENT } from '../../data/gyms.js';
+import { EQUIPMENT, EQUIPMENT_GROUPS } from '../../data/gyms.js';
 import { howTo } from '../../data/howto.js';
 import { bestStats, e1rm, exerciseHistory } from '../../state/derive.js';
 import { activeGym } from '../../lib/workout.js';
@@ -126,6 +128,17 @@ export function ExerciseSheet({ ex, onClose, onPick }) {
 
         <div className="rounded-[20px] bg-pill p-2">
           <Mannequin ex={ex} />
+        </div>
+
+        <div className="rounded-[20px] bg-pill p-3">
+          <p className="mb-2 text-foot font-semibold text-label2">Muscles it works</p>
+          <TargetMap work={detailFor(ex)} height={150} />
+          <p className="mt-2 text-cap text-label2">
+            {detailFor(ex)
+              .sort((a, b) => b.w - a.w)
+              .map(({ m, w }) => `${DETAIL[m].label}${w >= 1 ? '' : ' (helper)'}`)
+              .join(', ')}
+          </p>
         </div>
 
         <Segmented
@@ -452,13 +465,18 @@ function CustomExerciseSheet({ open, onClose }) {
         </div>
         <div>
           <p className="mb-1.5 text-foot font-semibold text-label2">Equipment needed</p>
-          <div className="flex flex-wrap gap-1.5">
-            {EQUIPMENT.map((e) => (
-              <Chip key={e.id} tone="vital" active={f.equip.includes(e.id)} onClick={() => setF({ ...f, equip: f.equip.includes(e.id) ? f.equip.filter((x) => x !== e.id) : [...f.equip, e.id] })}>
-                {e.label}
-              </Chip>
-            ))}
-          </div>
+          {EQUIPMENT_GROUPS.map((grp) => (
+            <div key={grp} className="mb-2">
+              <p className="mb-1 text-cap text-label3">{grp}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EQUIPMENT.filter((e) => e.group === grp).map((e) => (
+                  <Chip key={e.id} tone="vital" active={f.equip.includes(e.id)} onClick={() => setF({ ...f, equip: f.equip.includes(e.id) ? f.equip.filter((x) => x !== e.id) : [...f.equip, e.id] })}>
+                    {e.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </Sheet>

@@ -5,8 +5,9 @@ import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, Button, IconBtn, Sheet, NumInput, Chip, Toggle, Field, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, getExercise } from '../../data/exercises.js';
-import { detectPRs, workoutVolume, latestWeight } from '../../state/derive.js';
-import { activeGym, buildItem, estimateCalories, lastSummary, platesPerSide, swapCandidates } from '../../lib/workout.js';
+import { detectPRs, workoutVolume, latestWeight, workoutScore } from '../../state/derive.js';
+import { EFFORT_WORDS, FEELS, FEEL_KEYS } from '../../lib/muscles.js';
+import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, platesPerSide, swapCandidates } from '../../lib/workout.js';
 import { fmt, fmtClock, uid, vibrate } from '../../lib/util.js';
 import { unlockAudio } from '../../lib/sound.js';
 
@@ -127,6 +128,7 @@ export function ActiveWorkout() {
               <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] min-w-0 flex-1 text-left">
                 <span className="block text-headline">{ex.name}</span>
                 <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
+                {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
               </button>
               <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
               <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
@@ -147,9 +149,20 @@ export function ActiveWorkout() {
 
             <div className="mt-2 space-y-1.5">
               {item.sets.map((s, si) => (
-                <SetRow key={s.id} ex={ex} item={item} set={s} index={item.sets.filter((x, k) => k <= si && x.type !== 'warmup').length} isNext={si === nextIdx} gym={gym} onPatch={(p) => patchSet(item.uid, s.id, p)} onDone={() => complete(item, s, si)} />
+                <SetRow key={s.id} askFeel={state.settings.askSetFeel !== false} ex={ex} item={item} set={s} index={item.sets.filter((x, k) => k <= si && x.type !== 'warmup').length} isNext={si === nextIdx} gym={gym} onPatch={(p) => patchSet(item.uid, s.id, p)} onDone={() => complete(item, s, si)} />
               ))}
             </div>
+
+            {ex.mode === 'cardio' && (
+              <EffortRow
+                value={w.effort ?? null}
+                onChange={(v) =>
+                  updateMasterState((d) => {
+                    d.activeWorkout.effort = v;
+                  })
+                }
+              />
+            )}
 
             <div className="mt-2 flex items-center gap-2">
               <Button size="sm" icon={Plus} onClick={() => addSet(item)}>
@@ -202,7 +215,52 @@ export function ActiveWorkout() {
   );
 }
 
-function SetRow({ ex, item, set, index, isNext, gym, onPatch, onDone }) {
+function FeelRow({ set, onPatch }) {
+  return (
+    <div className="px-1 pb-1 pt-1.5">
+      <p className="mb-1 px-1 text-cap text-label2">{set.feel ? `${FEELS[set.feel].emoji} ${FEELS[set.feel].hint}` : 'How did that feel?'}</p>
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="How did that set feel">
+        {FEEL_KEYS.map((k) => {
+          const f = FEELS[k];
+          const on = set.feel === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => {
+                vibrate(8);
+                onPatch({ feel: on ? null : k });
+                if (!on && k === 'max') toast('💀 All out. That’s how you grow. Extra XP banked.');
+              }}
+              className={cx('flex min-h-[40px] items-center justify-center gap-1 rounded-xl text-cap font-semibold transition active:scale-[0.95]', on ? 'bg-white/[0.18] text-white ring-1 ring-white/40' : set.feel ? 'bg-white/[0.04] text-label3' : 'bg-white/[0.07] text-label2')}
+            >
+              <span aria-hidden>{f.emoji}</span> {f.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function EffortRow({ value, onChange }) {
+  return (
+    <div className="mt-2 rounded-2xl bg-pill px-3 py-2">
+      <p className="mb-1.5 text-cap text-label2">How hard was it? {value ? <b className="text-white">{value}/10 · {EFFORT_WORDS[value]}</b> : '(tap 1–10)'}</p>
+      <div className="grid grid-cols-10 gap-0.5">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button key={n} type="button" aria-label={`Effort ${n} of 10`} aria-pressed={value === n} onClick={() => onChange(value === n ? null : n)} className={cx('min-h-[40px] rounded-lg font-round text-cap font-bold tabular-nums active:scale-[0.92]', value && n <= value ? (n >= 8 ? 'bg-flare text-black' : n >= 5 ? 'bg-ember text-black' : 'bg-vital text-black') : 'bg-white/[0.07] text-label2')}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SetRow({ ex, item, set, index, isNext, gym, onPatch, onDone, askFeel }) {
   const t = set.target || {};
   const cycleType = () => onPatch({ type: TYPES[(TYPES.indexOf(set.type) + 1) % TYPES.length] });
   const plates = ex.load === 'bar' && isNext && (set.weight ?? t.weight) ? platesPerSide(set.weight ?? t.weight, gym) : null;
@@ -245,13 +303,14 @@ function SetRow({ ex, item, set, index, isNext, gym, onPatch, onDone }) {
             <span className="text-label3" aria-hidden>
               {'×'}
             </span>
-            <div className="w-[84px]">
-              <NumInput value={set.reps} onChange={(v) => onPatch({ reps: v == null ? null : Math.round(v) })} suffix="reps" placeholder={t.reps != null ? String(t.reps) : '8'} />
+            <div className="w-[100px] shrink-0">
+              <NumInput className="!pl-3 !pr-11" value={set.reps} onChange={(v) => onPatch({ reps: v == null ? null : Math.round(v) })} suffix="reps" placeholder={t.reps != null ? String(t.reps) : '8'} />
             </div>
           </>
         )}
         {check}
       </div>
+      {askFeel && set.done && set.type !== 'warmup' && ex.mode !== 'cardio' && <FeelRow set={set} onPatch={onPatch} />}
       {(plates?.length > 0 || set.prs?.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 px-2 pb-1 pt-1">
           {plates?.length > 0 && <span className="font-round text-cap tabular-nums text-label2">Per side: {plates.join(' + ')}</span>}
@@ -403,16 +462,20 @@ function FinishSheet({ open, onClose }) {
   const muscles = [...new Set(trimmed.exercises.flatMap((it) => getExercise(it.exId, state.customExercises)?.primary || []))];
   const kcal = estimateCalories(trimmed, latestWeight(state));
   const sets = trimmed.exercises.reduce((a, it) => a + it.sets.length, 0);
+  const plannedSets = w.exercises.reduce((a, it) => a + it.sets.filter((s) => s.type !== 'warmup').length, 0);
+  const preview = { ...trimmed, prCount: prs.length, plannedSets };
+  const sc = workoutScore({ ...state, workouts: [...state.workouts] }, preview);
+  const bonus = Math.round(sc.score / 5);
 
   const save = () => {
     updateMasterState((d) => {
-      const fin = { ...trimmed, prCount: prs.length, volume: vol, kcal, durationMin: mins };
+      const fin = { ...trimmed, prCount: prs.length, volume: vol, kcal, durationMin: mins, plannedSets };
       d.workouts.push(fin);
       if (asTemplate) d.templates.push({ id: uid(), name: name.trim() || w.title, exercises: w.exercises.map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.type !== 'warmup').length || 3 })) });
       d.activeWorkout = null;
     });
     stopRest();
-    toast(prs.length ? `Workout saved with ${prs.length} PR${prs.length > 1 ? 's' : ''}. +${50 + prs.length * 20} XP` : 'Workout saved. +50 XP');
+    toast(`${sc.score >= 78 ? '🔥' : '💪'} ${sc.label}! Score ${sc.score}. +${50 + prs.length * 20 + bonus} XP${prs.length ? ` with ${prs.length} PR${prs.length > 1 ? 's' : ''}` : ''}`);
     onClose();
     go('train', 'workout');
   };
@@ -420,6 +483,29 @@ function FinishSheet({ open, onClose }) {
   return (
     <Sheet open onClose={onClose} title="Finish workout" footer={<Button variant="vital" full size="lg" onClick={save} disabled={!sets}>{sets ? 'Save workout' : 'Log at least one set'}</Button>}>
       <div className="space-y-4">
+        {sets > 0 && (
+          <div className="rounded-[20px] bg-vital/10 p-3">
+            <div className="flex items-center gap-3">
+              <p className="font-round text-[44px] font-bold leading-none tabular-nums text-vital">{sc.score}</p>
+              <div>
+                <p className="text-headline">{sc.label}</p>
+                <p className="text-cap text-label2">Workout score · +{bonus} bonus XP</p>
+              </div>
+            </div>
+            <ul className="mt-2 space-y-0.5 text-cap text-label2">
+              {sc.parts.map((p) => (
+                <li key={p.key} className="flex justify-between gap-2">
+                  <span>
+                    {p.label}: {p.note}
+                  </span>
+                  <span className="shrink-0 font-round tabular-nums text-white">
+                    {p.pts}/{p.max}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Big label="Duration" value={mins} unit="min" />
           <Big label="Volume" value={fmt(vol)} unit="lb" />

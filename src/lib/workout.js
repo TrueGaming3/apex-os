@@ -3,6 +3,7 @@
 import { MUSCLES, allExercises, getExercise, isAvailable } from '../data/exercises.js';
 import { exerciseHistory, finishedWorkouts, recovery, latestWeight } from '../state/derive.js';
 import { clamp, dateKey, uid } from './util.js';
+import { EQUIPMENT_BY_ID, KB_STANDARD } from '../data/gyms.js';
 
 export const GOALS = {
   strength: { label: 'Strength', sets: 4, reps: [4, 6], isoReps: [8, 12], rest: 180 },
@@ -99,7 +100,21 @@ export function candidatesFor(state, muscle, gym, { compound = null, exclude = n
 
 // ---------- loads ----------
 
-const KB_WEIGHTS = [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106];
+const KB_WEIGHTS = KB_STANDARD;
+
+// The gym item an exercise runs on, and that item's saved details (heaviest
+// pin, jumps). A cable exercise at a gym with a crossover uses the crossover's.
+export function machineFor(ex, gym) {
+  if (!gym?.equipment) return null;
+  const details = gym.details || {};
+  for (const group of ex.equip || []) {
+    for (const item of group) {
+      const own = gym.equipment.find((id) => (id === item || EQUIPMENT_BY_ID[id]?.provides?.includes(item)) && !details[id]?.out);
+      if (own) return { id: own, ...(details[own] || {}) };
+    }
+  }
+  return null;
+}
 
 export function roundLoad(w, ex, gym) {
   if (w == null || !Number.isFinite(w)) return null;
@@ -112,12 +127,18 @@ export function roundLoad(w, ex, gym) {
   if (ex.load === 'db') {
     const st = gym?.dbStep || 5;
     const max = gym?.dbMax || 200;
-    return clamp(Math.round(w / st) * st, st, max || 200);
+    const min = Math.max(st, gym?.dbMin || st);
+    return clamp(Math.round(w / st) * st, Math.min(min, max || 200), max || 200);
   }
-  if (ex.load === 'kb') return KB_WEIGHTS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  if (ex.load === 'kb') {
+    const bells = gym?.kbWeights?.length ? gym.kbWeights : KB_WEIGHTS;
+    return bells.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  }
   if (ex.load === 'stack') {
-    const st = gym?.machineStep || 5;
-    return Math.max(st, Math.round(w / st) * st);
+    const m = machineFor(ex, gym);
+    const st = m?.step || gym?.machineStep || 5;
+    const r = Math.max(st, Math.round(w / st) * st);
+    return m?.max ? Math.min(r, m.max) : r;
   }
   return Math.round(w * 2) / 2;
 }
@@ -129,7 +150,7 @@ export function increment(ex, gym) {
   }
   if (ex.load === 'db') return gym?.dbStep || 5;
   if (ex.load === 'kb') return 9;
-  return gym?.machineStep || 5;
+  return machineFor(ex, gym)?.step || gym?.machineStep || 5;
 }
 
 export function platesPerSide(total, gym) {
@@ -175,11 +196,19 @@ export function targetFor(state, ex, goal, gym) {
   const topW = Math.max(...weights);
   const atTop = last.sets.filter((s) => (Number(s.weight) || 0) === topW);
   const allHitTop = atTop.length >= Math.min(2, last.sets.length) && atTop.every((s) => (Number(s.reps) || 0) >= hi);
+  // How the top sets felt last time steers the jump.
+  const feels = atTop.map((s) => s.feel).filter(Boolean);
+  const allEasy = feels.length && feels.every((f) => f === 'easy');
+  const allOut = feels.length && feels.every((f) => f === 'max');
   if (allHitTop) {
-    const w = roundLoad(topW + increment(ex, gym), ex, gym);
+    const jump = allEasy ? increment(ex, gym) * 2 : increment(ex, gym);
+    const w = roundLoad(topW + jump, ex, gym);
+    if (allEasy) return { weight: w, reps: lo, note: `${hi} reps felt easy at ${topW}. Move up to ${w}. You earned the big jump.`, progressed: true };
     return { weight: w, reps: lo, note: `You hit ${hi} reps on every set at ${topW}. Move up to ${w} and build back up to ${hi}.`, progressed: true };
   }
   const minReps = Math.min(...atTop.map((s) => Number(s.reps) || 0));
+  if (allOut && minReps < lo) return { weight: topW, reps: lo, note: `Last time at ${topW} was all-out. Same weight today: own ${lo} clean reps and it gets easier from here.` };
+  if (allEasy) return { weight: topW, reps: clamp(minReps + 2, lo, hi), note: `${topW} felt easy last time. Go for 2 more reps per set; ${hi} on every set unlocks the next weight.` };
   return { weight: topW, reps: clamp(minReps + 1, lo, hi), note: `Stay at ${topW}. Add a rep per set until every set hits ${hi}, then go up.` };
 }
 

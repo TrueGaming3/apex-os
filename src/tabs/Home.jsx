@@ -7,6 +7,8 @@ import { QuickAdd } from '../components/QuickAdd.jsx';
 import { SiriPastePill } from '../components/TellApex.jsx';
 import { TipsCard } from '../components/Autopilot.jsx';
 import { CalendarCard } from '../components/Calendar.jsx';
+import { GameCard } from '../components/Game.jsx';
+import { gameOn } from '../lib/game.js';
 import { daySummary } from '../lib/autopilot.js';
 import { TaskRow, TaskSheet, sortTasks } from './today/PlanCard.jsx';
 import { toggleTask } from '../lib/tasks.js';
@@ -66,6 +68,7 @@ export default function Home() {
   const inbox = m.inboxCapture ? state.inbox.length : 0;
   const summary = useMemo(() => daySummary(state), [state]);
   const listOn = m.tickTickTimeline || m.inboxCapture || m.horizonGoals || m.lumasGentleGuide;
+  const game = gameOn(state);
 
   const rings = [
     m.appleHealthSync && { key: 'ready', label: 'Readiness', value: ready.score / 100, text: ready.score, sub: ready.label, color: ready.score >= 60 ? '#30D158' : ready.score >= 40 ? '#FF9F0A' : '#FF453A', to: ['train', 'body'] },
@@ -114,6 +117,8 @@ export default function Home() {
           <ChevronRight size={18} aria-hidden />
         </button>
       )}
+
+      {game && <GameCard />}
 
       {rings.length > 0 && (
         <Card className="!p-3">
@@ -192,6 +197,7 @@ export default function Home() {
         </Card>
       )}
 
+      {!game && (
       <div className={cx('grid gap-2', m.existAndGamification && 'grid-cols-2')}>
         <button type="button" onClick={() => go('more', 'insights')} className="liquid-glass flex min-h-[60px] items-center gap-2.5 px-4 text-left active:scale-[0.98]">
           <Flame size={20} className={st.current ? 'text-ember' : 'text-label3'} fill={st.current ? '#FF9F0A' : 'none'} aria-hidden />
@@ -212,6 +218,7 @@ export default function Home() {
           </button>
         )}
       </div>
+      )}
 
       {m.daylioAndBearable && !day.mood && (
         <button type="button" onClick={() => go('mind', 'journal')} className="flex min-h-[48px] w-full items-center justify-between rounded-full bg-pill px-5 text-sub font-semibold active:scale-[0.98]">

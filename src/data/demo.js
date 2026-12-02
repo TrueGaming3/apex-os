@@ -2,8 +2,9 @@
 // data so every chart and insight can be tried. Everything it adds is tagged
 // so "Remove demo data" takes it all back out. Days that already have your own
 // data are never touched.
-import { emptyDay } from '../state/defaults.js';
-import { addDays, parseKey, todayKey } from '../lib/util.js';
+import { emptyDay, gameDefaults } from '../state/defaults.js';
+import { GYM_PRESETS, makeGym } from './gyms.js';
+import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 
 const r = (a, b) => a + Math.random() * (b - a);
@@ -98,14 +99,73 @@ export function loadDemo(d) {
           rest: 90,
           note: '',
           group: null,
-          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [] })),
+          // How each set felt: easier early in the block, harder on the last set.
+          sets: [0, 1, 2].map((s) => ({ id: `demo-s-${k}-${j}-${s}`, type: 'working', weight: wt + bump, reps: reps - (s === 2 ? 1 : 0), done: true, prs: [], feel: s === 2 ? pick(['hard', 'hard', 'max']) : s === 1 ? pick(['good', 'hard']) : pick(['easy', 'good']), target: { weight: wt + bump, reps } })),
         })),
         notes: '',
         prCount: workoutN > 3 ? 1 : 0,
+        plannedSets: 12,
         durationMin: 55,
         demo: true,
       });
     }
+  }
+  // Game mode: start it two weeks back and give each demo day its quests, so
+  // levels, stats, the weekly boss, coins and HP all have history to show.
+  d.game = { ...gameDefaults(), ...(d.game || {}) };
+  tag.game = { startedAt: d.game.startedAt, quests: [] };
+  const gStart = addDays(today, -13);
+  if (!d.game.startedAt || d.game.startedAt > gStart) d.game.startedAt = gStart;
+  for (let i = 13; i >= 0; i--) {
+    const k = addDays(today, -i);
+    if (d.game.quests[k]) continue;
+    d.game.quests[k] = i % 2 === 0 ? ['train', 'meals', 'checkin'] : i === 3 ? ['cardio', 'focus', 'journal'] : ['recover', 'focus', 'journal'];
+    tag.game.quests.push(k);
+  }
+  // Last week's boss was beatable, so the demo shows a win as well as an escape.
+  const lastWk = weekStartKey(addDays(today, -7));
+  if (!d.game.bosses[lastWk]) {
+    d.game.bosses[lastWk] = { name: 'Sugar Wraith', lore: 'Haunts the snack drawer after 9 PM.', parts: [{ key: 'workouts', target: 3 }, { key: 'quests', target: 10 }] };
+    tag.game.boss = lastWk;
+  }
+  const rewards = [
+    ['demo-rw-1', 'Cheat meal', 300],
+    ['demo-rw-2', 'Movie night', 200],
+    ['demo-rw-3', 'New running shoes', 1500],
+  ];
+  for (const [id, name, cost] of rewards) if (!d.game.rewards.some((r) => r.id === id)) d.game.rewards.push({ id, name, cost });
+  // An Apple Watch run from this morning waiting for
+  // "how hard was it?" (prompt + leg recovery) and an older ride.
+  const runs = [
+    { id: 'demo-run-2', daysAgo: 0, hour: 7, exId: 'outdoor-run', minutes: 28, miles: 3.1, kcal: 350, effort: null },
+    { id: 'demo-run-3', daysAgo: 5, hour: 9, exId: 'bike', minutes: 45, miles: 12.4, kcal: 520, effort: 5 },
+  ];
+  for (const x of runs) {
+    if (d.workouts.some((w) => w.id === x.id)) continue;
+    const end = new Date();
+    end.setDate(end.getDate() - x.daysAgo);
+    end.setHours(x.hour, 30, 0, 0);
+    if (end > new Date()) end.setTime(Date.now() - 60 * 60000);
+    const start = new Date(end.getTime() - x.minutes * 60000);
+    d.workouts.push({
+      id: x.id,
+      date: addDays(today, -x.daysAgo),
+      startedAt: start.toISOString(),
+      endedAt: end.toISOString(),
+      gymId: null,
+      splitDay: 'cardio',
+      goal: 'muscle',
+      title: x.exId === 'bike' ? 'Stationary bike' : 'Outdoor run',
+      exercises: [{ uid: `${x.id}-i`, exId: x.exId, rest: 0, note: '', group: null, sets: [{ id: `${x.id}-s`, type: 'working', done: true, minutes: x.minutes, distance: x.miles, kcal: x.kcal }] }],
+      notes: '',
+      prCount: 0,
+      durationMin: x.minutes,
+      kcal: x.kcal,
+      source: 'health',
+      healthId: `${x.exId}:demo-${x.daysAgo}`,
+      effort: x.effort,
+      demo: true,
+    });
   }
   if (!d.goals.some((g) => g.id === 'demo-g1')) {
     d.goals.push({ id: 'demo-g1', title: 'Train 4 times', horizon: 'week', kind: 'numeric', target: 4, unit: 'sessions', perTask: 1, manual: 2, milestones: [], archived: false, anchor: today, createdAt: tag.at });
@@ -113,6 +173,26 @@ export function loadDemo(d) {
   }
   if (!d.badHabits.some((b) => b.id === 'demo-b1')) d.badHabits.push({ id: 'demo-b1', name: 'Late-night scrolling', replacement: 'Read 5 pages in bed', icon: 'Smartphone', startedAt: new Date(Date.now() - 6.4 * 864e5).toISOString(), bestMs: 9 * 864e5, resets: [] });
   if (!d.favorites.some((f) => f.id === 'demo-fav1')) d.favorites.push({ id: 'demo-fav1', name: 'Protein shake', portion: '1 scoop + milk', kcal: 250, p: 40, c: 10, f: 5 });
+  // A second, detailed gym so the gym editor has something to show: a pinned
+  // location, a machine out of order, notes and per-machine weight settings.
+  if (!d.gyms.some((g) => g.id === 'demo-gym-1')) {
+    const preset = GYM_PRESETS.commercial;
+    d.gyms.push({
+      ...makeGym('Downtown Iron (sample)', preset),
+      id: 'demo-gym-1',
+      equipment: [...preset.equipment, 'tbar', 'pendulum', 'sled', 'turf', 'battleropes'],
+      dbMax: 150,
+      details: {
+        legpress: { note: 'Back corner, seat 4' },
+        pendulum: { note: 'Usually free before 6 PM' },
+        cablecross: { max: 200, step: 10 },
+        pulldown: { max: 250, step: 10 },
+        hacksquat: { out: true, note: 'Cable snapped, staff say fixed by Friday' },
+      },
+      location: { lat: 30.26715, lng: -97.74306, address: 'Congress Ave, Austin, TX', source: 'search' },
+      radius: 250,
+    });
+  }
   addFitnessDemo(d, today);
   if (!d.favorites.some((f) => f.id === 'demo-fav2')) {
     const { id, time, qty, source, ...ultra } = makeDrink(DRINKS[1]);
@@ -152,6 +232,20 @@ export function removeDemo(d) {
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
+  const tg = d.meta.demo?.game;
+  if (d.game) {
+    if (tg) {
+      for (const k of tg.quests || []) delete d.game.quests[k];
+      if (tg.boss) delete d.game.bosses[tg.boss];
+      if ('startedAt' in tg) d.game.startedAt = tg.startedAt;
+    }
+    d.game.rewards = (d.game.rewards || []).filter(notDemo);
+    d.game.redeemed = (d.game.redeemed || []).filter((r) => !String(r.rewardId || '').startsWith('demo-'));
+  }
+  if (d.gyms.some((g) => !notDemo(g)) && d.gyms.some(notDemo)) {
+    d.gyms = d.gyms.filter(notDemo);
+    if (!d.gyms.some((g) => g.id === d.activeGymId)) d.activeGymId = d.gyms[0].id;
+  }
   if (d.fitness) {
     for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
     if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
