@@ -1,0 +1,428 @@
+import React, { useMemo, useState } from 'react';
+import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check } from 'lucide-react';
+import { useStore } from '../../state/store.jsx';
+import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, toast, cx } from '../../components/ui.jsx';
+import { tasksOn, goalProgress } from '../../state/derive.js';
+import { addDays, fmtTime, todayKey, uid } from '../../lib/util.js';
+import { breakDownTask } from '../../lib/claude.js';
+import { unlockAudio } from '../../lib/sound.js';
+
+const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6 AM .. 11 PM
+
+function sortTasks(a, b) {
+  if (a.time && b.time) return a.time < b.time ? -1 : 1;
+  if (a.time) return -1;
+  if (b.time) return 1;
+  return (a.createdAt || '') < (b.createdAt || '') ? -1 : 1;
+}
+
+export function PlanCard() {
+  const { state, updateMasterState } = useStore();
+  const m = state.settings.enabledModules;
+  const today = todayKey();
+  const tasks = useMemo(() => tasksOn(state, today).sort(sortTasks), [state, today]);
+  const top3 = tasks.filter((t) => t.priority);
+  const rest = tasks.filter((t) => !t.priority);
+  const leftovers = useMemo(() => state.tasks.filter((t) => !t.done && t.date < today && t.date >= addDays(today, -7)), [state.tasks, today]);
+  const [view, setView] = useState('list');
+  const [edit, setEdit] = useState(null);
+  const [guide, setGuide] = useState(null);
+
+  const toggle = (id) =>
+    updateMasterState((d) => {
+      const t = d.tasks.find((x) => x.id === id);
+      if (!t) return;
+      t.done = !t.done;
+      t.doneAt = t.done ? new Date().toISOString() : null;
+      if (t.done && t.goalId && t.milestoneId) {
+        const g = d.goals.find((x) => x.id === t.goalId);
+        const ms = g?.milestones?.find((x) => x.id === t.milestoneId);
+        if (ms) ms.done = true;
+      }
+    });
+
+  const carryOver = () => {
+    updateMasterState((d) => {
+      d.tasks.forEach((t) => {
+        if (!t.done && t.date < today && t.date >= addDays(today, -7)) t.date = today;
+      });
+    });
+    toast(`Moved ${leftovers.length} unfinished ${leftovers.length === 1 ? 'task' : 'tasks'} to today`);
+  };
+
+  const row = (t) => {
+    const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
+    const steps = t.steps || [];
+    return (
+      <li key={t.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+        <CheckCircle done={t.done} onClick={() => toggle(t.id)} label={`Mark ${t.title} ${t.done ? 'not done' : 'done'}`} color={t.priority ? '#FF9F0A' : '#30D158'} />
+        <button type="button" onClick={() => setEdit(t)} className="min-h-[52px] min-w-0 flex-1 py-2 text-left">
+          <span className={cx('block truncate text-body', t.done && 'text-label3 line-through')}>{t.title}</span>
+          <span className="flex flex-wrap gap-x-2 text-cap text-label2">
+            {t.time && <span className="tabular-nums">{fmtTime(t.time)}</span>}
+            {goal && m.horizonGoals && <span className="text-signal">{goal.title}</span>}
+            {steps.length > 0 && (
+              <span>
+                {steps.filter((s) => s.done).length}/{steps.length} steps
+              </span>
+            )}
+          </span>
+        </button>
+        {m.lumasGentleGuide && !t.done && <IconBtn icon={Wand2} label={`Break down ${t.title}`} tone="text-[#BF5AF2]" onClick={() => setGuide(t)} />}
+      </li>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        icon={ListTodo}
+        tone="text-signal"
+        title="Plan"
+        sub={tasks.length ? `${tasks.filter((t) => t.done).length} of ${tasks.length} done` : 'Nothing planned yet'}
+        action={<IconBtn icon={Plus} label="Add task" onClick={() => setEdit({ new: true, date: today, priority: top3.length < 3 && m.tickTickTimeline })} />}
+      />
+
+      {m.tickTickTimeline && (
+        <div className="mb-3">
+          <Segmented
+            label="Plan view"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'list', label: 'Top 3 + list' },
+              { value: 'timeline', label: 'Timeline' },
+            ]}
+          />
+        </div>
+      )}
+
+      {leftovers.length > 0 && (
+        <button type="button" onClick={carryOver} className="mb-3 flex min-h-[44px] w-full items-center justify-between rounded-2xl bg-ember/10 px-3 text-left text-foot text-ember active:scale-[0.98]">
+          <span>
+            {leftovers.length} unfinished from earlier this week
+          </span>
+          <span className="flex items-center gap-1 font-semibold">
+            Move to today <ArrowRight size={15} aria-hidden />
+          </span>
+        </button>
+      )}
+
+      {view === 'list' || !m.tickTickTimeline ? (
+        <>
+          {m.tickTickTimeline && (
+            <div className="mb-3">
+              <p className="mb-1.5 flex items-center gap-1.5 px-1 text-foot font-semibold text-ember">
+                <Star size={14} fill="#FF9F0A" aria-hidden /> Top 3 non-negotiables
+              </p>
+              {top3.length ? (
+                <ul className="space-y-1.5">{top3.map(row)}</ul>
+              ) : (
+                <button type="button" onClick={() => setEdit({ new: true, date: today, priority: true })} className="min-h-[52px] w-full rounded-2xl border border-dashed border-white/15 text-foot text-label2 active:scale-[0.98]">
+                  Pick the one thing that would make today a win
+                </button>
+              )}
+            </div>
+          )}
+          {rest.length > 0 && <ul className="space-y-1.5">{rest.map(row)}</ul>}
+          {!tasks.length && !m.tickTickTimeline && <Empty icon={ListTodo} title="No tasks today" text="Add what you want to get done. Link tasks to goals so progress counts automatically." />}
+        </>
+      ) : (
+        <Timeline tasks={tasks} onPick={setEdit} onToggle={toggle} onAddAt={(time) => setEdit({ new: true, date: today, time })} />
+      )}
+
+      {m.lumasGentleGuide && (
+        <button type="button" onClick={() => setGuide({ free: true })} className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#BF5AF2]/15 text-sub font-semibold text-[#E3B5FF] active:scale-[0.97]">
+          <Wand2 size={17} aria-hidden /> Feeling stuck? Break something down
+        </button>
+      )}
+
+      <TaskSheet task={edit} onClose={() => setEdit(null)} />
+      <GuideSheet task={guide} onClose={() => setGuide(null)} />
+    </Card>
+  );
+}
+
+function Timeline({ tasks, onPick, onToggle, onAddAt }) {
+  const nowH = new Date().getHours();
+  const unscheduled = tasks.filter((t) => !t.time);
+  return (
+    <div>
+      <ol className="relative">
+        {HOURS.map((h) => {
+          const at = tasks.filter((t) => t.time && Number(t.time.slice(0, 2)) === h);
+          const label = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+          return (
+            <li key={h} className="flex min-h-[44px] gap-3 border-t border-white/[0.06]">
+              <span className={cx('w-12 shrink-0 pt-2 text-right text-cap tabular-nums', h === nowH ? 'font-bold text-signal' : 'text-label3')}>{label}</span>
+              <div className="flex-1 space-y-1 py-1">
+                {at.map((t) => (
+                  <div key={t.id} className={cx('flex items-center rounded-xl pr-2', t.priority ? 'bg-ember/15' : 'bg-signal/15')}>
+                    <CheckCircle done={t.done} onClick={() => onToggle(t.id)} label={`Mark ${t.title} done`} />
+                    <button type="button" className="min-h-[44px] flex-1 text-left text-sub" onClick={() => onPick(t)}>
+                      <span className={cx(t.done && 'text-label3 line-through')}>{t.title}</span>
+                      <span className="ml-2 text-cap tabular-nums text-label2">{fmtTime(t.time)}</span>
+                    </button>
+                  </div>
+                ))}
+                {!at.length && (
+                  <button type="button" aria-label={`Add task at ${label}`} onClick={() => onAddAt(`${String(h).padStart(2, '0')}:00`)} className="h-9 w-full rounded-xl text-left text-cap text-transparent transition hover:text-label3 focus:text-label3">
+                    + Add at {label}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {unscheduled.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1.5 px-1 text-foot font-semibold text-label2">Anytime</p>
+          <ul className="space-y-1.5">
+            {unscheduled.map((t) => (
+              <li key={t.id} className="flex items-center rounded-2xl bg-pill pr-2">
+                <CheckCircle done={t.done} onClick={() => onToggle(t.id)} label={`Mark ${t.title} done`} />
+                <button type="button" className={cx('min-h-[48px] flex-1 text-left text-body', t.done && 'text-label3 line-through')} onClick={() => onPick(t)}>
+                  {t.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskSheet({ task, onClose }) {
+  const { state, updateMasterState } = useStore();
+  const m = state.settings.enabledModules;
+  const [f, setF] = useState(null);
+  const open = !!task;
+  if (open && (!f || f._for !== (task.id || 'new'))) {
+    setF({ _for: task.id || 'new', title: task.title || '', time: task.time || '', priority: !!task.priority, goalId: task.goalId || '', milestoneId: task.milestoneId || '', date: task.date || todayKey(), steps: task.steps || [] });
+  }
+  if (!open && f) setF(null);
+  if (!open || !f) return <Sheet open={false} onClose={onClose} title="" />;
+
+  const today = todayKey();
+  const top3Count = state.tasks.filter((t) => t.date === f.date && t.priority && t.id !== task.id).length;
+  const goals = state.goals.filter((g) => !g.archived);
+  const goal = goals.find((g) => g.id === f.goalId);
+
+  const save = () => {
+    if (!f.title.trim()) return;
+    updateMasterState((d) => {
+      const data = { title: f.title.trim(), time: f.time || null, priority: f.priority, goalId: f.goalId || null, milestoneId: f.milestoneId || null, date: f.date, steps: f.steps };
+      if (task.new) d.tasks.push({ id: uid(), done: false, doneAt: null, createdAt: new Date().toISOString(), ...data });
+      else Object.assign(d.tasks.find((t) => t.id === task.id) || {}, data);
+    });
+    onClose();
+  };
+  const del = () => {
+    updateMasterState((d) => {
+      d.tasks = d.tasks.filter((t) => t.id !== task.id);
+    });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={task.new ? 'New task' : 'Edit task'}
+      footer={
+        <div className="flex gap-3">
+          {!task.new && <IconBtn icon={Trash2} label="Delete task" tone="text-flare" onClick={del} />}
+          <Button variant="primary" full onClick={save} disabled={!f.title.trim()}>
+            {task.new ? 'Add task' : 'Save'}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Task">
+          <TextInput autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="What needs doing?" onKeyDown={(e) => e.key === 'Enter' && save()} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Time (optional)">
+            <TextInput type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+          </Field>
+          <Field label="Day">
+            <Select
+              value={f.date}
+              onChange={(v) => setF({ ...f, date: v })}
+              options={[
+                { value: today, label: 'Today' },
+                { value: addDays(today, 1), label: 'Tomorrow' },
+                ...(f.date !== today && f.date !== addDays(today, 1) ? [{ value: f.date, label: f.date }] : []),
+              ]}
+            />
+          </Field>
+        </div>
+        {m.tickTickTimeline && (
+          <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+            <div>
+              <p className="text-body">Top 3 non-negotiable</p>
+              {top3Count >= 3 && !f.priority && <p className="text-cap text-ember">You already have 3 for this day</p>}
+            </div>
+            <Toggle checked={f.priority} onChange={(v) => setF({ ...f, priority: v && (top3Count < 3 || f.priority) })} label="Top 3 non-negotiable" disabled={top3Count >= 3 && !f.priority} />
+          </div>
+        )}
+        {m.horizonGoals && (
+          <Field label="Counts toward goal" hint={goals.length ? 'Finishing this task adds progress to the goal automatically.' : 'Create goals in Horizons to link tasks to them.'}>
+            <Select value={f.goalId} onChange={(v) => setF({ ...f, goalId: v, milestoneId: '' })} options={[{ value: '', label: 'No goal' }, ...goals.map((g) => ({ value: g.id, label: g.title }))]} />
+          </Field>
+        )}
+        {goal?.kind === 'milestone' && (
+          <Field label="Completes milestone">
+            <Select value={f.milestoneId} onChange={(v) => setF({ ...f, milestoneId: v })} options={[{ value: '', label: 'None' }, ...(goal.milestones || []).map((ms) => ({ value: ms.id, label: ms.text }))]} />
+          </Field>
+        )}
+        {f.steps.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-foot font-medium text-label2">Tiny steps</p>
+            <ul className="space-y-1.5">
+              {f.steps.map((s, i) => (
+                <li key={s.id} className="flex items-center rounded-2xl bg-pill pr-3">
+                  <CheckCircle done={s.done} label={`Step ${i + 1}`} color="#BF5AF2" onClick={() => setF({ ...f, steps: f.steps.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) })} />
+                  <span className="flex-1 text-sub">{s.text}</span>
+                  <span className="text-cap tabular-nums text-label3">{s.minutes}m</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- gentle guide ----------
+
+const QUICK_STEPS = (title) => [
+  { text: `Open or gather only what you need for “${title}”`, minutes: 2 },
+  { text: 'Do the smallest possible first piece, badly is fine', minutes: 5 },
+  { text: 'Write down the very next action, then stop or keep going', minutes: 3 },
+];
+
+function GuideSheet({ task, onClose }) {
+  const { state, updateMasterState } = useStore();
+  const [text, setText] = useState('');
+  const [steps, setSteps] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [taskId, setTaskId] = useState(null);
+  const open = !!task;
+
+  React.useEffect(() => {
+    if (!open) return;
+    setSteps(task.steps?.length ? task.steps : null);
+    setText(task.title || '');
+    setTaskId(task.id || null);
+    setErr('');
+    setNote('');
+  }, [open, task]);
+
+  const hasKey = !!state.settings.apiKey;
+  const run = async (useAI) => {
+    const title = text.trim();
+    if (!title) return;
+    setErr('');
+    let result;
+    if (useAI) {
+      setBusy(true);
+      try {
+        const r = await breakDownTask({ apiKey: state.settings.apiKey, model: state.settings.model, task: title });
+        result = (r.steps || []).slice(0, 3).map((s) => ({ id: uid(), text: s.text, minutes: Math.max(1, Math.round(s.minutes || 5)), done: false }));
+        setNote(r.encouragement || '');
+      } catch (e) {
+        setErr(e.message);
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+    } else {
+      result = QUICK_STEPS(title).map((s) => ({ id: uid(), ...s, done: false }));
+      setNote('Starting is the hard part. Ten minutes, then decide.');
+    }
+    setSteps(result);
+    const id = taskId || uid();
+    const createdAt = new Date().toISOString();
+    setTaskId(id);
+    updateMasterState((d) => {
+      let t = d.tasks.find((x) => x.id === id);
+      if (!t) {
+        t = { id, title, date: todayKey(), done: false, doneAt: null, createdAt, priority: false, time: null, goalId: null };
+        d.tasks.push(t);
+      }
+      t.steps = result;
+    });
+  };
+
+  const toggleStep = (sid) => {
+    const next = steps.map((s) => (s.id === sid ? { ...s, done: !s.done } : s));
+    setSteps(next);
+    updateMasterState((d) => {
+      const t = d.tasks.find((x) => x.id === taskId);
+      if (t) t.steps = next;
+    });
+  };
+
+  const startTimer = () => {
+    unlockAudio();
+    const minutes = steps.reduce((a, s) => a + (s.done ? 0 : s.minutes), 0) || 10;
+    updateMasterState((d) => {
+      d.activeFocus = { category: 'deep', minutes, startedAt: Date.now(), pausedAt: null, pausedTotal: 0, label: text.trim().slice(0, 40), taskId };
+    });
+    toast(`Calm timer started: ${minutes} minutes. One step at a time.`);
+    onClose();
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Gentle guide">
+      <div className="space-y-4">
+        <p className="text-sub text-label2">Big tasks feel heavy. Shrink this one into 3 tiny steps and start a calm timer.</p>
+        <Field label="What feels heavy?">
+          <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Finish the project report" />
+        </Field>
+        {!steps && (
+          <div className="grid gap-2">
+            <Button variant="primary" icon={Wand2} full disabled={!text.trim() || busy || !hasKey} onClick={() => run(true)}>
+              {busy ? 'Thinking…' : 'Break it down with AI'}
+            </Button>
+            {!hasKey && <p className="text-center text-cap text-label3">AI needs your API key (Insights &rsaquo; Settings). The quick version works offline.</p>}
+            <Button full disabled={!text.trim()} onClick={() => run(false)}>
+              Use the quick 3-step start
+            </Button>
+          </div>
+        )}
+        {err && <p className="rounded-2xl bg-flare/10 p-3 text-foot text-flare">{err}</p>}
+        {steps && (
+          <>
+            <ol className="space-y-2">
+              {steps.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-3">
+                  <CheckCircle done={s.done} color="#BF5AF2" onClick={() => toggleStep(s.id)} label={`Step ${i + 1} done`} />
+                  <span className="flex-1 py-2 text-sub">{s.text}</span>
+                  <span className="flex items-center gap-1 text-cap tabular-nums text-label2">
+                    <Clock3 size={12} aria-hidden />
+                    {s.minutes}m
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {note && <p className="text-center text-foot text-label2">{note}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <Button onClick={() => setSteps(null)}>Try again</Button>
+              <Button variant="vital" icon={steps.every((s) => s.done) ? Check : Play} onClick={startTimer} disabled={steps.every((s) => s.done)}>
+                {steps.every((s) => s.done) ? 'All done' : 'Start calm timer'}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

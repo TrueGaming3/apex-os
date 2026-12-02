@@ -1,0 +1,507 @@
+// Everything the app calculates from saved data lives here, so the numbers on
+// screen and in the CSV export always come from one place.
+import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
+import { MUSCLES, getExercise } from '../data/exercises.js';
+import { addDays, avg, clamp, daysBetween, periodRange, roundTo, sum, todayKey } from '../lib/util.js';
+
+const getDayRaw = (state, key) => state.days[key] || emptyDay();
+
+// ---------- body & nutrition ----------
+
+export function latestWeight(state, uptoKey = todayKey()) {
+  const keys = Object.keys(state.days).filter((k) => k <= uptoKey && state.days[k].weight).sort();
+  const k = keys[keys.length - 1];
+  return k ? state.days[k].weight : state.profile.weightLbs;
+}
+
+// Mifflin-St Jeor BMR x activity multiplier, then the goal phase adjustment.
+export function targets(state, key = todayKey()) {
+  const p = state.profile;
+  const w = latestWeight(state, key) || 180;
+  const kg = w * 0.453592;
+  const cm = (p.heightIn || 70) * 2.54;
+  const bmr = 10 * kg + 6.25 * cm - 5 * (p.age || 30) + (p.sex === 'female' ? -161 : 5);
+  const mult = ACTIVITY_LEVELS[p.activity]?.mult || 1.55;
+  const tdee = bmr * mult;
+  const phase = getDayRaw(state, key).phase || p.phase;
+  const adj = PHASES[phase]?.adj ?? 0;
+  const kcal = roundTo(tdee * (1 + adj), 10);
+  const protein = Math.round(w * (p.proteinPerLb || 1));
+  const fat = Math.round(Math.max((kcal * 0.27) / 9, w * 0.3));
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), mult, adj, phase, kcal, protein, carbs, fat, weight: w };
+}
+
+export function dayTotals(day) {
+  const items = day.food || [];
+  const t = (f) => sum(items.map((i) => (Number(i[f]) || 0) * (i.qty ?? 1)));
+  return { kcal: Math.round(t('kcal')), p: Math.round(t('p')), c: Math.round(t('c')), f: Math.round(t('f')) };
+}
+
+// ---------- activity ----------
+
+export const finishedWorkouts = (state) => state.workouts.filter((w) => w.endedAt);
+export const workoutsOn = (state, key) => finishedWorkouts(state).filter((w) => w.date === key);
+export const focusMinutesOn = (state, key) => sum(state.focus.filter((f) => f.date === key).map((f) => f.minutes));
+export const tasksOn = (state, key) => state.tasks.filter((t) => t.date === key);
+
+export function workoutVolume(w) {
+  let vol = 0;
+  for (const ex of w.exercises || []) for (const s of ex.sets || []) if (s.done && s.type !== 'warmup') vol += (Number(s.weight) || 0) * (Number(s.reps) || 0);
+  return Math.round(vol);
+}
+
+// ---------- habits ----------
+
+export function habitStatus(state, key, habit) {
+  const day = getDayRaw(state, key);
+  const manual = day.habits?.[habit.id];
+  let value = null;
+  let target = habit.target;
+  let done = false;
+  switch (habit.link) {
+    case 'protein': {
+      value = dayTotals(day).p;
+      target = targets(state, key).protein;
+      done = value >= target;
+      break;
+    }
+    case 'steps':
+      value = day.steps || 0;
+      target = state.profile.stepGoal;
+      done = value >= target;
+      break;
+    case 'workout':
+      value = workoutsOn(state, key).length;
+      target = 1;
+      done = value > 0;
+      break;
+    case 'water':
+      value = day.waterOz || 0;
+      done = value >= (target || 80);
+      break;
+    case 'sleep':
+      value = day.sleep;
+      done = value != null && value >= (target || 7);
+      break;
+    case 'focus':
+      value = focusMinutesOn(state, key);
+      done = value >= (target || 60);
+      break;
+    default:
+      if (habit.kind === 'count') {
+        value = Number(manual) || 0;
+        done = value >= (target || 1);
+      } else {
+        done = manual === true;
+      }
+  }
+  // A manual check always counts (e.g. marking a recovery day as done).
+  if (manual === true) done = true;
+  return { value, target, done, auto: !!habit.link };
+}
+
+export const activeHabits = (state) => state.habits.filter((h) => !h.archived);
+
+export function habitsDone(state, key) {
+  const hs = activeHabits(state);
+  const done = hs.filter((h) => habitStatus(state, key, h).done).length;
+  return { done, total: hs.length };
+}
+
+export function dayHasData(state, key) {
+  const d = state.days[key];
+  if (d && (d.food?.length || d.weight || d.steps || d.sleep || d.mood || d.note || Object.keys(d.habits || {}).length || d.waterOz)) return true;
+  return workoutsOn(state, key).length > 0 || tasksOn(state, key).some((t) => t.done) || focusMinutesOn(state, key) > 0;
+}
+
+// A day counts toward the streak when at least half your habits are done or you trained.
+export function isActiveDay(state, key) {
+  const { done, total } = habitsDone(state, key);
+  return (total > 0 && done >= Math.ceil(total / 2)) || workoutsOn(state, key).length > 0;
+}
+
+export function streak(state) {
+  const today = todayKey();
+  const todayActive = isActiveDay(state, today);
+  let cur = 0;
+  let k = todayActive ? today : addDays(today, -1);
+  while (isActiveDay(state, k)) {
+    cur++;
+    k = addDays(k, -1);
+    if (cur > 3650) break;
+  }
+  return { current: cur, todayActive };
+}
+
+export function habitStreak(state, habit) {
+  const today = todayKey();
+  let k = habitStatus(state, today, habit).done ? today : addDays(today, -1);
+  let n = 0;
+  while (habitStatus(state, k, habit).done && n < 3650) {
+    n++;
+    k = addDays(k, -1);
+  }
+  return n;
+}
+
+// ---------- XP & levels ----------
+
+export function dayXP(state, key) {
+  const day = getDayRaw(state, key);
+  const parts = [];
+  const hd = habitsDone(state, key).done;
+  if (hd) parts.push(['Habits', hd * 10]);
+  const tasks = tasksOn(state, key).filter((t) => t.done);
+  if (tasks.length) parts.push(['Tasks', sum(tasks.map((t) => (t.priority ? 25 : 15)))]);
+  const ws = workoutsOn(state, key);
+  if (ws.length) parts.push(['Workouts', ws.length * 50 + sum(ws.map((w) => (w.prCount || 0) * 20))]);
+  const fm = focusMinutesOn(state, key);
+  if (fm) parts.push(['Focus', Math.floor(fm / 5)]);
+  if (day.mood) parts.push(['Check-in', 5]);
+  if (day.note) parts.push(['Reflection', 5]);
+  const logs = Math.min((day.food || []).length * 2, 20);
+  if (logs) parts.push(['Food logging', logs]);
+  const routines = Object.keys(day.routines || {}).length;
+  if (routines) parts.push(['Routines', routines * 15]);
+  if (day.urges) parts.push(['Urges resisted', day.urges * 10]);
+  return { total: sum(parts.map((p) => p[1])), parts };
+}
+
+export function allActivityKeys(state) {
+  const keys = new Set(Object.keys(state.days));
+  state.workouts.forEach((w) => w.endedAt && keys.add(w.date));
+  state.tasks.forEach((t) => t.done && keys.add(t.date));
+  state.focus.forEach((f) => keys.add(f.date));
+  return [...keys].sort();
+}
+
+export function totalXP(state) {
+  return sum(allActivityKeys(state).map((k) => dayXP(state, k).total));
+}
+
+// Level n -> n+1 costs 100 + 50*(n-1) XP.
+export function levelInfo(xp) {
+  let level = 1;
+  let floor = 0;
+  let need = 100;
+  while (xp >= floor + need) {
+    floor += need;
+    level++;
+    need = 100 + 50 * (level - 1);
+  }
+  return { level, into: xp - floor, need, pct: (xp - floor) / need };
+}
+
+// ---------- recovery ----------
+
+// Each hard set adds fatigue to the muscles it trains; fatigue fades linearly
+// over 48h (smaller muscles) or 72h (larger ones).
+export function recovery(state, now = Date.now()) {
+  const fatigue = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
+  const lastTrained = {};
+  const ws = [...finishedWorkouts(state), ...(state.activeWorkout ? [state.activeWorkout] : [])];
+  for (const w of ws) {
+    const t = new Date(w.endedAt || w.startedAt).getTime();
+    const hours = (now - t) / 36e5;
+    if (hours > 96 || hours < -1) continue;
+    for (const item of w.exercises || []) {
+      const ex = getExercise(item.exId, state.customExercises);
+      if (!ex || ex.mode === 'cardio') continue;
+      const hard = (item.sets || []).filter((s) => s.done && s.type !== 'warmup').length;
+      if (!hard) continue;
+      const apply = (m, per) => {
+        if (!(m in fatigue)) return;
+        const left = Math.max(0, 1 - Math.max(0, hours) / MUSCLES[m].window);
+        fatigue[m] += hard * per * left;
+        if (!lastTrained[m] || lastTrained[m] < t) lastTrained[m] = t;
+      };
+      ex.primary.forEach((m) => apply(m, 11));
+      ex.secondary.forEach((m) => apply(m, 4));
+    }
+  }
+  const out = {};
+  for (const m of Object.keys(MUSCLES)) out[m] = { pct: Math.round(clamp(100 - fatigue[m], 0, 100)), last: lastTrained[m] || null };
+  return out;
+}
+
+export function groupRecovery(rec) {
+  const groups = {};
+  for (const [m, meta] of Object.entries(MUSCLES)) {
+    (groups[meta.group] ||= []).push(rec[m].pct);
+  }
+  return Object.fromEntries(Object.entries(groups).map(([g, xs]) => [g, Math.round(avg(xs))]));
+}
+
+// ---------- readiness ----------
+
+export function readiness(state, key = todayKey()) {
+  const day = getDayRaw(state, key);
+  const prev = getDayRaw(state, addDays(key, -1));
+  const parts = [];
+  const goal = state.profile.sleepGoal || 7.5;
+  if (day.sleep != null) parts.push({ label: 'Sleep', pts: Math.round(clamp(day.sleep / goal, 0, 1) * 40), max: 40, note: `${day.sleep} of ${goal} hrs` });
+  else parts.push({ label: 'Sleep', pts: 26, max: 40, note: 'Not logged yet, counted as average', missing: true });
+  const rec = recovery(state);
+  const recAvg = avg(Object.values(rec).map((r) => r.pct));
+  parts.push({ label: 'Muscle recovery', pts: Math.round((recAvg / 100) * 30), max: 30, note: `${Math.round(recAvg)}% recovered on average` });
+  if (day.mood || day.energy) {
+    const m = ((day.mood || 3) + (day.energy || 3)) / 10;
+    parts.push({ label: 'How you feel', pts: Math.round(m * 20), max: 20, note: `Mood ${day.mood ?? '–'}/5, energy ${day.energy ?? '–'}/5` });
+  } else parts.push({ label: 'How you feel', pts: 12, max: 20, note: 'No check-in yet, counted as average', missing: true });
+  const goalSteps = state.profile.stepGoal || 10000;
+  if (prev.steps != null) {
+    const r = prev.steps / goalSteps;
+    const pts = r > 1.6 ? 6 : r < 0.3 ? 7 : 10;
+    parts.push({ label: 'Yesterday’s load', pts, max: 10, note: `${prev.steps.toLocaleString()} steps yesterday` });
+  } else parts.push({ label: 'Yesterday’s load', pts: 8, max: 10, note: 'No step data for yesterday', missing: true });
+  const score = clamp(Math.round(sum(parts.map((p) => p.pts))), 0, 100);
+  const label = score >= 80 ? 'Ready to push' : score >= 60 ? 'Good to train' : score >= 40 ? 'Go moderate' : 'Prioritize recovery';
+  return { score, label, parts };
+}
+
+// ---------- strength ----------
+
+export const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + Math.min(r, 15) / 30));
+
+// Completed sets of one exercise, newest workout first.
+export function exerciseHistory(state, exId, excludeWorkoutId = null) {
+  const out = [];
+  for (const w of finishedWorkouts(state)) {
+    if (w.id === excludeWorkoutId) continue;
+    for (const item of w.exercises || []) {
+      if (item.exId !== exId) continue;
+      const sets = (item.sets || []).filter((s) => s.done && s.type !== 'warmup');
+      if (sets.length) out.push({ date: w.date, workoutId: w.id, at: w.endedAt, sets });
+    }
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+export function bestStats(history) {
+  let maxW = 0;
+  let bestE = 0;
+  let bestVol = 0;
+  const repsAt = {};
+  for (const h of history) {
+    for (const s of h.sets) {
+      const w = Number(s.weight) || 0;
+      const r = Number(s.reps) || 0;
+      maxW = Math.max(maxW, w);
+      bestE = Math.max(bestE, e1rm(w, r));
+      bestVol = Math.max(bestVol, w * r);
+      repsAt[w] = Math.max(repsAt[w] || 0, r);
+    }
+  }
+  return { maxW, bestE, bestVol, repsAt };
+}
+
+// Which records does a just-finished set beat?
+export function detectPRs(state, exId, set, workoutId) {
+  const hist = exerciseHistory(state, exId, workoutId);
+  if (!hist.length) return [];
+  const b = bestStats(hist);
+  const w = Number(set.weight) || 0;
+  const r = Number(set.reps) || 0;
+  const prs = [];
+  if (w > 0 && w > b.maxW) prs.push('Heaviest weight');
+  if (w > 0 && e1rm(w, r) > b.bestE + 0.01) prs.push('Best estimated max');
+  if (w > 0 && b.repsAt[w] != null && r > b.repsAt[w]) prs.push(`Most reps at ${w}`);
+  if (w === 0 && r > (b.repsAt[0] || 0)) prs.push('Most reps');
+  if (w > 0 && w * r > b.bestVol) prs.push('Best set volume');
+  return prs;
+}
+
+// Strength score: best estimated max relative to body weight, scaled 0-100 per group.
+const STRENGTH_REF = { Chest: 1.25, Back: 1.6, Shoulders: 0.75, Arms: 0.55, Quads: 1.6, Hamstrings: 1.6, Glutes: 1.8, Core: 0.5, Calves: 1.5 };
+export function strengthScores(state) {
+  const bw = latestWeight(state) || 180;
+  const best = {};
+  for (const w of finishedWorkouts(state)) {
+    for (const item of w.exercises || []) {
+      const ex = getExercise(item.exId, state.customExercises);
+      if (!ex || ex.mode !== 'weight') continue;
+      const top = Math.max(0, ...(item.sets || []).filter((s) => s.done && s.type !== 'warmup').map((s) => e1rm(Number(s.weight), Number(s.reps))));
+      if (!top) continue;
+      for (const m of ex.primary) {
+        const g = MUSCLES[m]?.group;
+        if (!g) continue;
+        // Dumbbell and unilateral numbers are per hand/side; double them to compare.
+        const adj = ex.load === 'db' || ex.load === 'kb' || ex.unilateral ? top * 2 : top;
+        best[g] = Math.max(best[g] || 0, adj);
+      }
+    }
+  }
+  const scores = {};
+  for (const [g, ref] of Object.entries(STRENGTH_REF)) {
+    if (best[g]) scores[g] = Math.round(clamp((best[g] / bw / ref) * 70, 0, 100));
+  }
+  const vals = Object.values(scores);
+  return { scores, overall: vals.length ? Math.round(avg(vals)) : null };
+}
+
+export function weeklySetsByGroup(state, endKey = todayKey()) {
+  const start = addDays(endKey, -6);
+  const out = {};
+  for (const w of finishedWorkouts(state)) {
+    if (w.date < start || w.date > endKey) continue;
+    for (const item of w.exercises || []) {
+      const ex = getExercise(item.exId, state.customExercises);
+      if (!ex || ex.mode === 'cardio') continue;
+      const n = (item.sets || []).filter((s) => s.done && s.type !== 'warmup').length;
+      for (const m of ex.primary) {
+        const g = MUSCLES[m]?.group;
+        if (g) out[g] = (out[g] || 0) + n;
+      }
+    }
+  }
+  return out;
+}
+
+// ---------- goals ----------
+
+export function goalProgress(state, goal) {
+  const [start, end] = goal.horizon === 'custom' ? [goal.start, goal.end] : periodRange(goal.horizon, goal.anchor || todayKey());
+  const linked = state.tasks.filter((t) => t.goalId === goal.id && t.done && t.date >= start && t.date <= end);
+  if (goal.kind === 'milestone') {
+    const ms = goal.milestones || [];
+    const done = ms.filter((m) => m.done || linked.some((t) => t.milestoneId === m.id)).length;
+    return { value: done, target: ms.length || 1, pct: ms.length ? done / ms.length : 0, start, end, linked: linked.length };
+  }
+  const value = (Number(goal.manual) || 0) + linked.length * (Number(goal.perTask) || 1);
+  const target = Number(goal.target) || 1;
+  return { value, target, pct: clamp(value / target, 0, 1), start, end, linked: linked.length };
+}
+
+export const periodLeft = (end) => Math.max(0, daysBetween(todayKey(), end));
+
+// ---------- correlations ----------
+
+function split(keys, test, measure) {
+  const yes = [];
+  const no = [];
+  for (const k of keys) {
+    const m = measure(k);
+    if (m == null) continue;
+    (test(k) ? yes : no).push(m);
+  }
+  return { yes, no, a: avg(yes), b: avg(no) };
+}
+
+export function correlations(state) {
+  const keys = allActivityKeys(state).filter((k) => k <= todayKey());
+  const out = [];
+  const MIN = 3;
+  const mood = (k) => state.days[k]?.mood ?? null;
+  const sleep = (k) => state.days[k]?.sleep ?? null;
+  const t = targets(state);
+
+  const r1 = split(keys, (k) => workoutsOn(state, k).length > 0, mood);
+  out.push(
+    r1.yes.length >= MIN && r1.no.length >= MIN
+      ? { title: 'Mood on workout days', text: `Your mood averages ${r1.a.toFixed(1)} on workout days vs ${r1.b.toFixed(1)} on rest days.`, delta: r1.a - r1.b, n: r1.yes.length + r1.no.length }
+      : { title: 'Mood on workout days', pending: `Needs ${Math.max(0, MIN - r1.yes.length)} more workout days and ${Math.max(0, MIN - r1.no.length)} more rest days with a mood check-in.` },
+  );
+
+  const r2 = split(keys, (k) => dayTotals(getDayRaw(state, k)).p >= t.protein * 0.9, sleep);
+  out.push(
+    r2.yes.length >= MIN && r2.no.length >= MIN
+      ? { title: 'Sleep on high-protein days', text: `You sleep ${r2.a.toFixed(1)} hrs on days you hit protein vs ${r2.b.toFixed(1)} hrs when you don’t.`, delta: r2.a - r2.b, n: r2.yes.length + r2.no.length }
+      : { title: 'Sleep on high-protein days', pending: 'Needs a few more days with both food and sleep logged.' },
+  );
+
+  const r3 = split(keys, (k) => (sleep(k) ?? 0) >= 7, (k) => (sleep(k) == null ? null : focusMinutesOn(state, k)));
+  out.push(
+    r3.yes.length >= MIN && r3.no.length >= MIN
+      ? { title: 'Focus vs sleep', text: `After 7+ hrs of sleep you focus ${Math.round(r3.a)} min on average, vs ${Math.round(r3.b)} min after less.`, delta: r3.a - r3.b, n: r3.yes.length + r3.no.length }
+      : { title: 'Focus vs sleep', pending: 'Needs more days with sleep logged, some above and some below 7 hrs.' },
+  );
+
+  // Best streak triggers: which habit lifts mood the most when done.
+  const lifts = [];
+  for (const h of activeHabits(state)) {
+    const r = split(keys, (k) => habitStatus(state, k, h).done, mood);
+    if (r.yes.length >= MIN && r.no.length >= MIN) lifts.push({ h, d: r.a - r.b, a: r.a, b: r.b });
+  }
+  lifts.sort((a, b) => b.d - a.d);
+  if (lifts.length && lifts[0].d > 0) {
+    const top = lifts.slice(0, 2).filter((x) => x.d > 0);
+    out.push({
+      title: 'Best streak triggers',
+      text: top.map((x) => `${x.h.name}: mood ${x.a.toFixed(1)} vs ${x.b.toFixed(1)}`).join('. ') + '.',
+      delta: top[0].d,
+      n: keys.length,
+    });
+  } else {
+    out.push({ title: 'Best streak triggers', pending: 'Needs about a week of habits plus mood check-ins.' });
+  }
+
+  const r5 = split(keys, (k) => (state.days[k]?.steps || 0) >= state.profile.stepGoal, (k) => state.days[k]?.energy ?? null);
+  if (r5.yes.length >= MIN && r5.no.length >= MIN) {
+    out.push({ title: 'Energy on step-goal days', text: `Energy averages ${r5.a.toFixed(1)} when you hit your step goal vs ${r5.b.toFixed(1)} when you don’t.`, delta: r5.a - r5.b, n: r5.yes.length + r5.no.length });
+  }
+
+  const factorLift = [];
+  for (const f of ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy']) {
+    const r = split(keys, (k) => (state.days[k]?.factors || []).includes(f), mood);
+    if (r.yes.length >= MIN && r.no.length >= MIN) factorLift.push({ f, d: r.a - r.b });
+  }
+  if (factorLift.length) {
+    factorLift.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+    const x = factorLift[0];
+    out.push({ title: 'Biggest mood factor', text: `Days tagged “${x.f}” run ${Math.abs(x.d).toFixed(1)} points ${x.d >= 0 ? 'higher' : 'lower'} on mood.`, delta: x.d, n: keys.length });
+  }
+  return out;
+}
+
+// ---------- CSV ----------
+
+export const CSV_COLUMNS = ['Date', 'Phase', 'Weight_lbs', 'Steps', 'Sleep_Hrs', 'Calories', 'Protein_g', 'Carbs_g', 'Fat_g', 'Mood_Score', 'Energy_Score', 'Habits_Completed', 'Tasks_Completed', 'Focus_Minutes', 'Workouts_Completed', 'XP_Earned', 'Daily_Note'];
+
+const csvCell = (v) => {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function csvRow(state, key) {
+  const day = getDayRaw(state, key);
+  const t = dayTotals(day);
+  const phase = day.phase || state.profile.phase;
+  return [
+    key,
+    PHASES[phase]?.label || phase,
+    day.weight ?? '',
+    day.steps ?? '',
+    day.sleep ?? '',
+    day.food?.length ? t.kcal : '',
+    day.food?.length ? t.p : '',
+    day.food?.length ? t.c : '',
+    day.food?.length ? t.f : '',
+    day.mood ?? '',
+    day.energy ?? '',
+    habitsDone(state, key).done,
+    tasksOn(state, key).filter((x) => x.done).length,
+    focusMinutesOn(state, key),
+    workoutsOn(state, key).length,
+    dayXP(state, key).total,
+    day.note || '',
+  ];
+}
+
+export function buildCSV(state, keys = null) {
+  const ks = keys || allActivityKeys(state).filter((k) => dayHasData(state, k));
+  const lines = [CSV_COLUMNS.join(',')];
+  for (const k of ks) lines.push(csvRow(state, k).map(csvCell).join(','));
+  return lines.join('\r\n') + '\r\n';
+}
+
+// ---------- end-of-day save chip ----------
+
+export function readyToSave(state, key = todayKey()) {
+  if (workoutsOn(state, key).length) return true;
+  const tasks = tasksOn(state, key);
+  if (tasks.length && tasks.filter((t) => t.done).length / tasks.length >= 0.85) return true;
+  const kcal = dayTotals(getDayRaw(state, key)).kcal;
+  return kcal > 0 && kcal / targets(state, key).kcal >= 0.85;
+}

@@ -1,0 +1,169 @@
+import { uid } from '../lib/util.js';
+import { GYM_PRESETS, makeGym } from '../data/gyms.js';
+
+export const STORAGE_KEY = 'apex_os_v1_master_data';
+export const SNAPSHOT_KEY = 'apex_os_v1_snapshots';
+export const SCHEMA_VERSION = 1;
+
+// The 12 switchboard modules. Keys come from the spec; labels are APEX OS's own.
+export const MODULES = [
+  { key: 'macrosAndMFP', label: 'Calories & macros', desc: 'Targets from your stats, goal phase, 1-tap favorites, meal templates' },
+  { key: 'aiVisionScanner', label: 'AI food scanner', desc: 'Meal photos, nutrition labels, ingredient grades, menus' },
+  { key: 'fitbodWorkouts', label: 'Strength training', desc: 'Gyms, workout builder, recovery map, PRs, rest timer' },
+  { key: 'appleHealthSync', label: 'Health & readiness', desc: 'Steps, sleep, weight, active calories, readiness score' },
+  { key: 'habitHeatmaps', label: 'Habits & heatmaps', desc: 'Daily habits, count goals, contribution grids' },
+  { key: 'badHabitReset', label: 'Quit tracker', desc: 'Clean streaks for habits you are replacing' },
+  { key: 'routineryAndTimers', label: 'Routines & focus', desc: 'Step-by-step routines, focus timer, time by category' },
+  { key: 'lumasGentleGuide', label: 'Gentle guide', desc: 'Turn a heavy task into 3 tiny steps with a calm timer' },
+  { key: 'horizonGoals', label: 'Horizon goals', desc: 'Weekly, monthly and yearly goals fed by your tasks' },
+  { key: 'tickTickTimeline', label: 'Timeline & top 3', desc: 'Today on a timeline, plus 3 non-negotiables' },
+  { key: 'daylioAndBearable', label: 'Mood & journal', desc: '5-second mood and energy check-in, factors, journal' },
+  { key: 'existAndGamification', label: 'Insights & XP', desc: 'Patterns in your data, XP and levels' },
+];
+
+export const FACTORS = ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy'];
+
+export const FOCUS_CATEGORIES = [
+  { key: 'deep', label: 'Deep Work', color: '#0A84FF' },
+  { key: 'gym', label: 'Gym/Health', color: '#30D158' },
+  { key: 'study', label: 'Study/Career', color: '#BF5AF2' },
+  { key: 'recovery', label: 'Recovery', color: '#FF9F0A' },
+];
+
+export const ACTIVITY_LEVELS = {
+  sedentary: { label: 'Mostly sitting', mult: 1.2 },
+  light: { label: 'Light: 1–3 workouts a week', mult: 1.375 },
+  moderate: { label: 'Moderate: 3–5 workouts a week', mult: 1.55 },
+  very: { label: 'Very active: 6–7 a week', mult: 1.725 },
+  athlete: { label: 'Athlete or physical job', mult: 1.9 },
+};
+
+export const PHASES = {
+  cut: { label: 'Cut', adj: -0.2, note: '20% under maintenance' },
+  lean: { label: 'Lean bulk', adj: 0.1, note: '10% over maintenance' },
+  recomp: { label: 'Recomp', adj: -0.05, note: '5% under maintenance' },
+  maintain: { label: 'Maintenance', adj: 0, note: 'At maintenance' },
+};
+
+export const defaultHabits = () => [
+  { id: 'h-protein', name: 'Hit protein', icon: 'Beef', kind: 'check', link: 'protein', target: null, unit: 'g' },
+  { id: 'h-steps', name: 'Step goal', icon: 'Footprints', kind: 'check', link: 'steps', target: null, unit: 'steps' },
+  { id: 'h-workout', name: 'Workout or recovery', icon: 'Dumbbell', kind: 'check', link: 'workout', target: null, unit: '' },
+  { id: 'h-water', name: '80oz+ water', icon: 'GlassWater', kind: 'count', link: 'water', target: 80, unit: 'oz', step: 8 },
+  { id: 'h-sleep', name: '7+ hrs sleep', icon: 'Moon', kind: 'check', link: 'sleep', target: 7, unit: 'hrs' },
+  { id: 'h-focus', name: 'Deep focus / study', icon: 'Brain', kind: 'count', link: 'focus', target: 60, unit: 'min', step: 15 },
+  { id: 'h-caffeine', name: 'No late caffeine', icon: 'Coffee', kind: 'check', link: null, target: null, unit: '' },
+];
+
+const step = (text, seconds) => ({ id: uid(), text, seconds });
+
+export const defaultRoutines = () => [
+  {
+    id: 'r-morning',
+    name: 'Morning',
+    icon: 'Sunrise',
+    steps: [
+      step('Glass of water + electrolytes', 60),
+      step('Make the bed', 60),
+      step('Sunlight walk', 600),
+      step('Mobility flow', 300),
+      step('Pick today’s top 3', 180),
+    ],
+  },
+  {
+    id: 'r-workout',
+    name: 'Workout',
+    icon: 'Dumbbell',
+    steps: [
+      step('Light cardio to warm up', 300),
+      step('Dynamic stretches', 240),
+      step('Activation: band pull-aparts + glute bridges', 180),
+      step('Ramp-up sets on first lift', 300),
+    ],
+  },
+  {
+    id: 'r-evening',
+    name: 'Evening',
+    icon: 'MoonStar',
+    steps: [
+      step('Prep tomorrow’s food and clothes', 300),
+      step('Write today’s win', 120),
+      step('Stretch hips and back', 300),
+      step('Screens away, read', 900),
+    ],
+  },
+];
+
+export const emptyDay = () => ({
+  weight: null,
+  steps: null,
+  sleep: null,
+  activeCal: null,
+  waterOz: 0,
+  food: [],
+  habits: {},
+  mood: null,
+  energy: null,
+  factors: [],
+  note: '',
+  routines: {},
+  urges: 0,
+  phase: null,
+  synced: null,
+});
+
+export const defaultState = () => {
+  const home = makeGym('Main gym', GYM_PRESETS.commercial);
+  return {
+    version: SCHEMA_VERSION,
+    meta: { createdAt: new Date().toISOString(), lastOpened: null, lastSnapshot: null },
+    profile: {
+      name: '',
+      sex: 'male',
+      age: 30,
+      heightIn: 70,
+      weightLbs: 180,
+      goalWeightLbs: 175,
+      activity: 'moderate',
+      stepGoal: 10000,
+      proteinPerLb: 1,
+      phase: 'recomp',
+      sleepGoal: 7.5,
+    },
+    settings: {
+      apiKey: '',
+      model: 'claude-haiku-5-5',
+      pinEnabled: false,
+      pin: '',
+      enabledModules: Object.fromEntries(MODULES.map((m) => [m.key, true])),
+      units: 'lbs',
+      trainingGoal: 'muscle',
+      experience: 'intermediate',
+      split: 'auto',
+      sessionMinutes: 50,
+      expressMode: false,
+      warmups: true,
+      mobility: false,
+      autoGym: false,
+    },
+    days: {},
+    habits: defaultHabits(),
+    badHabits: [],
+    tasks: [],
+    goals: [],
+    routines: defaultRoutines(),
+    focus: [],
+    activeFocus: null,
+    journal: [],
+    favorites: [],
+    grocery: [],
+    gyms: [home],
+    activeGymId: home.id,
+    workouts: [],
+    activeWorkout: null,
+    exPrefs: {},
+    customExercises: [],
+    templates: [],
+    videoCache: {},
+  };
+};

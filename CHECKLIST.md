@@ -1,0 +1,193 @@
+# APEX OS — Build Checklist
+
+Every requirement from [SPEC.md](SPEC.md), one line each.
+
+**Status (2026-12-01):** `[x]` built and checked in a browser at iPhone width. `[~]` built, but it needs your iPhone, your API key or hosting to confirm. `[ ]` not started.
+
+## A. Look & feel (Liquid Glass)
+- [x] A1 Obsidian `#050507` background
+- [x] A2 Two slow-drifting light orbs (blue top-left `rgba(10,132,255,.14)`, green bottom-right `rgba(48,209,88,.10)`), GPU-accelerated
+- [x] A3 `.liquid-glass` cards: 145° white gradient, `blur(24px) saturate(180%)` (+ `-webkit-`), 1px rim border, inset top highlight + drop shadow
+- [x] A4 No blur nested inside blur; inner pills use `rgba(255,255,255,.06)`
+- [x] A5 Floating capsule dock with safe-area margin and an active-tab pill that glides between tabs; GPU-accelerated
+- [x] A6 Capsule/squircle buttons (16px–9999px radius) with 0.97 press-scale
+- [x] A7 White primary text; `tabular-nums` on every timer, weight and macro number
+- [x] A8 430px max width centered on desktop, full width on phone, no horizontal scroll
+- [x] A9 Every tappable control at least 44×44px
+- [x] A10 Every input/select at least 16px font (no iOS zoom)
+- [x] A11 Smooth modals/sheets and loading states
+- [x] A12 Only 3 custom CSS classes (`.liquid-glass`, `.liquid-dock`, `.ambient-orb`) + utilities
+
+## B. Engineering
+- [x] B1 One master state object, changed only through `updateMasterState(fn)`
+- [x] B2 Auto-saves to `localStorage['apex_os_v1_master_data']` with quota-error protection
+- [x] B3 UI-only state (tab, open modal) kept separate from saved data
+- [x] B4 Saved data deep-merged with defaults on load, so new fields never wipe history
+- [x] B5 Turning a module off hides it and never deletes its data
+- [x] B6 Error boundary with "Reset UI" and "Export Emergency JSON"
+- [x] B7 Charts, rings, bars and grids are hand-built SVG/CSS (no chart libraries)
+- [x] B8 Lucide icons only, every icon name verified to exist
+- [x] B9 No TODOs, stubs, "coming soon" or fake built-in history; real empty states
+- [x] B10 "Load Demo Day" button in Settings
+- [x] B11 No API key in the code
+- [~] B12 Installable to iPhone home screen as "APEX OS" *(needs the iPhone install test)*
+
+## C. Module switchboard (12 toggles, all on by default)
+- [x] C1 `macrosAndMFP` calories/macros, goal phase, autopilot meals
+- [x] C2 `aiVisionScanner` 4-mode camera
+- [x] C3 `fitbodWorkouts` recovery map, split generator, PRs, express mode, rest timer
+- [x] C4 `appleHealthSync` steps, sleep, weight, active calories, readiness
+- [x] C5 `habitHeatmaps` contribution grids + count-based habits
+- [x] C6 `badHabitReset` clean-streak counter + replacement swaps
+- [x] C7 `routineryAndTimers` routine runner + focus timer + category hours
+- [x] C8 `lumasGentleGuide` "Feeling stuck?" 3-step breakdown + calm timer
+- [x] C9 `horizonGoals` weekly/monthly/yearly goals linked to tasks
+- [x] C10 `tickTickTimeline` daily timeline + Top 3 priorities
+- [x] C11 `daylioAndBearable` mood, energy, factor tags, journal
+- [x] C12 `existAndGamification` correlations + XP/level bar
+
+## D. Data vault & privacy
+- [x] D1 Optional 4-digit PIN lock on launch
+- [x] D2 CSV export with exactly these columns: `Date, Phase, Weight_lbs, Steps, Sleep_Hrs, Calories, Protein_g, Carbs_g, Fat_g, Mood_Score, Energy_Score, Habits_Completed, Tasks_Completed, Focus_Minutes, Workouts_Completed, XP_Earned, Daily_Note`
+- [x] D3 Full JSON backup export
+- [x] D4 JSON import (restore)
+- [x] D5 URL hook `?steps=&weight=&sleep=&active_cal=` saves to today, shows "✅ Synced from Apple Health", cleans URL
+- [~] D6 URL hook `?autosave=1` copies CSV to clipboard, shows "📋 Auto-Copied CSV for iCloud Backup", cleans URL *(fallback button verified; the automatic copy needs an iPhone test)*
+
+## E. AI vision scanner
+- [~] E1 Direct call to `api.anthropic.com/v1/messages` with the user's saved key and the browser-access header *(needs your API key)*
+- [~] E2 Photos shrunk to max 1024px with canvas before sending *(needs a real photo test)*
+- [x] E3 One camera/upload button (`accept="image/*" capture="environment"`)
+- [~] E4 Mode: meal photo (portions, kcal, P/C/F) *(needs your API key)*
+- [~] E5 Mode: nutrition label / food-diary screenshot (exact numbers) *(needs your API key)*
+- [~] E6 Mode: ingredient grade 0–100, green/yellow/red badge, flags dyes/preservatives/seed oils, 2 cleaner swaps *(needs your API key)*
+- [~] E7 Mode: restaurant menu, top 3 high-protein calorie-smart picks *(needs your API key)*
+- [~] E8 Confirmation sheet to adjust portions, then "Add to Log" *(needs your API key)*
+- [x] E9 Model toggle (fast/cheap vs. smarter)
+
+## Tab 1 — Command Center
+- [x] T1.1 Consecutive-day streak counter
+- [x] T1.2 XP/level bar (when gamification on)
+- [x] T1.3 "💾 Save Today to iCloud (.csv)" pill once a workout is logged OR ≥85% of tasks/calories logged
+- [x] T1.4 Daily timeline
+- [x] T1.5 Top 3 non-negotiable priorities
+- [x] T1.6 Tasks can link to horizon goals
+- [x] T1.7 "🪄 Break Down Task" → 3 tiny steps + shared focus timer
+- [x] T1.8 Habit checklist preloaded with: Hit Protein, Step Goal, Workout/Recovery, 80oz+ Water, 7+ Hrs Sleep, Deep Focus/Study, No Late Caffeine; add/delete/rename; count-based goals
+- [x] T1.9 Mini contribution grid
+- [x] T1.10 Bad-habit clean-streak tracker + healthy replacement prompts
+- [x] T1.11 Customizable Morning/Workout/Evening routines with timed steps, 1-tap launch
+- [x] T1.12 Focus countdown timer logging hours to Deep Work, Gym/Health, Study/Career, Recovery
+- [x] T1.13 Mood 1–5 and Energy 1–5 taps
+- [x] T1.14 Factor tags: Great Sleep, Stressed, Sore, Locked In, Social, Solo, High Energy
+- [x] T1.15 One-line daily win / brain dump
+- [x] T1.16 Weight, sleep, steps, active calories (synced or typed)
+- [x] T1.17 Daily Readiness Score 0–100%
+- [x] T1.18 Calorie / protein / carbs / fat progress bars
+- [x] T1.19 Goal phase switcher (Cut / Lean Bulk / Recomp / Maintenance) using Mifflin-St Jeor + activity multiplier
+- [x] T1.20 "+8oz Water" button
+- [x] T1.21 AI camera button
+- [x] T1.22 Manual food log
+- [x] T1.23 1-tap Autopilot favorites
+- [x] T1.24 Today's food log with macros and quality badges
+
+## Tab 2 — Workouts & PRs
+- [x] T2.1 Recovery % bars for Chest, Back, Quads, Hamstrings, Shoulders, Arms, Core; drop after workouts, recover over 48–72h
+- [x] T2.2 Split picker: Push/Pull/Legs, Upper/Lower, Full Body, Auto from recovered muscles
+- [x] T2.3 Equipment filter: Full Gym, Dumbbells Only, Bodyweight
+- [x] T2.4 Low-energy Express Mode → top 3 compound lifts
+- [x] T2.5 Set logger shows last session's weight × reps above the inputs
+- [x] T2.6 Double-progression targets
+- [x] T2.7 PR detection with badge
+- [x] T2.8 1-tap exercise swap
+- [x] T2.9 Floating rest timer 60s/90s/2m/3m with visual + vibration alert
+
+## Tab 3 — Horizons & Clean Meals
+- [x] T3.1 Weekly / monthly / yearly goals, numeric and milestone
+- [x] T3.2 Progress bars auto-increment when linked Tab 1 tasks are done
+- [x] T3.3 High-protein clean meal templates, filter by prep time (<10 min, Batch Prep, Eating Out) and dietary rules
+- [x] T3.4 1-tap "Log Meal" to today
+- [x] T3.5 Auto grocery checklist with checkboxes
+
+## Tab 4 — Insights & Settings
+- [x] T4.1 Module switchboard at the top
+- [x] T4.2 Plain-English correlations: mood workout vs rest days, sleep on high-protein days, focus vs sleep, best streak triggers
+- [x] T4.3 Searchable journal archive
+- [x] T4.4 Full-year contribution grid
+- [x] T4.5 Weight trend with 7-day moving average
+- [x] T4.6 Daily steps chart
+- [x] T4.7 Mood/energy trend
+- [x] T4.8 Weekly workout volume chart
+- [x] T4.9 API key box + model toggle + "Test Connection"
+- [x] T4.10 iOS Shortcut URL helper card showing this app's real URL with `?steps=&weight=&sleep=&autosave=1`
+- [x] T4.11 Editable profile: age, height, weight, goal weight, activity level, step goal, protein per lb
+- [x] T4.12 PIN on/off
+- [x] T4.13 Buttons: Export CSV, Export JSON, Import JSON, Load Demo Day
+
+## F. Strength-training engine (every Fitbod-style feature a phone app can do, under APEX OS's own names and design)
+Gyms & equipment
+- [x] F1 Multiple gym profiles, each with its own equipment list (barbell, rack, bench, dumbbells, cables, machines, kettlebells, bands, pull-up bar, etc.)
+- [x] F2 Presets to start from (Commercial Gym, Home Gym, Dumbbells Only, Bodyweight/Travel, Hotel Gym), then edit freely
+- [x] F3 Per-gym available dumbbell weights and plate increments, so suggested weights are ones you can actually load
+- [~] F4 1-tap gym switcher at the top of the workout tab, plus optional auto-pick by location (saved gym spot + GPS) *(needs location permission on iPhone)*
+Workout generation
+- [x] F5 Generator uses recovery, goal (strength / muscle / endurance / general), experience level, split, target duration, the current gym's equipment, your history, favorites and exclusions
+- [x] F6 Target-duration slider sets the number of exercises and sets
+- [x] F7 Choose today's target muscles yourself, or let it auto-pick
+- [~] F8 Auto warm-up sets before heavy lifts; optional warm-up and cool-down mobility routine *(warm-up sets done; mobility uses the Workout routine on Today)*
+- [x] F9 Express mode (top 3 compound lifts)
+- [x] F10 Cardio suggestions and logging (time, distance, calories)
+Exercise library & control
+- [x] F11 Built-in library of 200+ exercises tagged by muscles, equipment and movement
+- [x] F11a Every exercise has a how-to: setup, steps, form cues, common mistakes
+- [x] F11b Animated 3D figure per exercise you can spin with your finger (front, side, back, any angle), target muscles highlighted
+- [~] F11c Form video plays inside the app (YouTube player): checked videos for the common lifts; for the rest, the app finds one the first time you tap it (uses your API key, about a cent) and remembers it; videos that won't play are skipped automatically *(video finder built (needs your API key); a pre-checked video list is not done yet)*
+- [x] F12 Swap exercise: alternatives for the same muscles using the current gym's equipment
+- [x] F13 Exclude an exercise, favorite it, or ask for it more or less often
+- [x] F14 Create custom exercises
+- [x] F15 Edit a generated workout: add, remove, reorder, add or remove sets, supersets and circuits
+- [x] F16 Save any workout as a template; build your own from scratch
+Logging
+- [x] F17 Log weight × reps, bodyweight reps, timed holds, distance
+- [x] F18 Set types: warm-up, working, drop set, to failure
+- [x] F19 Last session shown per set; target weight and reps from estimated 1-rep max + double progression
+- [x] F20 Rest timer starts automatically after each set, adjustable per exercise
+- [x] F21 Per-exercise notes
+- [x] F22 lbs / kg
+- [x] F23 Plate calculator (plates per side)
+Progress
+- [x] F24 Estimated 1-rep max per exercise with a trend chart
+- [x] F25 PRs (heaviest weight, best estimated max, most reps at a weight, best set volume) with badges
+- [x] F26 Strength score per muscle group and overall
+- [x] F27 Workout history calendar; edit or delete past workouts
+- [x] F28 End-of-workout summary: duration, volume, PRs, muscles worked, estimated calories
+- [x] F29 Weekly sets and volume per muscle group
+- [x] F30 Front/back body map showing recovery per muscle
+- [~] F31 Share a workout summary through the iPhone share sheet *(built; needs an iPhone to see the share sheet)*
+
+## G. Real-app setup (no server, nothing to maintain)
+- [~] G1 Installs to the home screen: full screen, app icon, splash screen, no browser bars *(needs the iPhone install test)*
+- [~] G2 Works offline *(built; not tested offline yet)*
+- [~] G3 Updates itself: every change deploys automatically and the phone picks it up on next launch *(needs hosting)*
+- [~] G4 Free hosting on GitHub Pages with automatic deploys *(deploy workflow written; not published yet)*
+- [x] G5 Asks the iPhone to keep the app's data permanently, plus automatic on-device daily snapshots
+- [x] G6 All personal data stays on the phone; only scan photos and task text go to Anthropic, using your own key
+
+## H. Native upgrade (phase 2, optional; same code wrapped as a real iPhone app)
+- [ ] H1 Installed through TestFlight, built in the cloud (no Mac needed)
+- [ ] H2 Apple Health read automatically (steps, sleep, weight, active calories) and workouts written back
+- [ ] H3 Rest-timer alert on the lock screen, real vibration/haptics
+- [ ] H4 Automatic backups to iCloud Drive
+- Needs: Apple Developer Program ($99/year)
+
+## Decisions / deviations (approved 2026-12-01)
+1. **AI models:** use `claude-haiku-5-5` (default, cheapest) and `claude-sonnet-5-5` instead of the older `-4-5` models the spec names.
+2. **Auto-backup copy:** iPhone Safari blocks copying to the clipboard without a tap, so `?autosave=1` tries to copy automatically and, if blocked, shows a one-tap "Copy CSV" button.
+3. **Apple Health:** a website can't read Health data directly. The web version syncs through an iOS Shortcut (a tap or two, with step-by-step setup in the app); fully automatic sync is H2.
+4. **Missing profile field:** Mifflin-St Jeor needs sex (the formula differs), so the profile adds it.
+5. **Formulas the spec leaves open** (readiness score, XP points, recovery curve) get defined in the app and shown on screen, so the numbers are explainable.
+6. **Project setup:** Node.js project (Vite + React + Tailwind + lucide-react), split into many small files and compiled to plain static files. Still no server.
+7. **UI labels:** generic feature names in the app (e.g. "Ingredient Grade") instead of other companies' app names; the spec's module keys stay as-is in the data.
+8. **PIN:** hides your screens on launch; it does not encrypt the saved data.
+9. **AI features (scanner, task breakdown)** need your Anthropic API key; without one they show a clear "add your key in Settings" state.
+10. **Vibration:** iPhone web apps can't vibrate, so the web rest timer alerts with sound and a screen flash; real vibration comes with H3.

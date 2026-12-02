@@ -1,0 +1,186 @@
+import React, { useMemo, useState } from 'react';
+import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2 } from 'lucide-react';
+import { useStore, getDay, ensureDay } from '../../state/store.jsx';
+import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, toast } from '../../components/ui.jsx';
+import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
+import { dayTotals, targets } from '../../state/derive.js';
+import { PHASES, ACTIVITY_LEVELS } from '../../state/defaults.js';
+import { fmt, todayKey, uid } from '../../lib/util.js';
+
+const MACROS = [
+  { key: 'p', target: 'protein', label: 'Protein', color: '#30D158' },
+  { key: 'c', target: 'carbs', label: 'Carbs', color: '#0A84FF' },
+  { key: 'f', target: 'fat', label: 'Fat', color: '#FF9F0A' },
+];
+
+export function FuelCard() {
+  const { state, updateMasterState } = useStore();
+  const today = todayKey();
+  const day = getDay(state, today);
+  const t = useMemo(() => targets(state, today), [state, today]);
+  const tot = dayTotals(day);
+  const [sheet, setSheet] = useState(null);
+  const [editItem, setEditItem] = useState(null);
+  const scanner = state.settings.enabledModules.aiVisionScanner;
+  const left = t.kcal - tot.kcal;
+
+  const setPhase = (ph) =>
+    updateMasterState((d) => {
+      d.profile.phase = ph;
+      ensureDay(d, today).phase = ph;
+    });
+
+  const water = () => {
+    updateMasterState((d) => {
+      const x = ensureDay(d, today);
+      x.waterOz = (x.waterOz || 0) + 8;
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader icon={Utensils} tone="text-vital" title="Fuel" sub={`${PHASES[t.phase]?.label}: ${PHASES[t.phase]?.note}`} action={<IconBtn icon={Info} label="How your targets are calculated" onClick={() => setSheet('why')} />} />
+      <Segmented
+        label="Goal phase"
+        size="sm"
+        value={t.phase}
+        onChange={setPhase}
+        options={Object.entries(PHASES).map(([k, v]) => ({ value: k, label: k === 'maintain' ? 'Maintain' : v.label }))}
+      />
+
+      <div className="mt-4 flex items-end justify-between">
+        <div>
+          <p className="font-round text-[40px] font-bold leading-none tabular-nums" style={{ color: left < 0 ? '#FF453A' : '#fff' }}>
+            {fmt(Math.abs(left))}
+          </p>
+          <p className="mt-1 text-foot text-label2">{left < 0 ? 'kcal over target' : 'kcal left'}</p>
+        </div>
+        <p className="text-right font-round text-foot tabular-nums text-label2">
+          {fmt(tot.kcal)} eaten
+          <br />
+          {fmt(t.kcal)} target
+        </p>
+      </div>
+      <div className="mt-2">
+        <ProgressBar value={tot.kcal} max={t.kcal} color="#FFFFFF" height={10} over label="Calories eaten" />
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        {MACROS.map((m) => (
+          <div key={m.key}>
+            <div className="mb-1 flex items-baseline justify-between">
+              <span className="text-cap text-label2">{m.label}</span>
+            </div>
+            <ProgressBar value={tot[m.key]} max={t[m.target]} color={m.color} height={6} label={m.label} />
+            <p className="mt-1 font-round text-foot tabular-nums">
+              {tot[m.key]}
+              <span className="text-label2">/{t[m.target]}g</span>
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {scanner ? (
+          <Button variant="primary" icon={Camera} onClick={() => setSheet('scan')}>
+            Scan
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button icon={Plus} onClick={() => { setEditItem(null); setSheet('log'); }}>
+          Log
+        </Button>
+        <Button icon={GlassWater} onClick={water} aria-label={`Add 8 ounces of water. ${day.waterOz || 0} ounces so far.`}>
+          +8oz
+        </Button>
+      </div>
+      <p className="mt-1.5 text-center font-round text-cap tabular-nums text-label2">{day.waterOz || 0} oz water today</p>
+
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <p className="text-foot font-semibold text-label2">Autopilot favorites</p>
+          {state.favorites.length > 0 && <IconBtn icon={Settings2} label="Manage favorites" filled={false} size={16} onClick={() => setSheet('favs')} />}
+        </div>
+        <FavoriteChips />
+      </div>
+
+      <div className="mt-4">
+        <p className="mb-2 px-1 text-foot font-semibold text-label2">Today&rsquo;s food log</p>
+        {day.food.length ? (
+          <ul className="space-y-1.5">
+            {day.food.map((it) => (
+              <li key={it.id} className="flex items-center gap-1 rounded-2xl bg-pill pl-3.5">
+                <button type="button" className="min-h-[52px] min-w-0 flex-1 py-2 text-left" onClick={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }}>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-sub font-semibold">{it.name}</span>
+                    <GradeBadge grade={it.grade} />
+                  </span>
+                  <span className="block font-round text-cap tabular-nums text-label2">
+                    {it.qty !== 1 && `${fmt(it.qty, 2)}x  `}
+                    {fmt(it.kcal * it.qty)} kcal  P {fmt(it.p * it.qty)}  C {fmt(it.c * it.qty)}  F {fmt(it.f * it.qty)}
+                  </span>
+                </button>
+                <IconBtn
+                  icon={Star}
+                  label={`Save ${it.name} as favorite`}
+                  filled={false}
+                  size={16}
+                  tone="text-label3"
+                  onClick={() => {
+                    updateMasterState((d) => {
+                      if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null });
+                    });
+                    toast(`${it.name} is now a favorite`);
+                  }}
+                />
+                <IconBtn
+                  icon={Trash2}
+                  label={`Remove ${it.name}`}
+                  filled={false}
+                  size={16}
+                  tone="text-label3"
+                  onClick={() => {
+                    const removed = it;
+                    updateMasterState((d) => {
+                      const x = ensureDay(d, today);
+                      x.food = x.food.filter((f) => f.id !== it.id);
+                    });
+                    toast(`Removed ${it.name}`, { action: { label: 'Undo', onClick: () => updateMasterState((d) => { ensureDay(d, today).food.push(removed); }) } });
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty icon={Utensils} title="Nothing logged yet" text={scanner ? 'Scan a meal, tap a favorite, or log it by hand.' : 'Tap a favorite or log it by hand.'} />
+        )}
+      </div>
+
+      {scanner && <ScannerSheet open={sheet === 'scan'} onClose={() => setSheet(null)} />}
+      <FoodEntrySheet open={sheet === 'log'} item={editItem} onClose={() => setSheet(null)} />
+      <FavoritesManager open={sheet === 'favs'} onClose={() => setSheet(null)} />
+      <Sheet open={sheet === 'why'} onClose={() => setSheet(null)} title="How your targets are set">
+        <div className="space-y-2 text-sub">
+          <Line k="Resting burn (Mifflin-St Jeor)" v={`${fmt(t.bmr)} kcal`} />
+          <Line k={`Activity: ${ACTIVITY_LEVELS[state.profile.activity]?.label}`} v={`x ${t.mult}`} />
+          <Line k="Maintenance" v={`${fmt(t.tdee)} kcal`} />
+          <Line k={`Phase: ${PHASES[t.phase]?.label}`} v={`${t.adj >= 0 ? '+' : ''}${Math.round(t.adj * 100)}%`} />
+          <Line k="Daily target" v={`${fmt(t.kcal)} kcal`} strong />
+          <Line k={`Protein: ${state.profile.proteinPerLb} g per lb of ${fmt(t.weight, 1)} lbs`} v={`${t.protein} g`} />
+          <Line k="Fat: 27% of calories (at least 0.3 g/lb)" v={`${t.fat} g`} />
+          <Line k="Carbs: the rest" v={`${t.carbs} g`} />
+          <p className="pt-2 text-foot text-label2">Weight comes from your latest weigh-in. Change age, height, activity and protein in Insights &rsaquo; Settings.</p>
+        </div>
+      </Sheet>
+    </Card>
+  );
+}
+
+function Line({ k, v, strong }) {
+  return (
+    <div className={`flex justify-between gap-3 rounded-xl bg-pill px-3 py-2 ${strong ? 'font-semibold' : ''}`}>
+      <span className="text-label2">{k}</span>
+      <span className="shrink-0 font-round tabular-nums">{v}</span>
+    </div>
+  );
+}

@@ -1,0 +1,636 @@
+﻿import React, { useEffect, useMemo, useState } from 'react';
+import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftRight, Trash2, Library, History, Trophy, Plus, Zap, LayoutList, Settings2, Share2 } from 'lucide-react';
+import { useStore } from '../../state/store.jsx';
+import { useUI } from '../../state/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Row, Field, NumInput, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { BodyMap, recoveryColor } from '../../components/BodyMap.jsx';
+import { ActiveWorkout } from './ActiveWorkout.jsx';
+import { GymSheet, autoPickGym } from './GymSheet.jsx';
+import { LibrarySheet, ExerciseSheet } from './Library.jsx';
+import { MUSCLES, MUSCLE_GROUPS, getExercise, allExercises, isAvailable } from '../../data/exercises.js';
+import { recovery, groupRecovery, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
+import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym } from '../../lib/workout.js';
+import { addDays, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
+
+export default function TrainTab() {
+  const { state, updateMasterState } = useStore();
+  const [gymOpen, setGymOpen] = useState(false);
+  const gym = activeGym(state);
+
+  useEffect(() => {
+    autoPickGym(state, updateMasterState);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="space-y-4">
+      <header className="flex items-end justify-between gap-3 px-1 pt-2">
+        <div>
+          <p className="text-foot font-semibold text-label2">{state.activeWorkout ? 'Workout in progress' : 'Strength training'}</p>
+          <h1 className="text-large">Train</h1>
+        </div>
+        <button type="button" onClick={() => setGymOpen(true)} className="liquid-glass flex min-h-[44px] max-w-[60%] items-center gap-1.5 rounded-full px-3.5 text-foot font-semibold active:scale-[0.97]">
+          <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
+          <span className="truncate">{gym.name}</span>
+          <ChevronDown size={15} className="shrink-0 text-label2" aria-hidden />
+        </button>
+      </header>
+      {state.activeWorkout ? (
+        <ActiveWorkout />
+      ) : (
+        <>
+          <RecoveryCard />
+          <BuilderCard />
+          <TemplatesCard />
+          <ProgressCard />
+          <HistoryCard />
+          <LibraryCard />
+        </>
+      )}
+      <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
+    </div>
+  );
+}
+
+// ---------- recovery ----------
+
+function RecoveryCard() {
+  const { state } = useStore();
+  const rec = useMemo(() => recovery(state), [state]);
+  const groups = groupRecovery(rec);
+  const [view, setView] = useState('map');
+  const [picked, setPicked] = useState(null);
+  const last = picked && rec[picked].last;
+  return (
+    <Card>
+      <CardHeader icon={Activity} tone="text-vital" title="Muscle recovery" sub="Drops after training, refills over 48–72 hours" />
+      <Segmented
+        label="Recovery view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'map', label: 'Body map' },
+          { value: 'bars', label: 'All groups' },
+        ]}
+      />
+      {view === 'map' ? (
+        <div className="mt-3">
+          <BodyMap rec={rec} onPick={setPicked} selected={picked} />
+          <p className="mt-2 min-h-[20px] text-center text-foot text-label2">
+            {picked ? `${MUSCLES[picked].label}: ${rec[picked].pct}% recovered${last ? `, last trained ${relDay(new Date(last).toISOString().slice(0, 10)).toLowerCase()}` : ''}` : 'Tap a muscle for details'}
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {MUSCLE_GROUPS.map((g) => (
+            <li key={g} className="flex items-center gap-3">
+              <span className="w-24 text-foot">{g}</span>
+              <div className="flex-1">
+                <ProgressBar value={groups[g]} max={100} color={recoveryColor(groups[g])} label={`${g} recovery`} />
+              </div>
+              <span className="w-10 text-right font-round text-foot tabular-nums">{groups[g]}%</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+// ---------- builder ----------
+
+function BuilderCard() {
+  const { state, updateMasterState } = useStore();
+  const s = state.settings;
+  const [filter, setFilter] = useState('gym');
+  const [day, setDay] = useState(null);
+  const [pickMuscles, setPickMuscles] = useState(false);
+  const [muscles, setMuscles] = useState([]);
+  const [cardio, setCardio] = useState(false);
+  const [plan, setPlan] = useState(null);
+  const [swapFor, setSwapFor] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [more, setMore] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const auto = nextSplitDay(state, s.split);
+  const activeDay = day || auto;
+
+  const set = (patch) =>
+    updateMasterState((d) => {
+      Object.assign(d.settings, patch);
+    });
+
+  const build = () => {
+    const p = generateWorkout(state, { split: s.split, day: pickMuscles ? 'custom' : activeDay, goal: s.trainingGoal, minutes: s.sessionMinutes, express: s.expressMode, filter, muscles: pickMuscles ? muscles : null });
+    if (pickMuscles) p.title = `Custom: ${muscles.map((m) => MUSCLES[m].label).join(', ')}`;
+    if (cardio && !s.expressMode) {
+      const g = effectiveGym(state, filter);
+      const c = allExercises(state.customExercises).find((e) => e.mode === 'cardio' && e.equip.length && isAvailable(e, g)) || allExercises([]).find((e) => e.id === 'walk');
+      if (c) p.items.push({ ...buildItem(state, c, { goal: s.trainingGoal, gym: g }), sets: [{ id: uid(), type: 'working', minutes: 12, done: false }] });
+    }
+    setPlan(p);
+  };
+
+  // Rebuild automatically whenever the inputs change.
+  useEffect(() => {
+    if (!pickMuscles || muscles.length) build();
+    else setPlan(null);
+  }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = () => {
+    if (!plan?.items.length) return;
+    updateMasterState((d) => {
+      d.activeWorkout = startWorkoutFromPlan(d, plan);
+    });
+    window.scrollTo({ top: 0 });
+  };
+  const startEmpty = () =>
+    updateMasterState((d) => {
+      d.activeWorkout = startWorkoutFromPlan(d, { title: 'Workout', items: [], gymId: d.activeGymId, splitDay: 'custom', goal: d.settings.trainingGoal });
+    });
+
+  const days = SPLITS[s.split]?.days;
+  const gym = effectiveGym(state, filter);
+  const est = plan ? plan.items.reduce((a, it) => a + it.sets.length, 0) : 0;
+
+  return (
+    <Card>
+      <CardHeader icon={Sparkles} tone="text-signal" title="Today's workout" sub={plan ? `${plan.title}, ${plan.items.length} exercises, ${est} sets` : 'Pick target muscles to build it'} action={<IconBtn icon={Settings2} label="Workout settings" onClick={() => setMore(true)} />} />
+      <div className="space-y-3">
+        <Segmented
+          label="Split"
+          size="sm"
+          value={s.split}
+          onChange={(v) => {
+            setDay(null);
+            setPickMuscles(false);
+            set({ split: v });
+          }}
+          options={Object.entries(SPLITS).map(([k, v]) => ({ value: k, label: k === 'ppl' ? 'PPL' : k === 'ul' ? 'Up/Low' : k === 'full' ? 'Full' : v.label }))}
+        />
+        {days && days.length > 1 && !pickMuscles && (
+          <div className="flex gap-1.5">
+            {days.map((d) => (
+              <Chip key={d} active={activeDay === d} onClick={() => setDay(d)} className="flex-1">
+                {DAY_LABEL[d]}
+                {d === auto ? ' (next)' : ''}
+              </Chip>
+            ))}
+          </div>
+        )}
+        <Segmented label="Equipment" size="sm" value={filter} onChange={setFilter} options={Object.entries(EQUIP_FILTERS).map(([k, v]) => ({ value: k, label: k === 'dumbbells' ? 'Dumbbells' : v.label }))} />
+        <div className="rounded-2xl bg-pill px-4 py-3">
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="duration" className="text-foot text-label2">
+              Session length
+            </label>
+            <span className="font-round text-sub font-bold tabular-nums">{s.sessionMinutes} min</span>
+          </div>
+          <input id="duration" type="range" min={20} max={90} step={5} value={s.sessionMinutes} onChange={(e) => set({ sessionMinutes: Number(e.target.value) })} className="mt-1 h-11 w-full accent-[#0A84FF]" />
+        </div>
+        <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+          <div className="py-2 pr-2">
+            <p className="flex items-center gap-1.5 text-body">
+              <Zap size={16} className="text-ember" aria-hidden /> Low-energy express mode
+            </p>
+            <p className="text-cap text-label2">Just the top 3 compound lifts</p>
+          </div>
+          <Toggle checked={s.expressMode} onChange={(v) => set({ expressMode: v })} label="Express mode" />
+        </div>
+        <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+          <span className="text-body">Choose muscles myself</span>
+          <Toggle checked={pickMuscles} onChange={setPickMuscles} label="Choose muscles myself" />
+        </div>
+        {pickMuscles && (
+          <div className="flex flex-wrap gap-1.5">
+            {Object.keys(MUSCLES).map((m) => (
+              <Chip key={m} active={muscles.includes(m)} onClick={() => setMuscles((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : [...xs, m]))}>
+                {MUSCLES[m].label}
+              </Chip>
+            ))}
+          </div>
+        )}
+        {!s.expressMode && (
+          <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+            <span className="text-body">Add a cardio finisher</span>
+            <Toggle checked={cardio} onChange={setCardio} label="Add a cardio finisher" />
+          </div>
+        )}
+      </div>
+
+      {plan && (
+        <div className="mt-4">
+          {plan.items.length ? (
+            <ul className="space-y-1.5">
+              {plan.items.map((it, i) => {
+                const ex = getExercise(it.exId, state.customExercises);
+                const work = it.sets.filter((x) => x.type !== 'warmup');
+                const warm = it.sets.length - work.length;
+                const t = work[0] || {};
+                return (
+                  <li key={it.uid} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+                    <span className="w-7 shrink-0 pl-3 font-round text-foot font-bold tabular-nums text-label3">{i + 1}</span>
+                    <button type="button" onClick={() => setDetail(ex)} className="min-h-[56px] min-w-0 flex-1 py-2 pl-1 text-left">
+                      <span className="block truncate text-sub font-semibold">{ex.name}</span>
+                      <span className="block truncate font-round text-cap tabular-nums text-label2">
+                        {ex.mode === 'cardio' ? `${t.minutes || 12} min` : `${work.length} × ${t.reps ?? t.seconds ?? ''}${t.seconds ? 's' : ''}${t.weight ? ` @ ${t.weight} lb` : ''}`}
+                        {warm ? `  +${warm} warm-up` : ''}
+                      </span>
+                    </button>
+                    <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} filled={false} size={16} onClick={() => setSwapFor(it)} />
+                    <IconBtn icon={Trash2} label={`Remove ${ex.name}`} filled={false} size={16} tone="text-label3" onClick={() => setPlan({ ...plan, items: plan.items.filter((x) => x.uid !== it.uid) })} />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <Empty icon={Building2} title="Nothing fits this gym" text="Add equipment to this gym or switch the equipment filter." />
+          )}
+          <div className="mt-3 grid grid-cols-[auto_auto_1fr] gap-2">
+            <IconBtn icon={RefreshCw} label="Build a different workout" onClick={build} />
+            <IconBtn icon={Plus} label="Add an exercise" onClick={() => setAdding(true)} />
+            <Button variant="primary" size="lg" icon={Play} onClick={start} disabled={!plan.items.length}>
+              Start workout
+            </Button>
+          </div>
+        </div>
+      )}
+      <button type="button" onClick={startEmpty} className="mt-2 min-h-[44px] w-full text-foot font-semibold text-signal">
+        Or start an empty workout
+      </button>
+
+      <Sheet open={!!swapFor} onClose={() => setSwapFor(null)} title="Swap exercise">
+        {swapFor && (
+          <ul className="space-y-1.5">
+            {swapCandidates(state, swapFor.exId, gym, 10).map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className="flex min-h-[56px] w-full flex-col justify-center rounded-2xl bg-pill px-3.5 text-left active:scale-[0.98]"
+                  onClick={() => {
+                    const fresh = buildItem(state, c, { goal: s.trainingGoal, gym, warmup: swapFor.sets.some((x) => x.type === 'warmup') });
+                    setPlan({ ...plan, items: plan.items.map((x) => (x.uid === swapFor.uid ? fresh : x)) });
+                    setSwapFor(null);
+                  }}
+                >
+                  <span className="text-sub font-semibold">{c.name}</span>
+                  <span className="text-cap text-label2">{c.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
+      <LibrarySheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add to workout"
+        onPick={(ex) => {
+          setPlan({ ...plan, items: [...plan.items, buildItem(state, ex, { goal: s.trainingGoal, gym })] });
+          setAdding(false);
+        }}
+      />
+      <ExerciseSheet ex={detail} onClose={() => setDetail(null)} />
+      <Sheet open={more} onClose={() => setMore(false)} title="Workout settings">
+        <div className="space-y-4">
+          <div>
+            <p className="mb-1.5 text-foot font-semibold text-label2">Goal</p>
+            <Segmented label="Training goal" size="sm" value={s.trainingGoal} onChange={(v) => set({ trainingGoal: v })} options={Object.entries(GOALS).map(([k, v]) => ({ value: k, label: v.label.split(' ')[0] }))} />
+            <p className="mt-1.5 text-cap text-label2">
+              {GOALS[s.trainingGoal].sets} sets of {GOALS[s.trainingGoal].reps.join('–')} reps on big lifts, rest {GOALS[s.trainingGoal].rest >= 120 ? `${GOALS[s.trainingGoal].rest / 60} min` : `${GOALS[s.trainingGoal].rest}s`}.
+            </p>
+          </div>
+          <div>
+            <p className="mb-1.5 text-foot font-semibold text-label2">Experience</p>
+            <Segmented label="Experience" size="sm" value={s.experience} onChange={(v) => set({ experience: v })} options={Object.entries(EXPERIENCE).map(([k, v]) => ({ value: k, label: v.label }))} />
+          </div>
+          <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+            <div className="py-2">
+              <p className="text-body">Warm-up sets</p>
+              <p className="text-cap text-label2">Ramp-up sets before your first two big lifts</p>
+            </div>
+            <Toggle checked={s.warmups} onChange={(v) => set({ warmups: v })} label="Warm-up sets" />
+          </div>
+        </div>
+      </Sheet>
+    </Card>
+  );
+}
+
+// ---------- templates ----------
+
+function TemplatesCard() {
+  const { state, updateMasterState } = useStore();
+  if (!state.templates.length) return null;
+  const gym = activeGym(state);
+  const start = (t) => {
+    const items = t.exercises
+      .map((x) => getExercise(x.exId, state.customExercises))
+      .filter(Boolean)
+      .map((ex, i) => buildItem(state, ex, { goal: state.settings.trainingGoal, gym, sets: t.exercises[i]?.sets, warmup: state.settings.warmups && i < 2 }));
+    updateMasterState((d) => {
+      d.activeWorkout = startWorkoutFromPlan(d, { title: t.name, items, gymId: d.activeGymId, splitDay: 'custom', goal: d.settings.trainingGoal });
+    });
+  };
+  return (
+    <Card>
+      <CardHeader icon={LayoutList} tone="text-[#BF5AF2]" title="Templates" sub="Your saved workouts" />
+      <ul className="space-y-1.5">
+        {state.templates.map((t) => (
+          <li key={t.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+            <div className="min-w-0 flex-1 py-2 pl-3.5">
+              <p className="truncate text-sub font-semibold">{t.name}</p>
+              <p className="truncate text-cap text-label2">
+                {t.exercises
+                  .map((x) => getExercise(x.exId, state.customExercises)?.name)
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+            </div>
+            <IconBtn
+              icon={Trash2}
+              label={`Delete ${t.name}`}
+              filled={false}
+              size={16}
+              tone="text-label3"
+              onClick={async () => {
+                if (await confirmAsk({ title: `Delete ${t.name}?`, confirm: 'Delete', danger: true }))
+                  updateMasterState((d) => {
+                    d.templates = d.templates.filter((x) => x.id !== t.id);
+                  });
+              }}
+            />
+            <Button size="sm" variant="primary" icon={Play} onClick={() => start(t)}>
+              Start
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+// ---------- progress ----------
+
+function ProgressCard() {
+  const { state } = useStore();
+  const str = useMemo(() => strengthScores(state), [state]);
+  const weekly = useMemo(() => weeklySetsByGroup(state), [state]);
+  const prs = useMemo(
+    () =>
+      finishedWorkouts(state)
+        .sort((a, b) => (a.endedAt < b.endedAt ? 1 : -1))
+        .flatMap((w) => w.exercises.flatMap((it) => [...new Set(it.sets.flatMap((s) => s.prs || []))].map((p) => ({ date: w.date, ex: getExercise(it.exId, state.customExercises)?.name, p }))))
+        .slice(0, 6),
+    [state],
+  );
+  if (!finishedWorkouts(state).length) return null;
+  const maxSets = Math.max(10, ...Object.values(weekly));
+  return (
+    <Card>
+      <CardHeader icon={Trophy} tone="text-ember" title="Progress" sub="Strength score, weekly volume and records" />
+      <div className="flex items-center gap-4 rounded-[20px] bg-pill p-3">
+        <div className="text-center">
+          <p className="font-round text-[40px] font-bold leading-none tabular-nums text-ember">{str.overall ?? '–'}</p>
+          <p className="mt-1 text-cap text-label2">Strength score</p>
+        </div>
+        <ul className="flex-1 space-y-1">
+          {Object.entries(str.scores).map(([g, v]) => (
+            <li key={g} className="flex items-center gap-2 text-cap">
+              <span className="w-20 text-label2">{g}</span>
+              <div className="flex-1">
+                <ProgressBar value={v} max={100} color="#FF9F0A" height={5} label={`${g} strength`} />
+              </div>
+              <span className="w-6 text-right font-round tabular-nums">{v}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Hard sets in the last 7 days</p>
+      <ul className="space-y-1.5">
+        {MUSCLE_GROUPS.map((g) => (
+          <li key={g} className="flex items-center gap-3">
+            <span className="w-24 text-foot">{g}</span>
+            <div className="flex-1">
+              <ProgressBar value={weekly[g] || 0} max={maxSets} color={(weekly[g] || 0) >= 10 ? '#30D158' : '#0A84FF'} height={6} label={`${g} weekly sets`} />
+            </div>
+            <span className="w-8 text-right font-round text-foot tabular-nums">{weekly[g] || 0}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 px-1 text-cap text-label3">10 to 20 hard sets per muscle a week is a solid range for growth.</p>
+      {prs.length > 0 && (
+        <>
+          <p className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Recent records</p>
+          <ul className="space-y-1.5">
+            {prs.map((x, i) => (
+              <li key={i} className="flex items-center justify-between rounded-2xl bg-pill px-3 py-2 text-foot">
+                <span className="min-w-0 truncate">
+                  <span className="font-semibold">{x.ex}</span> <span className="text-label2">{x.p.toLowerCase()}</span>
+                </span>
+                <span className="shrink-0 text-cap text-label3">{relDay(x.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---------- history ----------
+
+function HistoryCard() {
+  const { state, updateMasterState } = useStore();
+  const [month, setMonth] = useState(todayKey().slice(0, 7));
+  const [open, setOpen] = useState(null);
+  const ws = finishedWorkouts(state).sort((a, b) => (a.endedAt < b.endedAt ? 1 : -1));
+  const byDay = useMemo(() => {
+    const m = {};
+    ws.forEach((w) => ((m[w.date] ||= []).push(w)));
+    return m;
+  }, [ws]);
+  if (!ws.length)
+    return (
+      <Card>
+        <CardHeader icon={History} title="History" />
+        <Empty icon={History} title="No workouts yet" text="Finish your first workout and it shows up here with every set." />
+      </Card>
+    );
+  const first = parseKey(`${month}-01`);
+  const startPad = (first.getDay() + 6) % 7;
+  const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = [...Array(startPad).fill(null), ...Array.from({ length: daysIn }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
+  const shift = (n) => {
+    const d = new Date(first);
+    d.setMonth(d.getMonth() + n);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+  return (
+    <Card>
+      <CardHeader icon={History} title="History" sub={`${ws.length} workouts logged`} />
+      <div className="mb-2 flex items-center justify-between">
+        <Button size="sm" onClick={() => shift(-1)} aria-label="Previous month">
+          {'‹'}
+        </Button>
+        <p className="text-sub font-semibold">{first.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</p>
+        <Button size="sm" onClick={() => shift(1)} aria-label="Next month" disabled={month >= todayKey().slice(0, 7)}>
+          {'›'}
+        </Button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+          <span key={i} className="text-cap text-label3">
+            {d}
+          </span>
+        ))}
+        {cells.map((k, i) =>
+          k ? (
+            <button key={k} type="button" disabled={!byDay[k]} onClick={() => setOpen(byDay[k][0])} className={cx('aspect-square rounded-xl font-round text-foot tabular-nums', byDay[k] ? 'bg-vital/25 font-bold text-white' : 'text-label3', k === todayKey() && 'ring-1 ring-white/60')}>
+              {Number(k.slice(8))}
+            </button>
+          ) : (
+            <span key={i} />
+          ),
+        )}
+      </div>
+      <ul className="mt-3 space-y-1.5">
+        {ws.slice(0, 5).map((w) => (
+          <li key={w.id}>
+            <Row onClick={() => setOpen(w)} chevron>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sub font-semibold">{w.title}</p>
+                <p className="font-round text-cap tabular-nums text-label2">
+                  {relDay(w.date)}, {w.durationMin ?? '–'} min, {fmt(w.volume || workoutVolume(w))} lb{w.prCount ? `, ${w.prCount} PR` : ''}
+                </p>
+              </div>
+            </Row>
+          </li>
+        ))}
+      </ul>
+      <WorkoutDetail workout={open} onClose={() => setOpen(null)} />
+    </Card>
+  );
+}
+
+function WorkoutDetail({ workout, onClose }) {
+  const { state, updateMasterState } = useStore();
+  const [draft, setDraft] = useState(null);
+  useEffect(() => setDraft(workout ? structuredClone(workout) : null), [workout]);
+  if (!workout || !draft) return <Sheet open={false} onClose={onClose} title="" />;
+  const save = () => {
+    updateMasterState((d) => {
+      const i = d.workouts.findIndex((x) => x.id === draft.id);
+      if (i >= 0) d.workouts[i] = { ...draft, volume: workoutVolume(draft) };
+    });
+    toast('Workout updated');
+    onClose();
+  };
+  const remove = async () => {
+    const ok = await confirmAsk({ title: 'Delete this workout?', message: 'Its sets, PRs and XP are removed from your history.', confirm: 'Delete workout', danger: true });
+    if (!ok) return;
+    updateMasterState((d) => {
+      d.workouts = d.workouts.filter((x) => x.id !== draft.id);
+    });
+    onClose();
+  };
+  const patch = (ei, si, p) =>
+    setDraft((w) => {
+      const x = structuredClone(w);
+      Object.assign(x.exercises[ei].sets[si], p);
+      return x;
+    });
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`${draft.title}, ${fmtDay(draft.date, { short: true })}`}
+      footer={
+        <div className="flex gap-3">
+          <IconBtn icon={Trash2} label="Delete workout" tone="text-flare" onClick={remove} />
+          <IconBtn icon={Share2} label="Share workout summary" onClick={() => shareWorkout(draft, state)} />
+          <Button variant="primary" full onClick={save}>
+            Save changes
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        {draft.exercises.map((it, ei) => {
+          const ex = getExercise(it.exId, state.customExercises);
+          return (
+            <div key={it.uid || ei} className="rounded-[20px] bg-pill p-3">
+              <p className="mb-2 text-sub font-semibold">{ex?.name || it.exId}</p>
+              <div className="space-y-1.5">
+                {it.sets.map((s, si) => (
+                  <div key={s.id || si} className="flex items-center gap-2">
+                    <span className="w-6 font-round text-cap tabular-nums text-label3">{s.type === 'warmup' ? 'W' : si + 1}</span>
+                    {ex?.mode === 'cardio' ? (
+                      <div className="flex-1">
+                        <NumInput value={s.minutes} onChange={(v) => patch(ei, si, { minutes: v })} suffix="min" />
+                      </div>
+                    ) : ex?.mode === 'time' ? (
+                      <div className="flex-1">
+                        <NumInput value={s.seconds} onChange={(v) => patch(ei, si, { seconds: v })} suffix="sec" />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex-1">
+                          <NumInput value={s.weight} onChange={(v) => patch(ei, si, { weight: v })} suffix="lb" />
+                        </div>
+                        <div className="w-24">
+                          <NumInput value={s.reps} onChange={(v) => patch(ei, si, { reps: v })} suffix="reps" />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
+async function shareWorkout(w, state) {
+  const lines = [`${w.title}, ${fmtDay(w.date)}`, `${w.durationMin ?? '–'} min, ${fmt(w.volume || workoutVolume(w))} lb total${w.prCount ? `, ${w.prCount} PR` : ''}`, ''];
+  for (const it of w.exercises) {
+    const ex = getExercise(it.exId, state.customExercises);
+    lines.push(`${ex?.name}: ${it.sets.filter((s) => s.type !== 'warmup').map((s) => (s.minutes ? `${s.minutes} min` : s.seconds ? `${s.seconds}s` : Number(s.weight) ? `${s.weight}×${s.reps}` : `${s.reps} reps`)).join(', ')}`);
+  }
+  lines.push('', 'Logged with APEX OS');
+  const text = lines.join('\n');
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: w.title, text });
+      return;
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Workout summary copied');
+  } catch {
+    toast('Sharing isn’t available here.');
+  }
+}
+
+function LibraryCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="liquid-glass flex min-h-[64px] w-full items-center gap-3 px-4 text-left active:scale-[0.98]">
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-pill text-signal">
+          <Library size={18} aria-hidden />
+        </span>
+        <span className="flex-1">
+          <span className="block text-headline">Exercise library</span>
+          <span className="block text-foot text-label2">220+ exercises with 3D demos, form tips and videos</span>
+        </span>
+      </button>
+      <LibrarySheet open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}

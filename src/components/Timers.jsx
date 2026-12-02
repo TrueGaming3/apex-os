@@ -1,0 +1,140 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Pause, Play, X, Timer, Plus, Minus } from 'lucide-react';
+import { useStore } from '../state/store.jsx';
+import { useNow, useUI } from '../state/ui.jsx';
+import { alertDone } from '../lib/sound.js';
+import { dateKey, fmtClock, uid } from '../lib/util.js';
+import { FOCUS_CATEGORIES } from '../state/defaults.js';
+
+export function focusRemaining(f, now) {
+  if (!f) return 0;
+  const paused = f.pausedAt ? now - f.pausedAt : 0;
+  const elapsed = now - f.startedAt - (f.pausedTotal || 0) - paused;
+  return f.minutes * 60 - elapsed / 1000;
+}
+
+export function focusElapsedMin(f, now) {
+  return Math.max(0, Math.round((f.minutes * 60 - focusRemaining(f, now)) / 60));
+}
+
+// Logs a focus session (full or partial) and clears the active timer.
+export function finishFocus(draft, now, partial = false) {
+  const f = draft.activeFocus;
+  if (!f) return;
+  const minutes = partial ? focusElapsedMin(f, now) : f.minutes;
+  if (minutes >= 1) {
+    draft.focus.push({ id: uid(), date: dateKey(new Date(f.startedAt)), category: f.category, minutes, label: f.label || '', taskId: f.taskId || null, at: new Date().toISOString() });
+  }
+  draft.activeFocus = null;
+}
+
+function Capsule({ children, onClick, label }) {
+  return (
+    <div role={onClick ? 'button' : undefined} aria-label={label} onClick={onClick} className="liquid-glass pointer-events-auto flex items-center gap-2 rounded-full bg-[rgba(22,22,28,0.6)] py-1.5 pl-4 pr-1.5" style={{ willChange: 'transform', transform: 'translateZ(0)' }}>
+      {children}
+    </div>
+  );
+}
+
+export function FloatingTimers() {
+  const { state, updateMasterState } = useStore();
+  const { rest, stopRest, addRest, setTab } = useUI();
+  const focus = state.activeFocus;
+  const now = useNow(!!rest || !!focus, 250);
+  const restAlerted = useRef(false);
+  const [restDone, setRestDone] = useState(false);
+
+  const restLeft = rest ? (rest.endsAt - now) / 1000 : 0;
+  useEffect(() => {
+    if (!rest) {
+      restAlerted.current = false;
+      setRestDone(false);
+      return undefined;
+    }
+    if (restLeft <= 0 && !restAlerted.current) {
+      restAlerted.current = true;
+      setRestDone(true);
+      alertDone('#0A84FF');
+      const t = setTimeout(stopRest, 3500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [rest, restLeft, stopRest]);
+
+  const focusLeft = focus ? focusRemaining(focus, now) : 0;
+  useEffect(() => {
+    if (focus && !focus.pausedAt && focusLeft <= 0) {
+      updateMasterState((d) => finishFocus(d, Date.now(), false));
+      alertDone('#30D158');
+    }
+  }, [focus, focusLeft, updateMasterState]);
+
+  if (!rest && !focus) return null;
+  const cat = focus && FOCUS_CATEGORIES.find((c) => c.key === focus.category);
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[430px] flex-col items-center gap-2 px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 92px)' }}>
+      {focus && (
+        <Capsule label="Focus timer">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: cat?.color }} aria-hidden />
+          <button type="button" onClick={() => setTab('today')} className="min-h-[44px] text-left">
+            <span className="block text-cap text-label2">{focus.label || cat?.label}</span>
+            <span className="font-round text-[20px] font-bold leading-6 tabular-nums">{fmtClock(focusLeft)}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={focus.pausedAt ? 'Resume focus' : 'Pause focus'}
+            className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]"
+            onClick={() =>
+              updateMasterState((d) => {
+                const f = d.activeFocus;
+                if (!f) return;
+                if (f.pausedAt) {
+                  f.pausedTotal = (f.pausedTotal || 0) + (Date.now() - f.pausedAt);
+                  f.pausedAt = null;
+                } else f.pausedAt = Date.now();
+              })
+            }
+          >
+            {focus.pausedAt ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}
+          </button>
+          <button type="button" aria-label="Stop and log focus time" className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]" onClick={() => updateMasterState((d) => finishFocus(d, Date.now(), true))}>
+            <X size={18} aria-hidden />
+          </button>
+        </Capsule>
+      )}
+      {rest && (
+        <Capsule label="Rest timer">
+          <Timer size={18} className={restDone ? 'text-vital' : 'text-signal'} aria-hidden />
+          <div className="min-w-[86px]">
+            <span className="block text-cap text-label2">{restDone ? 'Rest done' : 'Rest'}</span>
+            <span className="font-round text-[22px] font-bold leading-6 tabular-nums">{restDone ? 'Go' : fmtClock(Math.ceil(restLeft))}</span>
+          </div>
+          <button type="button" aria-label="15 seconds less" className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]" onClick={() => addRest(-15)}>
+            <Minus size={18} aria-hidden />
+          </button>
+          <button type="button" aria-label="15 seconds more" className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]" onClick={() => addRest(15)}>
+            <Plus size={18} aria-hidden />
+          </button>
+          <button type="button" aria-label="Skip rest" className="grid h-11 w-11 place-items-center rounded-full bg-pill active:scale-[0.94]" onClick={stopRest}>
+            <X size={18} aria-hidden />
+          </button>
+        </Capsule>
+      )}
+    </div>
+  );
+}
+
+export function FlashHost() {
+  const [flash, setFlash] = useState(null);
+  useEffect(() => {
+    const on = (e) => {
+      setFlash({ color: e.detail?.color || '#30D158', id: Math.random() });
+      setTimeout(() => setFlash(null), 1300);
+    };
+    window.addEventListener('apex-flash', on);
+    return () => window.removeEventListener('apex-flash', on);
+  }, []);
+  if (!flash) return null;
+  return <div key={flash.id} aria-hidden className="pointer-events-none fixed inset-0 z-[90] animate-[flash_1.2s_ease-out]" style={{ boxShadow: `inset 0 0 0 6px ${flash.color}, inset 0 0 120px ${flash.color}66` }} />;
+}
