@@ -248,6 +248,17 @@ const healthBlocks = [
       { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Sleep'] },
     ],
   },
+  {
+    title: 'Apple Watch workout',
+    note: 'Picks up a run, ride or walk from the last 2 hours. Under 10 minutes is ignored, and anything you logged in APEX isn’t counted twice.',
+    steps: [
+      { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Exercise Minutes</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 2 hours</T>.</> },
+      { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Minutes'] },
+      { text: <>Do the same with type <T>Walking + Running Distance</T> (same filter, Sum) into a variable named:</>, copy: ['Miles'] },
+      { text: <>And once more with type <T>Active Energy</T> (same filter, Sum) into a variable named:</>, copy: ['Burn'] },
+    ],
+  },
 ];
 
 // One-tap install link for the Health shortcut. Shows an Install button once a
@@ -311,7 +322,7 @@ function HealthInstall() {
     <div className="mt-3 rounded-2xl bg-pill p-3">
       <p className="text-sub font-semibold">Already built it? Make it one tap</p>
       <p className="mt-0.5 text-foot text-label2">
-        Save its install link so a new phone, or a deleted shortcut, is one tap away. In <T>Shortcuts</T>, press and hold <T>{SHORTCUT_NAME}</T>, tap <T>Share</T>, then <T>Copy iCloud Link</T>. Come back and tap Paste.
+        Save its install link so a new phone, or a deleted shortcut, is one tap away. Changed the shortcut? Copy the link again. In <T>Shortcuts</T>, press and hold <T>{SHORTCUT_NAME}</T>, tap <T>Share</T>, then <T>Copy iCloud Link</T>. Come back and tap Paste.
       </p>
       <Button full className="mt-2.5" onClick={paste}>
         Paste the link
@@ -360,8 +371,8 @@ export function HealthCard() {
   };
   return (
     <Card>
-      <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Steps, sleep, weight and active calories" />
-      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so a shortcut copies your numbers and APEX OS pastes them in. {hasLink ? 'Install it once with the button below' : 'You build it once, in about 10 minutes'}, then it&rsquo;s 2 taps a day.</p>
+      <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Steps, sleep, weight, calories and Watch workouts" />
+      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so one shortcut copies all your numbers, workouts included, and APEX OS pastes them in. {hasLink ? 'Install it once with the button below' : 'You build it once, in about 10 minutes'}, then it&rsquo;s 2 taps a day.</p>
       <HealthInstall />
       <div className="mt-3 rounded-2xl bg-pill p-3">
         <p className="text-sub font-semibold">Every day</p>
@@ -384,6 +395,7 @@ export function HealthCard() {
           {healthBlocks.map((b) => (
             <section key={b.title}>
               <h4 className="mb-2 text-headline">{b.title}</h4>
+              {b.note && <p className="-mt-1 mb-2 text-cap text-label3">{b.note}</p>}
               <ol className="space-y-3">
                 {b.steps.map((st, i) => step(st, i))}
               </ol>
@@ -397,10 +409,10 @@ export function HealthCard() {
                 {
                   text: (
                     <>
-                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
+                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>, <T>Minutes</T>, <T>Miles</T>, <T>Burn</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
                     </>
                   ),
-                  copy: ['steps=', '&weight=', '&sleep=', '&active_cal='],
+                  copy: ['steps=', '&weight=', '&sleep=', '&active_cal=', '&wmin=', '&wmi=', '&wkcal='],
                 },
                 'pieces',
               )}
@@ -408,6 +420,14 @@ export function HealthCard() {
                 ? step({ text: <>Add <T>Copy to Clipboard</T> as the last action, then tap <T>Done</T>.</>, copy: ['Copy to Clipboard'] }, 'copy')
                 : step({ text: <>Add <T>Open URLs</T> as the last action. In its box, paste this link, then tap the <T>Text</T> variable right after it. Tap <T>Done</T>.</>, copy: ['Open URLs', url.split('?')[0] + '?'] }, 'open-url')}
               {step({ text: <>The first time it runs, iPhone asks to let Shortcuts read Health{standalone ? ' and lets APEX OS paste' : ''}. Tap <T>Allow</T>.</> }, 'allow')}
+            </ol>
+          </section>
+          <section>
+            <h4 className="mb-2 text-headline">Optional: run it after every Watch workout</h4>
+            <ol className="space-y-3">
+              {step({ text: <>In <T>Shortcuts</T>, tap <T>Automation</T>, then <T>+</T>. Pick <T>Apple Watch Workout</T>, choose <T>Ends</T>, and set it to <T>Run Immediately</T>.</> }, 'auto')}
+              {step({ text: <>Tap <T>New Blank Automation</T>, add <T>Run Shortcut</T>, and pick <T>{SHORTCUT_NAME}</T>. Tap <T>Done</T>.</>, copy: ['Run Shortcut'] }, 'auto-run')}
+              {step({ text: <>After a workout, open APEX and tap <T>Paste</T>, or under Train tap <T>Log run or ride</T> › <T>Paste from Apple Watch</T>. APEX asks how hard it was.</> }, 'auto-paste')}
             </ol>
           </section>
           {!standalone && <p className="text-cap text-label2">Using APEX OS from the Home Screen? End the shortcut with Copy to Clipboard instead: shortcuts open Safari, not the Home Screen app.</p>}

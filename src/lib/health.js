@@ -2,8 +2,11 @@ import { ensureDay } from '../state/store.jsx';
 import { dateKey, todayKey, uid } from './util.js';
 import { getExercise } from '../data/exercises.js';
 
-// Apple Health values arrive either as URL parameters (?steps=&weight=&sleep=&active_cal=)
-// or as the same text copied to the clipboard by an iOS Shortcut.
+// Apple Health values arrive either as URL parameters
+// (?steps=&weight=&sleep=&active_cal=&wmin=&wmi=&wkcal=) or as the same text
+// copied to the clipboard by the one iOS Shortcut, APEX Health Sync. wmin/wmi/
+// wkcal are the last 2 hours of exercise minutes, distance and active energy:
+// that's the Apple Watch workout, when there was one (see parseWorkouts).
 export const SHORTCUT_NAME = 'APEX Health Sync';
 
 export function parseHealth(input) {
@@ -95,12 +98,19 @@ export function healthShortcutURL() {
 }
 
 // ---------- workouts (Apple Watch runs, rides, walks...) ----------
-// The "APEX Workout" automation copies one line per workout:
+// Older "APEX Workout" automations copy one line per workout:
 //   APEX-WORKOUT: type=Running&min=32&mi=3.1&kcal=410&end=2026-12-02T07:40:00
 // Every field but min (or mi) is optional. The Health sync link can carry the
 // same thing as workout=Running|32|3.1|410|<end ISO>.
+// Since 2026-12-02 the workout comes from the same APEX Health Sync shortcut
+// (wmin/wmi/wkcal above); the APEX-WORKOUT line and workout= param still work
+// for shortcuts built before that.
 export const WORKOUT_PREFIX = 'APEX-WORKOUT';
-export const WORKOUT_SHORTCUT_NAME = 'APEX Workout';
+export const WORKOUT_SHORTCUT_NAME = SHORTCUT_NAME;
+// Fewer exercise minutes than this in the 2-hour window isn't a workout
+// (a brisk walk to the car still earns a few).
+export const WINDOW_MIN_MINUTES = 10;
+const WINDOW_MS = 2 * 36e5;
 
 // Apple's workout type names -> exercise ids in data/exercises.js.
 export const CARDIO_KINDS = [
@@ -173,6 +183,13 @@ export function parseWorkouts(input) {
     const w = oneWorkout({ type, min, mi, kcal, end });
     if (w) out.push(w);
   }
+  // The single Health shortcut: last 2 hours of exercise minutes/distance/energy.
+  const q = params || new URLSearchParams(text.replace(/^[^?]*\?/, '').replace(/[;\n]/g, '&'));
+  const wmin = num(q.get('wmin'));
+  if (wmin != null && (wmin > 600 ? wmin / 60 : wmin) >= WINDOW_MIN_MINUTES) {
+    const w = oneWorkout({ type: q.get('wtype') || '', min: q.get('wmin'), mi: q.get('wmi'), kcal: q.get('wkcal') });
+    if (w) out.push({ ...w, window: true });
+  }
   return out;
 }
 
@@ -184,6 +201,27 @@ export function importWorkouts(draft, list, source = 'health') {
   for (const x of list || []) {
     const endMs = new Date(x.end).getTime();
     const healthId = `${x.exId}:${x.end.slice(0, 16)}`;
+    // A 2-hour-window workout synced again later is the same session: keep the
+    // bigger numbers on the one already imported instead of adding another.
+    if (x.window) {
+      const same = draft.workouts.find((w) => w.source === 'health' && w.endedAt && endMs - new Date(w.endedAt).getTime() >= 0 && endMs - new Date(w.endedAt).getTime() < WINDOW_MS);
+      if (same) {
+        const set = same.exercises?.[0]?.sets?.[0];
+        if (x.minutes > (same.durationMin || 0)) {
+          same.durationMin = x.minutes;
+          if (set) set.minutes = x.minutes;
+        }
+        if (x.miles != null && set && x.miles > (set.distance || 0)) set.distance = x.miles;
+        if (x.kcal != null && x.kcal > (same.kcal || 0)) {
+          same.kcal = x.kcal;
+          if (set) set.kcal = x.kcal;
+        }
+        continue;
+      }
+      // Anything logged in APEX in the last 2 hours (a lift, a run by hand) or a
+      // workout still going is where those minutes came from, so don't add one.
+      if (draft.activeWorkout || draft.workouts.some((w) => w.source !== 'health' && w.endedAt && Math.abs(endMs - new Date(w.endedAt).getTime()) < WINDOW_MS)) continue;
+    }
     const dup = draft.workouts.some(
       (w) =>
         w.healthId === healthId ||
