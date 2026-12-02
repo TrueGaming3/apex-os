@@ -250,10 +250,10 @@ const healthBlocks = [
   },
   {
     title: 'Apple Watch workout',
-    note: 'Picks up a run, ride or walk from the last 2 hours. Under 10 minutes is ignored, and anything you logged in APEX isn’t counted twice.',
+    note: 'Adds your Watch exercise from the last day that isn’t already in APEX, as one workout per day. Lifts and runs you logged here are taken off first, syncing twice doesn’t double it, and under 10 minutes left over is ignored.',
     steps: [
       { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Exercise Minutes</T>.</>, copy: ['Find Health Samples'] },
-      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 2 hours</T>.</> },
+      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 day</T>.</> },
       { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Minutes'] },
       { text: <>Do the same with type <T>Walking + Running Distance</T> (same filter, Sum) into a variable named:</>, copy: ['Miles'] },
       { text: <>And once more with type <T>Active Energy</T> (same filter, Sum) into a variable named:</>, copy: ['Burn'] },
