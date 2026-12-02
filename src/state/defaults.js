@@ -27,6 +27,7 @@ export const MODULES = [
   { key: 'readingLog', label: 'Books', desc: 'Reading list, pages, pace and yearly goal' },
   { key: 'calmTools', label: 'Calm & sleep', desc: 'Breathing, grounding, meditation, sounds, bedtime' },
   { key: 'fastingTimer', label: 'Fasting timer', desc: 'Start and end a fast, see your history' },
+  { key: 'runCoach', label: 'Running & goals', desc: 'Run plans with a voice coach, run records, weekly goal streak, shoes, measurements, photos' },
   { key: 'calendarSync', label: 'Calendar', desc: 'Google and iPhone Calendar events on Home, without duplicates' },
 ];
 
@@ -209,5 +210,12 @@ export const defaultState = () => {
     // sources: { google|apple: { lastSync, lastTry, count, error } }; keep: event keys marked
     // "not a duplicate" (value: the event's date); apple: iPhone Calendar shortcut set up.
     calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
+    // Fitness extras (Train). weeklyGoal: training days a week for the week streak;
+    // mileGoal: running miles a week; measurements: [{ id, date, waist, chest, ... }];
+    // photos: [{ id, date, pose }] (the images live in IndexedDB as "photo:<id>");
+    // liftGoals: [{ id, exId, weight, reps, start, createdAt, doneAt }];
+    // runPlan: { goal, start, days, done: { sessionId: workoutId } } or null;
+    // shoes: [{ id, name, startMiles, limit, default, retired, added }].
+    fitness: { weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [] },
   };
 };

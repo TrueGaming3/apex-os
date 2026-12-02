@@ -2,6 +2,25 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Running, goals and progress (ideas from top fitness apps)
+**Added**
+- Train › Run (new): run plans for a first 5K, a faster 5K, a 10K or a half marathon, with your own run days. Today's run shows up with a colored outline of the workout. "Start with voice coach" talks you through it out loud (run, walk, fast, halfway, last one, 10 seconds), keeps the screen on and catches up if the phone locked. When it ends it asks how hard the run was (1 to 10).
+- Runs logged any way (Apple Watch through Health, the voice coach, or "Log a run") check off the next plan run by themselves.
+- Runs view: weekly miles ring, recent runs with pace and effort, running records (fastest mile, 5K, 10K, half, longest run, most miles in a week) and a "new record" message.
+- Shoes: runs add miles to your default pair by themselves. APEX warns at 90% of the limit (400 miles by default).
+- Train › Progress › Goals: weekly training goal (2 to 6 days) with a ring, a streak of weeks and the last 8 weeks. Rest days never break it. Weekly running miles bar.
+- Strength goals, for example bench 225 or squat 315 × 3: percent done, best estimated max, and the date you'll hit it at your current pace. A toast celebrates when you reach one.
+- Train › Progress › Recap: the month's workouts, time, pounds lifted (as cars, elephants...), miles, PRs and best week. This month is compared with the same days of last month, so the 2nd of the month isn't compared with a whole month. Shareable.
+- Train › Body › Measure: waist, chest, arms, thighs, hips, neck and body fat with a trend chart, and progress photos (front, side, back) with a before and after slider.
+- Switchboard module "Running & goals" (`runCoach`).
+- Demo data: 6 runs (some marked as from the Watch) with effort, a Faster 5K plan in week 2, two strength goals, three measurements and a pair of shoes near their limit.
+
+**Data (backward compatible)**
+- New top-level `fitness: { weeklyGoal, mileGoal, measurements, photos, liftGoals, runPlan, shoes }`, filled in for older saves by the default merge.
+- Runs are normal entries in `workouts` (a cardio item with `minutes`, `distance`, `kcal`). New optional workout fields: `effort` (1 to 10), `source` ('manual' or 'health'), `shoeId`, `planSession`. Older workouts without them work as before.
+- Progress photos are stored in IndexedDB under `photo:<id>` (same `kv` store), not in the main state, so saves and the localStorage mirror stay small. They are not in JSON backups.
+- The run plan stores only its settings and which sessions are done; the sessions are rebuilt from those.
+
 ## 2026-12-02: Calendar on Home (Google and iPhone), without duplicates
 **Added**
 - Settings › Calendar. Google Calendar syncs on its own after a one-time, 5-minute setup: paste a small read-only script at script.google.com, deploy it as a web app, and paste its link into APEX. APEX then fetches every calendar on open and every 15 minutes while open.
