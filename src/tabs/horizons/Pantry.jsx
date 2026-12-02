@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Package, ScanBarcode, Plus, X, Camera, Keyboard, Refrigerator, Snowflake, Archive, Hourglass, CookingPot, Sparkles, LoaderCircle, Utensils, Trash2, Check, ChevronRight, KeyRound, Clock3, CircleCheck } from 'lucide-react';
+import { Package, ScanBarcode, Plus, X, Camera, Keyboard, Refrigerator, Snowflake, Archive, Hourglass, CookingPot, Sparkles, LoaderCircle, Utensils, Trash2, Check, ChevronRight, Salad, RotateCcw, KeyRound, Clock3, CircleCheck } from 'lucide-react';
 import { useStore, getDay } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
 import { myRecipes, useLibrary } from '../../lib/recipes.js';
-import { LOCATIONS, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
+import { LOCATIONS, DEFAULT_BASICS, basicsOf, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
 import { UNITS, fmtAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
 import { pantryFromPhotos, pantryIdeas, pantryRecipe } from '../../lib/claude.js';
@@ -32,6 +32,7 @@ export function PantryCard() {
   const [scan, setScan] = useState(false);
   const [cook, setCook] = useState(false);
   const [photo, setPhoto] = useState(false);
+  const [basics, setBasics] = useState(false);
 
   const soon = pantry.filter((p) => {
     const s = useByStatus(p.expires);
@@ -63,6 +64,14 @@ export function PantryCard() {
           Cook with what I have
         </Button>
       )}
+      <button type="button" onClick={() => setBasics(true)} className="mt-2 flex min-h-[48px] w-full items-center gap-3 rounded-2xl bg-pill px-3 text-left active:opacity-80">
+        <Salad size={18} className="shrink-0 text-[#30D158]" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sub font-semibold">Basics I always have</span>
+          <span className="block truncate text-cap text-label2">{basicsOf(state).slice(0, 5).join(', ') || 'None yet'}{basicsOf(state).length > 5 ? ` and ${basicsOf(state).length - 5} more` : ''}</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
+      </button>
 
       {groups.map((g) => (
         <section key={g.key} className="mt-4">
@@ -88,7 +97,63 @@ export function PantryCard() {
       {scan && <ScannerOverlay onClose={() => setScan(false)} />}
       <CookFromPantrySheet open={cook} onClose={() => setCook(false)} />
       <PhotoAddSheet open={photo} onClose={() => setPhoto(false)} />
+      <BasicsSheet open={basics} onClose={() => setBasics(false)} />
     </Card>
+  );
+}
+
+// Basics: things every kitchen has (salt, butter, oil). Recipes never list
+// them as missing and shopping skips them. Anything not here only counts as
+// had when it's in the pantry.
+function BasicsSheet({ open, onClose }) {
+  const { state, updateMasterState } = useStore();
+  const [text, setText] = useState('');
+  const list = basicsOf(state);
+  const save = (next) =>
+    updateMasterState((d) => {
+      d.basics = next;
+    });
+  const add = () => {
+    const names = text
+      .split(',')
+      .map((x) => x.trim().toLowerCase())
+      .filter((x) => x && !list.includes(x));
+    if (!names.length) return;
+    save([...list, ...names]);
+    setText('');
+  };
+  const remove = (name) => {
+    const before = list;
+    save(list.filter((x) => x !== name));
+    toast(`${name} will show as needed unless it's in your pantry`, { action: { label: 'Undo', onClick: () => save(before) } });
+  };
+  const missing = DEFAULT_BASICS.filter((x) => !list.includes(x));
+  return (
+    <Sheet open={open} onClose={onClose} title="Basics I always have">
+      <p className="px-1 text-foot text-label2">Recipes treat these as already in your kitchen, so they never show as missing and never go on your grocery list. Special seasonings like smoked paprika or garam masala show as needed unless they're in your pantry.</p>
+      <div className="mt-3 flex gap-2">
+        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a basic, e.g. soy sauce" onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <Button variant="primary" icon={Plus} onClick={add} disabled={!text.trim()} aria-label="Add basic">
+          Add
+        </Button>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {list.map((name) => (
+          <li key={name}>
+            <button type="button" onClick={() => remove(name)} aria-label={`Remove ${name}`} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/10 bg-pill pl-3.5 pr-2.5 text-foot font-semibold active:scale-[0.97]">
+              {name}
+              <X size={14} className="text-label3" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!list.length && <p className="mt-2 px-1 text-foot text-label3">No basics. Every ingredient checks your pantry.</p>}
+      {missing.length > 0 && (
+        <Button full icon={RotateCcw} className="mt-4" onClick={() => save([...list, ...missing])}>
+          Add back the starter basics ({missing.length})
+        </Button>
+      )}
+    </Sheet>
   );
 }
 
@@ -705,11 +770,11 @@ function CookFromPantrySheet({ open, onClose }) {
     const mine = myRecipes(state);
     const ids = new Set(mine.map((r) => r.id));
     return [...mine, ...(lib || []).filter((r) => !ids.has(r.id) && !r.cats.includes('drinks'))]
-      .map((r) => ({ r, cov: recipeCoverage(r, pantry) }))
+      .map((r) => ({ r, cov: recipeCoverage(r, pantry, basicsOf(state)) }))
       .filter((x) => x.cov.have.length > 0 && x.cov.missing.length <= 3 && x.cov.pct >= 0.4)
       .sort((a, b) => a.cov.missing.length - b.cov.missing.length || b.cov.soon - a.cov.soon || b.cov.pct - a.cov.pct)
       .slice(0, 6);
-  }, [open, lib, state.recipes, state.pantry, state.hiddenMeals, state.savedLibrary]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, lib, state.recipes, state.pantry, state.hiddenMeals, state.savedLibrary, state.basics]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leftovers = pantry.filter((x) => x.leftover && x.nutrition).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9'));
   const eatLeftover = (x) => {
@@ -799,7 +864,7 @@ function CookFromPantrySheet({ open, onClose }) {
         )}
         <section>
           <h3 className="mb-1 px-1 text-headline">Ready from your recipes</h3>
-          <p className="mb-2 px-1 text-foot text-label2">Matched against your pantry. Spices, oils, salt and water count as on hand.</p>
+          <p className="mb-2 px-1 text-foot text-label2">Matched against your pantry. Your basics (salt, butter, oil and the like) count as on hand.</p>
           {ready.length ? (
             <ul className="space-y-2">
               {ready.map(({ r, cov }) => (

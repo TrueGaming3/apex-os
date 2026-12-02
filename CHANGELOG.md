@@ -2,6 +2,22 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Pantry only says you have what you have
+**Fixed**
+- Recipes said things were "In your pantry" when they weren't. Matching was too loose: eggs counted as egg roll wrappers and egg whites, flour as flour tortillas, ground beef as any beef (liver, brisket, hot dogs), butter as butter lettuce, pepper as bell pepper and pepper jack, sugar as brown sugar, milk as condensed milk, green onions as onions, and "chicken or vegetable broth" as chicken. Matching now compares the food itself and ignores notes after a comma.
+- Leftover meals in the pantry no longer count as their ingredients (leftover teriyaki chicken bowls aren't chicken for a new recipe).
+
+**Added**
+- Basics I always have (Pantry): salt, black pepper, butter, oils, cooking spray, sugar, flour, water and common seasonings (garlic powder, onion powder, paprika, chili powder, cumin, oregano, cinnamon, red pepper flakes). Recipes mark them "Basic, you always have this" and shopping never adds them. Add or remove any; removing one has Undo, and the starter basics can be added back.
+- Unusual seasonings (smoked paprika, garam masala, sesame oil and the like) now show as needed unless they're in your pantry. Before, every spice was assumed.
+- Demo data: a small pantry (chicken thighs, rice, soy sauce, broccoli, eggs, black beans and leftover teriyaki bowls) that shows the matching on the demo prep session.
+
+**Changed**
+- Add to groceries from a recipe, the prep session's Shop for everything, and Week's Shop all skip your basics as well as what's in your pantry.
+
+**Data (backward compatible)**
+- New `basics` (array of names). Missing or `null` means the starter list, so older saves work unchanged. Remove demo data also removes the demo pantry items.
+
 ## 2026-12-02: Instagram recipe links
 **Fixed**
 - Importing a recipe from an Instagram link failed with a message about the fetch tool. Instagram blocks apps (and often Claude's web fetch) from opening posts. APEX now reads the post's caption first and only asks Claude to search the web when the caption doesn't have the recipe.

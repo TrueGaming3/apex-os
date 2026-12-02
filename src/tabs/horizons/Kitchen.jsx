@@ -16,7 +16,7 @@ import { BatchChips, LibrarySection, PrepSection, StorageCard, addToPrep, inPrep
 import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
 import { compressImage } from '../../lib/image.js';
 import { AfterCookSheet } from './AfterCook.jsx';
-import { findInPantry, isStaple, makePantryItem, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
 import { SITE_NAME, postMaterial, readPost, socialSite } from '../../lib/social.js';
 import { fmtClock, uid } from '../../lib/util.js';
@@ -309,6 +309,7 @@ function IngredientRows({ items, checked, onToggle }) {
                 </span>
                 {ing.note && <span className="block text-cap text-label2">{ing.note}</span>}
                 {ing.inPantry && <span className="block text-cap font-semibold text-[#64D2FF]">In your pantry</span>}
+                {ing.basic && <span className="block text-cap text-label2">Basic, you always have this</span>}
               </span>
             </button>
           </li>
@@ -364,8 +365,11 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
   if (!r) return <Sheet open={false} onClose={onClose} title="" />;
 
   const out = isOut(r);
+  const basics = basicsOf(state);
+  // Basics (salt, butter, oil...) are assumed; everything else checks the pantry.
+  const pantryState = (ing) => (ing.have ? {} : isBasic(basics, ing.item) ? { basic: true } : { inPantry: !!findInPantry(pantry, ing.item) });
   const factor = servings / (r.servings || 1);
-  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : { ...scaleIngredient(ing, factor), inPantry: !isStaple(ing) && !!findInPantry(pantry, ing.item) }));
+  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : { ...scaleIngredient(ing, factor), ...pantryState(ing) }));
   const toggle = (i) =>
     setChecked((s) => {
       const n = new Set(s);
@@ -375,7 +379,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
     });
   const oven = ovenTemp(r);
   const toGrocery = () => {
-    const skip = (ing) => !!findInPantry(pantry, ing.item);
+    const skip = shopSkip(pantry, basics);
     const skipped = r.ingredients.filter((i) => !i.have && skip(i)).length;
     updateMasterState((d) => {
       addIngredientsToGrocery(d, r.ingredients, r.name, factor, skip);

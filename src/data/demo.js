@@ -6,6 +6,7 @@ import { emptyDay, gameDefaults } from '../state/defaults.js';
 import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
+import { makePantryItem } from '../lib/pantry.js';
 
 const r = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.round(r(a, b));
@@ -223,6 +224,21 @@ function addKitchenDemo(d, today, tag) {
     const k = addDays(today, n);
     if (!(d.mealPlan[k] || []).length) d.mealPlan[k] = [{ id: `demo-mp-${k}`, recipeId, servings }];
   });
+  // A small pantry that shows the matching: chicken thighs, rice, soy sauce and
+  // broccoli cover most of the teriyaki prep bowls (salt, oil and water are
+  // basics), eggs don't count as egg roll wrappers, and the leftover bowls
+  // don't count as chicken for a new recipe.
+  d.pantry = d.pantry || [];
+  const items = [
+    ['demo-pan-1', { name: 'Chicken thighs', item: 'chicken thighs', aisle: 'meat', expires: addDays(today, 2) }],
+    ['demo-pan-2', { name: 'Long-grain white rice', aisle: 'pantry' }],
+    ['demo-pan-3', { name: 'Soy sauce', aisle: 'pantry' }],
+    ['demo-pan-4', { name: 'Broccoli', aisle: 'produce' }],
+    ['demo-pan-5', { name: 'Eggs', item: 'eggs', aisle: 'dairy' }],
+    ['demo-pan-6', { name: 'Black beans', aisle: 'pantry' }],
+    ['demo-pan-7', { name: 'Teriyaki chicken meal prep bowls', aisle: 'other', location: 'fridge', leftover: true, recipeId: 'lib-teriyaki-chicken-meal-prep-bowls', expires: addDays(today, 3), qty: 2, unit: 'servings' }],
+  ];
+  for (const [id, f] of items) if (!d.pantry.some((p) => p.id === id)) d.pantry.push({ ...makePantryItem(f), id });
 }
 
 export function removeDemo(d) {
@@ -263,6 +279,7 @@ export function removeDemo(d) {
     const own = (d.prepSession.items || []).filter((i) => !demoIds.includes(i.id));
     d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
   }
+  d.pantry = (d.pantry || []).filter(notDemo);
   for (const k of Object.keys(d.mealPlan || {})) {
     d.mealPlan[k] = d.mealPlan[k].filter(notDemo);
     if (!d.mealPlan[k].length) delete d.mealPlan[k];

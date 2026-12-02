@@ -5,7 +5,7 @@ import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx }
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { findRecipe, fmtMinutes, myRecipes, searchLibrary, useLibrary } from '../../lib/recipes.js';
 import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
-import { findInPantry, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, shopSkip, usablePantry } from '../../lib/pantry.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 import { openRecipe } from './Pantry.jsx';
 
@@ -73,7 +73,7 @@ export function WeekCard() {
 
   const shop = () => {
     const pantry = usablePantry(state.pantry || []);
-    const skip = (ing) => !!findInPantry(pantry, ing.item);
+    const skip = shopSkip(pantry, basicsOf(state));
     // Meals Autopilot already shopped for are skipped, so nothing is added twice.
     const cooked = entries.filter((e) => !isOut(e.recipe) && !e.shopped);
     if (!cooked.length) {

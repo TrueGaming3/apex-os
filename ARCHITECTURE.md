@@ -133,3 +133,12 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `readPost(url, { googleUrl })` gets a post's caption before Claude is called: TikTok and YouTube oEmbed (CORS-open) in the browser; Instagram and Facebook through the user's Apps Script (`GOOGLE_SCRIPT` in `lib/calendar.js`, `?post=<url>`, version 2+, allow-listed to social sites; it reads Instagram's public `/embed/captioned/` page). An older script answers with calendar events, which sets `needsUpdate`.
 - `ImportSheet` (Kitchen.jsx): caption of 60+ characters goes straight to `rewriteRecipe`; otherwise, or if that finds no recipe, `findRecipeText({ post })` gets the caption as context. Failures on social links show `SocialHelp`.
 - `GOOGLE_SCRIPT` is a `String.raw` template so its regexes keep their backslashes. Bump `GOOGLE_SCRIPT_VERSION` and the `apex` value it returns together.
+
+## Pantry matching and basics (`lib/pantry.js`, `BasicsSheet` in `tabs/horizons/Pantry.jsx`)
+- `pantryMatches(pantryItem, ingredient)` compares the food part only: text after the first comma, anything in brackets and " in water/brine" are dropped. "A or B" lines are tried as each choice ("chicken or vegetable broth" becomes chicken broth and vegetable broth).
+- Two names match when one's words are all in the other, the last word (the food) is the same, and the extra words don't change the product. `CHANGES_MEANING` (powder, sauce, milk, oil...) and `QUALIFIERS` (ground for meat, brown, green, smoked, bell, crushed, cheese types...) block a match. One protein word covers its cuts ("chicken" matches "chicken thighs", via `PROTEINS` and `CUTS`).
+- `findInPantry` skips `leftover` items: a cooked meal never counts as an ingredient.
+- Basics: `state.basics` (array of names, or `null` for `DEFAULT_BASICS`). Read it with `basicsOf(state)`. `isBasic(basics, name)` is true when every "and" part is a basic. `isStaple(ing, basics)` = marked `have` or a basic. Anything else, including unusual spices, is needed unless it's in the pantry.
+- Every shopping path uses `shopSkip(pantry, basics)`: recipe sheet "Add to groceries", prep session "Shop for everything", Week "Shop". Autopilot `planShop` also skips basics unless the item is on the always-in-stock `staples` list (that one restocks separately).
+- `recipeCoverage(recipe, pantry, basics)` powers Cook with what I have and Pick dinner.
+- Test the matcher against the whole library before changing the word lists; false "In your pantry" is worse than a missed match.
