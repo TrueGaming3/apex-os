@@ -1,16 +1,18 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
 import { Switchboard, PatternsCard, TrendsCard, YearCard, JournalCard } from './insights/InsightsTab.jsx';
 import { ProfileCard, AICard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
 import { SiriCard } from './insights/Siri.jsx';
+import { AutopilotSettings } from '../components/Autopilot.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
 
 const PAGES = [
   ['insights', 'Insights', 'Trends, patterns, streak and XP', ChartLine, '#0A84FF'],
   ['archive', 'Journal archive', 'Search everything you wrote', NotebookPen, '#FFD60A'],
+  ['autopilot', 'Autopilot', 'What APEX handles for you, and its log', Sparkles, '#BF5AF2'],
   ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
   ['profile', 'Profile and targets', 'Stats, goals, calories', User, '#0A84FF'],
   ['ai', 'API keys', 'Claude and the USDA food database', Bot, '#BF5AF2'],
@@ -57,6 +59,7 @@ export default function More({ page }) {
         </>
       )}
       {page === 'archive' && <JournalCard />}
+      {page === 'autopilot' && <AutopilotSettings />}
       {page === 'modules' && <Switchboard />}
       {page === 'profile' && <ProfileCard />}
       {page === 'ai' && (

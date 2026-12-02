@@ -6,6 +6,10 @@ import { Sheet, Button, Field, TextInput, NumInput, Toggle, IconBtn, Ring, toast
 import { compressImage } from '../lib/image.js';
 import { scanImage, SCAN_MODES } from '../lib/claude.js';
 import { fmt, timeNow, todayKey, uid } from '../lib/util.js';
+import { endFastOnFood } from '../lib/autopilot.js';
+
+// React may run an update twice; only announce an ended fast once.
+let fastToastFor = null;
 
 export const GRADE_COLORS = { green: '#30D158', yellow: '#FFD60A', red: '#FF453A' };
 
@@ -21,6 +25,14 @@ export function GradeBadge({ grade, size = 'sm' }) {
 }
 
 export function addFoodItems(draft, items, key = todayKey()) {
+  if (key === todayKey() && items.length) {
+    const started = draft.fasting?.active;
+    const ended = endFastOnFood(draft);
+    if (ended && fastToastFor !== started) {
+      fastToastFor = started;
+      queueMicrotask(() => toast(ended));
+    }
+  }
   const day = ensureDay(draft, key);
   for (const it of items) {
     day.food.push({ id: uid(), time: timeNow(), qty: 1, grade: null, source: 'manual', portion: '', ...it });

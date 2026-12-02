@@ -5,6 +5,8 @@ import { useUI } from '../state/ui.jsx';
 import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
 import { QuickAdd } from '../components/QuickAdd.jsx';
 import { SiriPastePill } from '../components/TellApex.jsx';
+import { TipsCard } from '../components/Autopilot.jsx';
+import { daySummary } from '../lib/autopilot.js';
 import { TaskRow, TaskSheet, sortTasks } from './today/PlanCard.jsx';
 import { toggleTask } from '../lib/tasks.js';
 import { todayNeeds, toggleDose } from '../lib/life.js';
@@ -61,6 +63,7 @@ export default function Home() {
   const lv = useMemo(() => levelInfo(totalXP(state)), [state]);
   const late = state.tasks.filter((x) => !x.done && x.date && x.date < today).length;
   const inbox = m.inboxCapture ? state.inbox.length : 0;
+  const summary = useMemo(() => daySummary(state), [state]);
   const listOn = m.tickTickTimeline || m.inboxCapture || m.horizonGoals || m.lumasGentleGuide;
 
   const rings = [
@@ -97,6 +100,7 @@ export default function Home() {
           {greeting()}
           {state.profile.name ? `, ${state.profile.name}` : ''}
         </h1>
+        {summary && <p className="mt-0.5 text-foot text-label2">{summary}</p>}
       </header>
 
       <SiriPastePill />
@@ -153,6 +157,8 @@ export default function Home() {
           )}
         </Card>
       )}
+
+      <TipsCard />
 
       {listOn && (
         <Card>

@@ -2,6 +2,7 @@
 // touches (mood, journal, food, water, body stats, workouts, tasks, groceries,
 // habits, notes). Nothing is saved until you confirm the list it shows.
 import { askClaude } from './claude.js';
+import { endFastOnFood } from './autopilot.js';
 import { ensureDay } from '../state/store.jsx';
 import { FACTORS } from '../state/defaults.js';
 import { allExercises, getExercise } from '../data/exercises.js';
@@ -112,6 +113,7 @@ export function planItems(state, r, said) {
     const key = addDays(today, -Math.max(0, Math.min(6, Math.round(f.daysAgo || 0))));
     const food = { name: f.name, portion: f.portion || '', kcal: Math.round(f.kcal || 0), p: Math.round(f.p || 0), c: Math.round(f.c || 0), f: Math.round(f.f || 0) };
     add('food', f.name, `${food.portion ? `${food.portion}, ` : ''}${food.kcal} kcal, P ${food.p} C ${food.c} F ${food.f}${key !== today ? ', yesterday' : ''}`, (d) => {
+      if (key === today) endFastOnFood(d);
       ensureDay(d, key).food.push({ id: uid(), time: key === today ? timeNow() : '12:00', qty: 1, grade: null, source: 'tell', ...food });
     });
   }

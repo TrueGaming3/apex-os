@@ -71,11 +71,20 @@ export function WeekCard() {
   const shop = () => {
     const pantry = usablePantry(state.pantry || []);
     const skip = (ing) => !!findInPantry(pantry, ing.item);
-    const cooked = entries.filter((e) => !isOut(e.recipe));
+    // Meals Autopilot already shopped for are skipped, so nothing is added twice.
+    const cooked = entries.filter((e) => !isOut(e.recipe) && !e.shopped);
+    if (!cooked.length) {
+      toast('Everything planned is already on your grocery list');
+      return;
+    }
     let skipped = 0;
     for (const e of cooked) skipped += e.recipe.ingredients.filter((i) => !i.have && skip(i)).length;
     updateMasterState((d) => {
-      for (const e of cooked) addIngredientsToGrocery(d, e.recipe.ingredients, e.recipe.name, (e.servings || 1) / (e.recipe.servings || 1), skip);
+      for (const e of cooked) {
+        addIngredientsToGrocery(d, e.recipe.ingredients, e.recipe.name, (e.servings || 1) / (e.recipe.servings || 1), skip);
+        const x = (d.mealPlan[e.day] || []).find((y) => y.id === e.id);
+        if (x) x.shopped = true;
+      }
     });
     toast(`Added the ingredients for ${cooked.length} planned ${cooked.length === 1 ? 'meal' : 'meals'}${skipped ? `, skipping what's in your pantry` : ''}`);
   };

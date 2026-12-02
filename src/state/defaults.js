@@ -199,5 +199,9 @@ export const defaultState = () => {
     customFactors: [],
     thoughts: [],
     reviews: {},
+    // Autopilot (Settings › Autopilot). off: rules switched off; dismissed: tip ids put away;
+    // once: keys for things done once (gift tasks, review tasks); log: last 40 changes with undo;
+    // bought: how often each grocery was checked off.
+    autopilot: { off: {}, dismissed: {}, once: {}, log: [], lastRun: null, bought: {} },
   };
 };

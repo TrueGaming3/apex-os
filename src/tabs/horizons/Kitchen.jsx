@@ -8,6 +8,7 @@ import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
+import { markBought } from '../../lib/autopilot.js';
 import { addFoodItems } from '../../components/food.jsx';
 import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
@@ -1065,6 +1066,7 @@ export function GroceryCard() {
                       updateMasterState((d) => {
                         const x = d.grocery.find((y) => y.id === i.id);
                         x.checked = !x.checked;
+                        markBought(d, x);
                       })
                     }
                   />
