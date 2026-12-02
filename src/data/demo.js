@@ -3,7 +3,8 @@
 // so "Remove demo data" takes it all back out. Days that already have your own
 // data are never touched.
 import { emptyDay, gameDefaults } from '../state/defaults.js';
-import { addDays, todayKey, weekStartKey } from '../lib/util.js';
+import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
+import { makeDrink } from '../lib/alcohol.js';
 
 const r = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.round(r(a, b));
@@ -18,6 +19,23 @@ const FOODS = [
   { name: 'Apple and almonds', kcal: 220, p: 6, c: 25, f: 12 },
   { name: 'Turkey chili', kcal: 480, p: 42, c: 40, f: 14 },
 ];
+
+// Drinks for the Alcohol section: weekend nights, a glass of wine on a weeknight,
+// 3 last night (so the "morning after" card shows) and two glasses of wine
+// tonight, which lands the week near the 14-drink limit so those cards show.
+const DRINKS = [
+  { name: 'Modelo Especial', type: 'beer', oz: 12, abv: 4.4, kcal: 145, c: 14 },
+  { name: 'Michelob Ultra', type: 'light', oz: 12, abv: 4.2, kcal: 95, c: 3 },
+  { name: 'Cabernet Sauvignon', type: 'wine', oz: 5, abv: 13.5 },
+  { name: 'Margarita', type: 'cocktail', oz: 8, abv: 12, kcal: 275, c: 30 },
+  { name: 'White Claw', type: 'seltzer', oz: 12, abv: 5, kcal: 100, c: 2 },
+  { name: 'Tequila shot', type: 'spirit', oz: 1.5, abv: 40 },
+];
+function demoDrinks(k, i) {
+  const dow = parseKey(k).getDay();
+  const plan = i === 0 ? [[2, 2]] : i === 1 ? [[0, 2], [5, 1]] : dow === 5 ? [[4, 2], [5, 2]] : dow === 6 ? [[3, 1], [0, 2]] : dow === 3 ? [[2, 1]] : [];
+  return plan.map(([n, qty], j) => ({ ...makeDrink({ ...DRINKS[n], qty, source: 'demo' }), id: `demo-a-${k}-${j}`, time: `${19 + j}:30` }));
+}
 
 const PLAN = [
   { title: 'Push', items: [['bb-bench', 165, 8], ['ohp', 95, 8], ['db-incline', 55, 10], ['rope-pushdown', 50, 12]] },
@@ -48,6 +66,7 @@ export function loadDemo(d) {
       day.energy = Math.max(1, Math.min(5, Math.round(2.6 + (sleep - 6.5) * 0.9 + r(-0.5, 0.8))));
       day.factors = [sleep > 7.5 && 'Great Sleep', trained && Math.random() > 0.5 && 'Sore', Math.random() > 0.7 && 'Stressed', Math.random() > 0.6 && 'Locked In', Math.random() > 0.7 && 'Social'].filter(Boolean);
       day.food = Array.from({ length: ri(3, 5) }, (_, j) => ({ id: `demo-f-${k}-${j}`, ...pick(FOODS), qty: 1, time: `${8 + j * 3}:00`, grade: null, source: 'demo', portion: '1 serving' }));
+      day.food.push(...demoDrinks(k, i));
       day.habits = { 'h-caffeine': Math.random() > 0.3 };
       if (!day.habits['h-caffeine']) delete day.habits['h-caffeine'];
       day.note = pick(['Hit every set today.', 'Meal prepped for the week.', 'Long walk after dinner felt great.', 'Busy day, still got protein in.', 'Slept in and felt sharp.', '']);
@@ -88,12 +107,6 @@ export function loadDemo(d) {
       });
     }
   }
-  // A run on a rest day, so Endurance and the cardio quest show something.
-  const runDay = addDays(today, -3);
-  if (!d.workouts.some((w) => w.id === `demo-run-${runDay}`)) {
-    const st = new Date(`${runDay}T07:10:00`);
-    d.workouts.push({ id: `demo-run-${runDay}`, date: runDay, startedAt: st.toISOString(), endedAt: new Date(st.getTime() + 32 * 60000).toISOString(), source: 'manual', type: 'cardio', title: 'Morning run', exercises: [], durationMin: 32, distanceMi: 3.4, effort: 7, prCount: 0, demo: true });
-  }
   // Game mode: start it two weeks back and give each demo day its quests, so
   // levels, stats, the weekly boss, coins and HP all have history to show.
   d.game = { ...gameDefaults(), ...(d.game || {}) };
@@ -124,6 +137,11 @@ export function loadDemo(d) {
   }
   if (!d.badHabits.some((b) => b.id === 'demo-b1')) d.badHabits.push({ id: 'demo-b1', name: 'Late-night scrolling', replacement: 'Read 5 pages in bed', icon: 'Smartphone', startedAt: new Date(Date.now() - 6.4 * 864e5).toISOString(), bestMs: 9 * 864e5, resets: [] });
   if (!d.favorites.some((f) => f.id === 'demo-fav1')) d.favorites.push({ id: 'demo-fav1', name: 'Protein shake', portion: '1 scoop + milk', kcal: 250, p: 40, c: 10, f: 5 });
+  addFitnessDemo(d, today);
+  if (!d.favorites.some((f) => f.id === 'demo-fav2')) {
+    const { id, time, qty, source, ...ultra } = makeDrink(DRINKS[1]);
+    d.favorites.push({ ...ultra, id: 'demo-fav2' });
+  }
   d.meta.demo = tag;
   return d;
 }
@@ -149,6 +167,63 @@ export function removeDemo(d) {
     d.game.rewards = (d.game.rewards || []).filter(notDemo);
     d.game.redeemed = (d.game.redeemed || []).filter((r) => !String(r.rewardId || '').startsWith('demo-'));
   }
+  if (d.fitness) {
+    for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
+    if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
+  }
   d.meta.demo = null;
   return d;
+}
+
+// Runs (some "from Apple Watch"), a run plan, strength goals, measurements and
+// shoes, so Train › Run, Progress › Goals and Recap and Body › Measure all show.
+function addFitnessDemo(d, today) {
+  d.fitness = { weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [], ...(d.fitness || {}) };
+  const f = d.fitness;
+  const runDays = [13, 11, 9, 5, 3, 1];
+  runDays.forEach((i, n) => {
+    const k = addDays(today, -i);
+    const id = `demo-run-${k}`;
+    if (d.workouts.some((w) => w.id === id)) return;
+    const miles = [2.6, 3.2, 4.0, 3.1, 5.0, 3.3][n];
+    const pace = [9.4, 9.1, 9.3, 8.7, 9.2, 8.45][n];
+    const minutes = Math.round(miles * pace * 10) / 10;
+    const start = new Date(`${k}T07:00:00`);
+    d.workouts.push({
+      id,
+      date: k,
+      startedAt: start.toISOString(),
+      endedAt: new Date(start.getTime() + minutes * 60000).toISOString(),
+      gymId: null,
+      splitDay: 'cardio',
+      goal: 'endurance',
+      title: 'Outdoor run',
+      exercises: [{ uid: `demo-ri-${k}`, exId: 'outdoor-run', rest: 0, note: '', group: null, sets: [{ id: `demo-rs-${k}`, type: 'working', minutes, distance: miles, kcal: Math.round(miles * 105), done: true }] }],
+      notes: '',
+      prCount: 0,
+      durationMin: Math.round(minutes),
+      effort: [4, 5, 7, 8, 6, null][n],
+      source: n % 2 ? 'health' : 'manual',
+      shoeId: null,
+      demo: true,
+    });
+  });
+  if (!f.runPlan) {
+    // Started last Monday, Mon/Wed/Sat; the demo runs since then check it off.
+    const mon = addDays(today, -((new Date().getDay() + 6) % 7) - 7);
+    f.runPlan = { goal: 'faster5k', days: [0, 2, 5], start: mon, done: {}, createdAt: new Date().toISOString(), demo: true };
+  }
+  if (!f.liftGoals.some((g) => g.id === 'demo-lg1')) {
+    f.liftGoals.push({ id: 'demo-lg1', exId: 'bb-bench', weight: 225, reps: 1, start: 205, createdAt: new Date().toISOString(), doneAt: null });
+    f.liftGoals.push({ id: 'demo-lg2', exId: 'back-squat', weight: 315, reps: 3, start: 270, createdAt: new Date().toISOString(), doneAt: null });
+  }
+  if (!f.measurements.some((m) => String(m.id).startsWith('demo-'))) {
+    f.measurements.push({ id: 'demo-ms1', date: addDays(today, -13), waist: 34.5, chest: 41, arms: 14.5, thighs: 23.5, bodyFat: 18.5 });
+    f.measurements.push({ id: 'demo-ms2', date: addDays(today, -6), waist: 34.1, chest: 41.2, arms: 14.6, thighs: 23.6, bodyFat: 18 });
+    f.measurements.push({ id: 'demo-ms3', date: today, waist: 33.75, chest: 41.5, arms: 14.75, thighs: 23.75, bodyFat: 17.4 });
+  }
+  if (!f.shoes.some((s) => s.id === 'demo-shoe1')) {
+    const hasDefault = f.shoes.some((s) => s.default && !s.retired);
+    f.shoes.push({ id: 'demo-shoe1', name: 'Daily trainers', startMiles: 342, limit: 400, default: !hasDefault, retired: false, added: addDays(today, -30), demo: true });
+  }
 }

@@ -16,6 +16,40 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - New top-level `game: { enabled, intensity, calm, nudge, startedAt, quests, rerolls, bosses, rewards, redeemed, seen }`, filled in for older saves by the default merge. Levels, stats, coins, HP, streaks and badges are worked out from history and never stored. Picks older than 60 days are cleared. Existing data and the existing XP numbers are unchanged; the old XP total is the starting point of the game level.
 - `latestWeight` caches its lookup when it's handed a frozen `days` object (only Game mode's replay does this), so long histories stay fast. Behaviour is unchanged.
+## 2026-12-02: Running, goals and progress (ideas from top fitness apps)
+**Added**
+- Train › Run (new): run plans for a first 5K, a faster 5K, a 10K or a half marathon, with your own run days. Today's run shows up with a colored outline of the workout. "Start with voice coach" talks you through it out loud (run, walk, fast, halfway, last one, 10 seconds), keeps the screen on and catches up if the phone locked. When it ends it asks how hard the run was (1 to 10).
+- Runs logged any way (Apple Watch through Health, the voice coach, or "Log a run") check off the next plan run by themselves.
+- Runs view: weekly miles ring, recent runs with pace and effort, running records (fastest mile, 5K, 10K, half, longest run, most miles in a week) and a "new record" message.
+- Shoes: runs add miles to your default pair by themselves. APEX warns at 90% of the limit (400 miles by default).
+- Train › Progress › Goals: weekly training goal (2 to 6 days) with a ring, a streak of weeks and the last 8 weeks. Rest days never break it. Weekly running miles bar.
+- Strength goals, for example bench 225 or squat 315 × 3: percent done, best estimated max, and the date you'll hit it at your current pace. A toast celebrates when you reach one.
+- Train › Progress › Recap: the month's workouts, time, pounds lifted (as cars, elephants...), miles, PRs and best week. This month is compared with the same days of last month, so the 2nd of the month isn't compared with a whole month. Shareable.
+- Train › Body › Measure: waist, chest, arms, thighs, hips, neck and body fat with a trend chart, and progress photos (front, side, back) with a before and after slider.
+- Switchboard module "Running & goals" (`runCoach`).
+- Demo data: 6 runs (some marked as from the Watch) with effort, a Faster 5K plan in week 2, two strength goals, three measurements and a pair of shoes near their limit.
+
+**Data (backward compatible)**
+- New top-level `fitness: { weeklyGoal, mileGoal, measurements, photos, liftGoals, runPlan, shoes }`, filled in for older saves by the default merge.
+- Runs are normal entries in `workouts` (a cardio item with `minutes`, `distance`, `kcal`). New optional workout fields: `effort` (1 to 10), `source` ('manual' or 'health'), `shoeId`, `planSession`. Older workouts without them work as before.
+- Progress photos are stored in IndexedDB under `photo:<id>` (same `kv` store), not in the main state, so saves and the localStorage mirror stay small. They are not in JSON backups.
+- The run plan stores only its settings and which sessions are done; the sessions are rebuilt from those.
+## 2026-12-02: Alcohol in Calories (scan, tap or tell)
+**Added**
+- An Alcohol section inside Food › Fuel › Calories, under today's food log. It shows drinks today, calories from drinks, and standard drinks over the last 7 days against a weekly limit (bar turns orange at 80% and red when over, plus how many of the 7 days were alcohol-free).
+- One-tap drinks: beer, light beer, glass of wine, shot, mixed drink, hard seltzer. Each one has Undo. "Add" opens a drink sheet (kind, name, size in fl oz, alcohol %, carbs, how many). Calories fill themselves in from size, alcohol % and carbs until you type your own.
+- Scanning: the AI scanner has a new "Drink or bottle" mode that reads a can, bottle, label, glass or cocktail. Meal photos and nutrition labels also spot drinks and send them to Alcohol. Barcode scans of beer, wine and spirits (from Open Food Facts) go to Alcohol too, with calories estimated when the label has none, which is common for alcohol.
+- Tell APEX understands drinks ("had three Coors Lights and some wings"): drinks show up as their own Alcohol items with the count and standard drinks, food stays food.
+- Autopilot, 3 new suggestions (53 rules now): weekly drink limit (at 80% and when over), water between drinks (after 2 drinks in a day, one tap adds 16 oz), and a morning-after card after 3+ drinks (water first, and an easier workout if readiness is low). Drinks are never turned into automatic favorites or offered as "your usual".
+- Weekly limit setting (slider button in the Alcohol section). Default follows the US low-risk guideline: 14 a week for men, 7 for women. 0 turns it off.
+- CSV export: two new columns at the end, `Alcohol_Drinks` and `Alcohol_kcal`.
+- Switchboard: a new Alcohol module (on by default).
+- Demo data: drinks on weekend nights, a weeknight glass of wine, 3 drinks yesterday and 2 glasses of wine today, so the Alcohol section and all three Autopilot cards can be seen. A light beer favorite is added too. "Remove demo data" takes it all back out.
+
+**Data (backward compatible)**
+- Drinks are saved as normal items in `days[date].food` with one extra field, `alcohol: { type, oz, abv, std }`. Their calories and carbs count in every total that already existed. Older food items have no `alcohol` field and are unchanged. No migration is needed.
+- New `profile.drinkLimit` (null = use the guideline), filled in by the default merge.
+- New module key `alcoholTracker`. Turning it off hides the section, and drinks then show in the normal food log, so nothing disappears.
 
 ## 2026-12-02: Calendar on Home (Google and iPhone), without duplicates
 **Added**

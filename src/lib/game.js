@@ -104,7 +104,7 @@ export function isCardio(w) {
   return items.length > 0 && items.every((it) => getExercise(it.exId)?.mode === 'cardio');
 }
 const workoutMinutes = (w) => Number(w.durationMin) || Number(w.minutes) || (w.endedAt && w.startedAt ? Math.round((new Date(w.endedAt) - new Date(w.startedAt)) / 60000) : 0);
-const workoutMiles = (w) => Number(w.distanceMi) || (Number(w.distanceKm) || 0) * 0.621371 || Number(w.distance) || 0;
+const workoutMiles = (w) => Number(w.distanceMi) || (Number(w.distanceKm) || 0) * 0.621371 || Number(w.distance) || sum((w.exercises || []).flatMap((it) => (it.sets || []).filter((x) => x.done).map((x) => Number(x.distance) || 0)));
 const workingSets = (w) => (w.exercises || []).flatMap((it) => (it.sets || []).filter((s) => s.done && s.type !== 'warmup'));
 
 // ---------- quests ----------

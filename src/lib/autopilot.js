@@ -16,6 +16,7 @@ import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upk
 import { MEALS, visibleMeals } from '../data/meals.js';
 import { nudge as gameNudge } from './game.js';
 import { emptyDay } from '../state/defaults.js';
+import { alcoholOn, alcoholWeek, drinkLimit, isDrink } from './alcohol.js';
 import { activeHabits, dayTotals, goalProgress, habitDue, habitStatus, habitStreak, readiness, streak, targets, tasksOn, workoutsOn, finishedWorkouts } from '../state/derive.js';
 
 export const APKEY = 'autopilot';
@@ -49,12 +50,15 @@ export const RULES = [
   ['expired', 'food', 'tip', 'Clear expired food', 'One tap removes expired pantry items.'],
   ['tonight', 'food', 'tip', 'Tonight’s dinner', 'Shows what you planned to cook today.'],
   ['thaw', 'food', 'tip', 'Thaw reminder', 'The day before, reminds you to move frozen meat for a planned meal to the fridge.'],
+  ['drinkLimit', 'food', 'tip', 'Weekly drink limit', 'Lets you know at 80% of your weekly drink limit and when you go over it.'],
+  ['drinkWater', 'food', 'tip', 'Water between drinks', 'After 2 drinks in a day, one tap adds 16 oz of water.'],
   ['planDinners', 'food', 'tip', 'Plan dinners for me', 'When the next 3 days have no meals planned, one tap fills them from what’s in your pantry.'],
   // ---------- body ----------
   ['weighIn', 'body', 'tip', 'Weigh-in reminder', 'In the morning, if you haven’t logged weight in a week.'],
   ['healthSync', 'body', 'tip', 'Sync Apple Health', 'After noon, if no steps or sleep are logged today.'],
   ['workout', 'body', 'tip', 'Time to train', 'After 3 days off when you’re recovered.'],
   ['lowReady', 'body', 'tip', 'Take it easy', 'Recovery ideas when readiness is low.'],
+  ['drinkMorning', 'body', 'tip', 'Morning after drinks', 'After 3 or more drinks yesterday: water first, and an easier workout if readiness is low.'],
   ['stall', 'body', 'tip', 'Weight stall', 'On a cut, flags 3 weeks with no change in your average weight.'],
   // ---------- mind ----------
   ['routineNow', 'mind', 'tip', 'Routine at the right time', 'Offers your morning routine before noon and your evening one after 7 PM.'],
@@ -220,7 +224,7 @@ const AUTO = {
     const counts = new Map();
     for (const k of lastNDays(14, today)) {
       for (const f of d.days[k]?.food || []) {
-        if (!f.name || !f.kcal) continue;
+        if (!f.name || !f.kcal || isDrink(f)) continue;
         const key = f.name.trim().toLowerCase();
         const c = counts.get(key) || { n: 0, f };
         c.n++;
@@ -622,6 +626,46 @@ export function tips(state, now = new Date()) {
       }
     }
   }
+  if (m.alcoholTracker !== false) {
+    const limit = drinkLimit(s);
+    const week = alcoholWeek(s, today);
+    if (limit > 0 && week.std >= limit * 0.8) {
+      const over = week.std > limit;
+      add('drinkLimit', {
+        // A new card when you cross from "close" to "over"; dismissing holds for the week.
+        id: `drinkLimit:${weekStartKey(today)}:${over ? 'over' : 'near'}`,
+        tone: over ? 'flare' : 'ember',
+        icon: 'Wine',
+        title: over ? `${fmtN(week.std)} drinks in 7 days, over your ${fmtN(limit)}` : `${fmtN(week.std)} of ${fmtN(limit)} drinks in the last 7 days`,
+        sub: over ? `${week.dry} alcohol-free ${week.dry === 1 ? 'day' : 'days'} this week. A couple more gets you back under.` : `${fmtN(limit - week.std)} left before your weekly limit.`,
+        weight: over ? 34 : 20,
+        actions: [{ label: 'See drinks', go: ['food', 'fuel'] }],
+      });
+    }
+    const a = alcoholOn(day);
+    if (a.std >= 2 && h >= 12)
+      add('drinkWater', {
+        id: `drinkWater:${today}:${Math.floor(a.std / 2)}`,
+        tone: 'signal',
+        icon: 'GlassWater',
+        title: `${fmtN(a.std)} drinks today`,
+        sub: 'A glass of water between drinks helps tomorrow’s sleep and energy.',
+        weight: 44,
+        actions: [{ label: '+16 oz water', primary: true, apply: (d) => { const x = d.days[today] || (d.days[today] = emptyDay()); x.waterOz = (x.waterOz || 0) + 16; }, done: 'Added 16 oz water' }],
+      });
+    const y = alcoholOn(s.days[addDays(today, -1)]);
+    if (y.std >= 3 && h >= 5 && h < 12) {
+      const r = readiness(s, today);
+      add('drinkMorning', {
+        tone: 'ember',
+        icon: 'Sunrise',
+        title: `${fmtN(y.std)} drinks last night`,
+        sub: m.fitbodWorkouts && r.score < 50 ? `Readiness is ${r.score}. Water and electrolytes first, and keep training light today.` : 'Alcohol cuts deep sleep. Start with water and electrolytes before coffee.',
+        weight: 46,
+        actions: [{ label: '+16 oz water', primary: true, apply: (d) => { const x = d.days[today] || (d.days[today] = emptyDay()); x.waterOz = (x.waterOz || 0) + 16; }, done: 'Added 16 oz water' }],
+      });
+    }
+  }
   if (m.fastingTimer && s.fasting?.active) {
     const hrs = (now.getTime() - new Date(s.fasting.active).getTime()) / 36e5;
     if (hrs >= s.fasting.goalHours)
@@ -1004,6 +1048,8 @@ export function daySummary(state, now = new Date()) {
 
 // ---------- helpers used by tip actions ----------
 
+const fmtN = (n) => String(Math.round(n * 10) / 10);
+
 function setIn(d, coll, id, fields) {
   const x = (d[coll] || []).find((y) => y.id === id);
   if (x) Object.assign(x, fields);
@@ -1062,11 +1108,11 @@ function usualFood(s, now) {
     return slot === 'breakfast' ? x >= 5 && x < 11 : slot === 'lunch' ? x >= 11 && x < 15 : x >= 17 && x < 21;
   };
   const today = todayKey();
-  if ((s.days[today]?.food || []).some((f) => inSlot(f.time))) return null;
+  if ((s.days[today]?.food || []).some((f) => inSlot(f.time) && !isDrink(f))) return null;
   const counts = new Map();
   for (const k of lastNDays(14, addDays(today, -1))) {
     for (const f of s.days[k]?.food || []) {
-      if (!inSlot(f.time) || !f.name || !f.kcal) continue;
+      if (!inSlot(f.time) || !f.name || !f.kcal || isDrink(f)) continue;
       const key = f.name.trim().toLowerCase();
       const c = counts.get(key) || { n: 0, f };
       c.n++;
