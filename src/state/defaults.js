@@ -200,6 +200,8 @@ export const defaultState = () => {
     grocery: [],
     recipes: [],
     hiddenMeals: [],
+    savedLibrary: [], // ids of recipe-library recipes saved to My recipes (the recipes themselves ship with the app)
+    prepSession: null, // { id, items: [{ id, servings }], createdAt, shopped, done: {} } the meal-prep session being planned
     pantry: [],
     staples: [],
     mealPlan: {},

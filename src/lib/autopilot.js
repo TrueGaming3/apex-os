@@ -13,7 +13,7 @@ import { makeTask, loadMinutes } from './tasks.js';
 import { addIngredientsToGrocery, groceryKey, guessAisle, isOut } from './kitchen.js';
 import { findInPantry, makePantryItem, missingStaples, restock, usablePantry, isStaple, isStapleItem } from './pantry.js';
 import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upkeepStatus, SLOTS } from './life.js';
-import { MEALS, visibleMeals } from '../data/meals.js';
+import { findRecipe, isLibraryId, myRecipes } from './recipes.js';
 import { nudge as gameNudge } from './game.js';
 import { emptyDay } from '../state/defaults.js';
 import { alcoholOn, alcoholWeek, drinkLimit, isDrink } from './alcohol.js';
@@ -99,8 +99,8 @@ const ap = (s) => s.autopilot || defaultAutopilot();
 export const ruleOn = (s, key) => !ap(s).off?.[key];
 const modOn = (s, k) => s.settings.enabledModules?.[k] !== false;
 const hour = (now) => now.getHours() + now.getMinutes() / 60;
-const allRecipes = (s) => [...(s.recipes || []), ...MEALS];
-const recipeById = (s, id) => allRecipes(s).find((r) => r.id === id) || null;
+// Library recipes resolve once the library file has loaded (a second after launch).
+const recipeById = (s, id) => findRecipe(s, id) || null;
 const planned = (s, k) => (s.mealPlan?.[k] || []).map((e) => ({ e, r: recipeById(s, e.recipeId) })).filter((x) => x.r);
 const MEAT = /chicken|beef|pork|turkey|steak|salmon|fish|shrimp|tuna|cod|tilapia|sausage|bacon|lamb|ground|mince|thigh|breast/i;
 
@@ -683,7 +683,7 @@ export function tips(state, now = new Date()) {
     const pantry = s.pantry || [];
     const soon = pantry.filter((p) => p.expires && daysBetween(today, p.expires) >= 0 && daysBetween(today, p.expires) <= 2);
     if (soon.length) {
-      const pool = [...(s.recipes || []), ...visibleMeals(s)].filter((r) => !isOut(r));
+      const pool = myRecipes(s).filter((r) => !isOut(r));
       const r = pool.find((x) => (x.ingredients || []).some((i) => soon.some((p) => findInPantry([p], i.item))));
       add('useSoon', {
         tone: 'ember',
@@ -735,7 +735,8 @@ export function tips(state, now = new Date()) {
       }
     }
     const next3 = [0, 1, 2].map((i) => addDays(today, i));
-    if (next3.every((k) => !planned(s, k).length)) {
+    // A library recipe still loading counts as planned, so this never fires by mistake.
+    if (next3.every((k) => !(s.mealPlan?.[k] || []).some((e) => recipeById(s, e.recipeId) || isLibraryId(e.recipeId)))) {
       add('planDinners', {
         id: `planDinners:${weekStartKey(today)}`,
         tone: 'signal',
@@ -1078,7 +1079,7 @@ function logMissed(d, key, ids) {
 export function planDinners(d, days) {
   const pantry = usablePantry(d.pantry || []);
   const recent = new Set(Object.values(d.mealPlan || {}).flat().map((e) => e.recipeId));
-  const pool = [...(d.recipes || []), ...visibleMeals(d)].filter((r) => !isOut(r) && r.prep !== 'quick' && (r.ingredients || []).length);
+  const pool = myRecipes(d).filter((r) => !isOut(r) && r.prep !== 'quick' && !(r.cats || []).some((c) => c === 'desserts' || c === 'snacks' || c === 'drinks' || c === 'breakfast') && (r.ingredients || []).length);
   const scored = pool
     .map((r) => {
       const ings = (r.ingredients || []).filter((i) => !i.have);

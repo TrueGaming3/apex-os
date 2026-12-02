@@ -16,6 +16,8 @@ import More from './tabs/More.jsx';
 import { Screen } from './tabs/Screens.jsx';
 import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
+import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
+import { loadLibrary } from './lib/recipes.js';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
 import { CalendarHost } from './components/Calendar.jsx';
@@ -150,6 +152,13 @@ function Shell() {
   const mods = state.settings.enabledModules;
   const pinOn = state.settings.pinEnabled && /^\d{4}$/.test(state.settings.pin || '');
   const [unlocked, setUnlocked] = useState(!pinOn);
+  // The 1000-recipe library is its own file. Load it once the app has
+  // settled, so meal plans and saved recipes that use it resolve, and so it
+  // is cached for offline use.
+  useEffect(() => {
+    const t = setTimeout(() => loadLibrary().catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, []);
   const hiddenAt = useRef(0);
   useLaunchLinks();
 
@@ -212,6 +221,8 @@ function Shell() {
       {ptr.indicator}
       {unlocked && <FloatingTimers />}
       {unlocked && <Dock cats={cats} nav={here} go={go} badges={badges} />}
+      {unlocked && <PrepHost />}
+      {unlocked && <LibraryHost />}
       {unlocked && <RecipeHost />}
       {unlocked && <PlanRecipeHost />}
       {unlocked && <TellHost />}

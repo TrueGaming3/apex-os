@@ -6,7 +6,7 @@ import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
-import { visibleMeals } from '../../data/meals.js';
+import { myRecipes, useLibrary } from '../../lib/recipes.js';
 import { LOCATIONS, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
 import { UNITS, fmtAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
@@ -682,6 +682,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
 
 function CookFromPantrySheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
+  const lib = useLibrary();
   const { go } = useUI();
   const pantry = usablePantry(state.pantry || []);
   const [wish, setWish] = useState('');
@@ -700,12 +701,15 @@ function CookFromPantrySheet({ open, onClose }) {
 
   const ready = useMemo(() => {
     if (!open) return [];
-    return [...(state.recipes || []), ...visibleMeals(state).filter((m) => m.prep !== 'out')]
+    // Your recipes first, then the whole recipe library.
+    const mine = myRecipes(state);
+    const ids = new Set(mine.map((r) => r.id));
+    return [...mine, ...(lib || []).filter((r) => !ids.has(r.id) && !r.cats.includes('drinks'))]
       .map((r) => ({ r, cov: recipeCoverage(r, pantry) }))
       .filter((x) => x.cov.have.length > 0 && x.cov.missing.length <= 3 && x.cov.pct >= 0.4)
       .sort((a, b) => a.cov.missing.length - b.cov.missing.length || b.cov.soon - a.cov.soon || b.cov.pct - a.cov.pct)
       .slice(0, 6);
-  }, [open, state.recipes, state.pantry, state.hiddenMeals]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, lib, state.recipes, state.pantry, state.hiddenMeals, state.savedLibrary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leftovers = pantry.filter((x) => x.leftover && x.nutrition).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9'));
   const eatLeftover = (x) => {

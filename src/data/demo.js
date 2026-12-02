@@ -198,8 +198,27 @@ export function loadDemo(d) {
     const { id, time, qty, source, ...ultra } = makeDrink(DRINKS[1]);
     d.favorites.push({ ...ultra, id: 'demo-fav2' });
   }
+  addKitchenDemo(d, today, tag);
   d.meta.demo = tag;
   return d;
+}
+
+// Recipe library and meal prep: a few saved library recipes, a Sunday-style
+// prep session (2 recipes, 9 portions) and two library dinners on the week
+// plan, so Kitchen › My recipes, Meal prep and This week all show the new parts.
+const DEMO_SAVED = ['lib-butter-basted-cast-iron-ribeye', 'lib-keto-egg-roll-in-a-bowl', 'lib-carnivore-smash-patties-with-butter', 'lib-meal-prep-breakfast-burritos'];
+function addKitchenDemo(d, today, tag) {
+  const already = new Set(d.savedLibrary || []);
+  tag.savedLibrary = DEMO_SAVED.filter((id) => !already.has(id));
+  d.savedLibrary = [...tag.savedLibrary, ...(d.savedLibrary || [])];
+  if (!d.prepSession?.items?.length) {
+    d.prepSession = { id: 'demo-prep', items: [{ id: 'lib-teriyaki-chicken-meal-prep-bowls', servings: 4 }, { id: 'lib-chipotle-style-chicken-burrito-bowl-meal-prep', servings: 5 }], createdAt: new Date().toISOString(), shopped: false, demo: true };
+  }
+  d.mealPlan = d.mealPlan || {};
+  [[1, 'lib-keto-chili-no-beans', 6], [3, 'lib-butter-basted-cast-iron-ribeye', 2]].forEach(([n, recipeId, servings]) => {
+    const k = addDays(today, n);
+    if (!(d.mealPlan[k] || []).length) d.mealPlan[k] = [{ id: `demo-mp-${k}`, recipeId, servings }];
+  });
 }
 
 export function removeDemo(d) {
@@ -230,6 +249,19 @@ export function removeDemo(d) {
   if (d.fitness) {
     for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
     if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
+  }
+  // Kitchen: only what the demo added. Recipes you saved yourself stay saved.
+  const savedByDemo = new Set(d.meta.demo?.savedLibrary || []);
+  d.savedLibrary = (d.savedLibrary || []).filter((id) => !savedByDemo.has(id));
+  if (d.prepSession?.demo) {
+    // Keep anything you added to the demo session yourself.
+    const demoIds = ['lib-teriyaki-chicken-meal-prep-bowls', 'lib-chipotle-style-chicken-burrito-bowl-meal-prep'];
+    const own = (d.prepSession.items || []).filter((i) => !demoIds.includes(i.id));
+    d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
+  }
+  for (const k of Object.keys(d.mealPlan || {})) {
+    d.mealPlan[k] = d.mealPlan[k].filter(notDemo);
+    if (!d.mealPlan[k].length) delete d.mealPlan[k];
   }
   d.meta.demo = null;
   return d;
