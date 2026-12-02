@@ -2,6 +2,15 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: All Apple Health logging in one shortcut
+**Changed**
+- Apple Watch workouts now come in through the same APEX Health Sync shortcut as steps, sleep, weight and calories. Its setup (Settings › Apple Health) has a new "Apple Watch workout" part that adds the last 2 hours of exercise minutes, distance and active energy to the same text (`&wmin=&wmi=&wkcal=`), and an optional automation that runs the shortcut after every Watch workout.
+- The separate "APEX Workout" automation guide in Log run or ride is replaced by a button that opens the Apple Health setup. Paste from Apple Watch reads the full Health text, so steps and sleep are saved too.
+- Under 10 exercise minutes isn't treated as a workout. Syncing again within 2 hours updates the same workout instead of adding a second one, and nothing is added when a workout was logged in APEX in that window (so a lift isn't counted as a run).
+
+**Data (backward compatible)**
+- No new stored fields. Old `APEX-WORKOUT:` lines and `workout=` params still import, so an automation built before today keeps working.
+
 ## 2026-12-02: Calorie target follows your day (rest vs training)
 **Added**
 - Food › Fuel: the calorie target now changes with the day. Rest days come in lower, training days higher, and a typical week averages out close to the old fixed target. A line under the calorie bar says why, for example "Rest day: 2,440 target (−190). Work out today and it goes up to about 2,710." or "Training day: 2,780 target (+150)". Tap it for the details.

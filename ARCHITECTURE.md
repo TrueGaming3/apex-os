@@ -112,7 +112,8 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Unsigned `.shortcut` files can't be imported on iOS, and signing needs a Mac signed into iCloud, so APEX can't generate the shortcut file itself.
 
 ## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
-- `parseWorkouts(text | URLSearchParams)` reads `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
+- One shortcut (APEX Health Sync) carries everything: `steps, weight, sleep, active_cal` plus `wmin, wmi, wkcal` (exercise minutes, walking+running miles and active energy summed over the last 2 hours). `parseWorkouts` turns `wmin >= 10` into one workout flagged `window: true`. `importWorkouts` merges a window workout into a health import that ended less than 2 hours earlier (keeps the bigger numbers) and skips it when anything was logged in APEX in that window or a workout is in progress.
+- `parseWorkouts(text | URLSearchParams)` also still reads the older `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
 - `importWorkouts(draft, list, source)` adds finished cardio workouts in the same shape as `makeRunWorkout` (lib/fitness.js), deduped by `healthId` or same exercise ending within 20 minutes.
 - `EffortHost` (mounted in `App.jsx`) shows the effort card for `needsEffort(state)` (cardio-only workouts from the last 48 h with `effort == null`), hidden during an active workout. It also hosts `CardioLogSheet`, opened with `openCardioLog()` (the `apex-log-cardio` event).
 

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { X, ClipboardPaste, Footprints } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
+import { useUI } from '../state/ui.jsx';
 import { Button, Sheet, NumInput, Chip, toast, cx } from './ui.jsx';
-import { CARDIO_KINDS, WORKOUT_PREFIX, WORKOUT_SHORTCUT_NAME, guessKind, importWorkouts, needsEffort, parseWorkouts } from '../lib/health.js';
+import { CARDIO_KINDS, WORKOUT_SHORTCUT_NAME, guessKind, importWorkouts, needsEffort, parseHealth, applyHealth } from '../lib/health.js';
 import { EFFORT_WORDS, DETAIL } from '../lib/muscles.js';
 import { muscleRecovery } from '../state/derive.js';
 import { getExercise } from '../data/exercises.js';
@@ -139,14 +140,15 @@ export function CardioLogSheet({ open, onClose }) {
   const paste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      const list = parseWorkouts(text);
+      // Same payload as the daily Health sync, so steps/sleep/etc. come along too.
+      const parsed = parseHealth(text);
+      const list = parsed.workouts;
       if (!list.length) {
-        toast(`Nothing to paste. Run the “${WORKOUT_SHORTCUT_NAME}” shortcut first, or fill it in below.`);
+        toast(parsed.has ? 'Synced your Health numbers, but there was no workout in the last 2 hours.' : `Nothing to paste. Run the “${WORKOUT_SHORTCUT_NAME}” shortcut first, or fill it in below.`);
+        if (parsed.has) updateMasterState((d) => applyHealth(d, parsed.values, parsed.date));
         return;
       }
-      updateMasterState((d) => {
-        importWorkouts(d, list);
-      });
+      updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, list));
       toast(`✅ Added ${list.length} Apple Watch workout${list.length > 1 ? 's' : ''}. Now rate how hard it was.`);
       onClose();
     } catch {
@@ -213,30 +215,30 @@ export function CardioLogSheet({ open, onClose }) {
         <button type="button" onClick={() => setHelp((x) => !x)} className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl bg-pill px-3.5 text-left text-foot font-semibold" aria-expanded={help}>
           <Footprints size={16} className="text-vital" aria-hidden /> {help ? 'Hide' : 'Set up'} automatic Apple Watch import
         </button>
-        {help && <WatchSetup />}
+        {help && <WatchSetup onGo={onClose} />}
       </div>
     </Sheet>
   );
 }
 
-function WatchSetup() {
-  const steps = [
-    <>Open <T>Shortcuts</T>, tap <T>Automation</T>, then <T>+</T>. Pick <T>Apple Watch Workout</T>, choose <T>Ends</T> and any workout type, and set it to <T>Run Immediately</T>.</>,
-    <>Tap <T>New Blank Automation</T>. Add <T>Find Health Samples</T>, type <T>Exercise Minutes</T>, filter <T>Start Date is in the last 2 hours</T>. Add <T>Calculate Statistics</T> set to <T>Sum</T>, then <T>Set Variable</T> named <T>Minutes</T>.</>,
-    <>Do the same with <T>Walking + Running Distance</T> (or <T>Cycling Distance</T> for rides) into a variable named <T>Miles</T>, and <T>Active Energy</T> into <T>Cal</T>.</>,
-    <>Add a <T>Text</T> action and type: <T>{WORKOUT_PREFIX}: min=</T>Minutes<T>&amp;mi=</T>Miles<T>&amp;kcal=</T>Cal (tap each variable in the bar above the keyboard).</>,
-    <>Add <T>Copy to Clipboard</T>, then <T>Show Notification</T> with the text “Workout copied. Open APEX and tap Paste.”</>,
-    <>After your next watch workout, open APEX, go to Train and tap <T>Log run or ride</T>, then <T>Paste from Apple Watch</T>. APEX asks how hard it was and updates your legs.</>,
-  ];
+// Watch workouts ride along in the one APEX Health Sync shortcut; the steps
+// live in Settings › Apple Health so there's a single guide to follow.
+function WatchSetup({ onGo }) {
+  const { go } = useUI();
   return (
-    <ol className="space-y-2.5">
-      {steps.map((t, i) => (
-        <li key={i} className="flex gap-3">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-vital/15 font-round text-foot font-bold tabular-nums text-vital">{i + 1}</span>
-          <p className="pt-0.5 text-sub text-label2">{t}</p>
-        </li>
-      ))}
-      <li className="text-cap text-label3">Action names can differ a little between iOS versions; if one doesn&rsquo;t match, search its first word. If your workout type isn&rsquo;t in the line, APEX guesses from your pace and lets you fix it with one tap.</li>
-    </ol>
+    <div className="space-y-2.5 rounded-2xl bg-pill p-3">
+      <p className="text-sub text-label2">
+        Your Apple Watch workouts come in with the same <T>{WORKOUT_SHORTCUT_NAME}</T> shortcut as your steps and sleep. Its setup has an <T>Apple Watch workout</T> part, plus an optional automation that runs it after every workout.
+      </p>
+      <Button
+        full
+        onClick={() => {
+          onGo?.();
+          go('more', 'health');
+        }}
+      >
+        Open the Apple Health setup
+      </Button>
+    </div>
   );
 }
