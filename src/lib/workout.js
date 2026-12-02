@@ -175,11 +175,19 @@ export function targetFor(state, ex, goal, gym) {
   const topW = Math.max(...weights);
   const atTop = last.sets.filter((s) => (Number(s.weight) || 0) === topW);
   const allHitTop = atTop.length >= Math.min(2, last.sets.length) && atTop.every((s) => (Number(s.reps) || 0) >= hi);
+  // How the top sets felt last time steers the jump.
+  const feels = atTop.map((s) => s.feel).filter(Boolean);
+  const allEasy = feels.length && feels.every((f) => f === 'easy');
+  const allOut = feels.length && feels.every((f) => f === 'max');
   if (allHitTop) {
-    const w = roundLoad(topW + increment(ex, gym), ex, gym);
+    const jump = allEasy ? increment(ex, gym) * 2 : increment(ex, gym);
+    const w = roundLoad(topW + jump, ex, gym);
+    if (allEasy) return { weight: w, reps: lo, note: `${hi} reps felt easy at ${topW}. Move up to ${w}. You earned the big jump.`, progressed: true };
     return { weight: w, reps: lo, note: `You hit ${hi} reps on every set at ${topW}. Move up to ${w} and build back up to ${hi}.`, progressed: true };
   }
   const minReps = Math.min(...atTop.map((s) => Number(s.reps) || 0));
+  if (allOut && minReps < lo) return { weight: topW, reps: lo, note: `Last time at ${topW} was all-out. Same weight today: own ${lo} clean reps and it gets easier from here.` };
+  if (allEasy) return { weight: topW, reps: clamp(minReps + 2, lo, hi), note: `${topW} felt easy last time. Go for 2 more reps per set; ${hi} on every set unlocks the next weight.` };
   return { weight: topW, reps: clamp(minReps + 1, lo, hi), note: `Stay at ${topW}. Add a rep per set until every set hits ${hi}, then go up.` };
 }
 

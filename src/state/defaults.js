@@ -159,6 +159,7 @@ export const defaultState = () => {
       sessionMinutes: 50,
       expressMode: false,
       warmups: true,
+      askSetFeel: true,
       mobility: false,
       autoGym: false,
       siriShortcut: false,

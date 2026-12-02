@@ -3,6 +3,8 @@ import { Search, Star, Ban, Plus, Video, ExternalLink, SkipForward, Trophy, Chec
 import { useStore } from '../../state/store.jsx';
 import { Sheet, Button, IconBtn, Field, TextInput, TextArea, Toggle, Chip, Segmented, Empty, Select, toast, cx } from '../../components/ui.jsx';
 import { Mannequin } from '../../components/Mannequin.jsx';
+import { TargetMap } from '../../components/BodyMap.jsx';
+import { DETAIL, detailFor } from '../../lib/muscles.js';
 import { LineChart } from '../../components/charts.jsx';
 import { MUSCLES, allExercises, getExercise, isAvailable } from '../../data/exercises.js';
 import { EQUIPMENT } from '../../data/gyms.js';
@@ -126,6 +128,17 @@ export function ExerciseSheet({ ex, onClose, onPick }) {
 
         <div className="rounded-[20px] bg-pill p-2">
           <Mannequin ex={ex} />
+        </div>
+
+        <div className="rounded-[20px] bg-pill p-3">
+          <p className="mb-2 text-foot font-semibold text-label2">Muscles it works</p>
+          <TargetMap work={detailFor(ex)} height={150} />
+          <p className="mt-2 text-cap text-label2">
+            {detailFor(ex)
+              .sort((a, b) => b.w - a.w)
+              .map(({ m, w }) => `${DETAIL[m].label}${w >= 1 ? '' : ' (helper)'}`)
+              .join(', ')}
+          </p>
         </div>
 
         <Segmented
