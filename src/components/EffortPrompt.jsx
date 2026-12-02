@@ -3,7 +3,7 @@ import { X, ClipboardPaste, Footprints } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Button, Sheet, NumInput, Chip, toast, cx } from './ui.jsx';
-import { CARDIO_KINDS, WORKOUT_SHORTCUT_NAME, guessKind, importWorkouts, needsEffort, parseHealth, applyHealth } from '../lib/health.js';
+import { CARDIO_KINDS, WORKOUT_SHORTCUT_NAME, guessKind, importWorkouts, needsEffort, parseHealth, applyHealth, countNewWorkouts } from '../lib/health.js';
 import { EFFORT_WORDS, DETAIL } from '../lib/muscles.js';
 import { muscleRecovery } from '../state/derive.js';
 import { getExercise } from '../data/exercises.js';
@@ -143,13 +143,17 @@ export function CardioLogSheet({ open, onClose }) {
       // Same payload as the daily Health sync, so steps/sleep/etc. come along too.
       const parsed = parseHealth(text);
       const list = parsed.workouts;
-      if (!list.length) {
-        toast(parsed.has ? 'Synced your Health numbers, but there was no workout in the last 2 hours.' : `Nothing to paste. Run the “${WORKOUT_SHORTCUT_NAME}” shortcut first, or fill it in below.`);
-        if (parsed.has) updateMasterState((d) => applyHealth(d, parsed.values, parsed.date));
+      if (!parsed.has) {
+        toast(`Nothing to paste. Run the “${WORKOUT_SHORTCUT_NAME}” shortcut first, or fill it in below.`);
         return;
       }
+      const added = countNewWorkouts(state, list);
       updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, list));
-      toast(`✅ Added ${list.length} Apple Watch workout${list.length > 1 ? 's' : ''}. Now rate how hard it was.`);
+      if (!added) {
+        toast('Synced your Health numbers. No new workout: everything from today is already in APEX.');
+        return;
+      }
+      toast(`✅ Added ${added} Apple Watch workout${added > 1 ? 's' : ''}. Now rate how hard it was.`);
       onClose();
     } catch {
       toast('Paste was blocked. Allow pasting when iPhone asks.');

@@ -5,8 +5,9 @@ import { getExercise } from '../data/exercises.js';
 // Apple Health values arrive either as URL parameters
 // (?steps=&weight=&sleep=&active_cal=&wmin=&wmi=&wkcal=) or as the same text
 // copied to the clipboard by the one iOS Shortcut, APEX Health Sync. wmin/wmi/
-// wkcal are the last 2 hours of exercise minutes, distance and active energy:
-// that's the Apple Watch workout, when there was one (see parseWorkouts).
+// wkcal are exercise minutes, walking + running distance and active energy
+// summed over the last day (Shortcuts' filter has no hours option). APEX turns
+// the part not already logged into one "Watch workout" per day (importWorkouts).
 export const SHORTCUT_NAME = 'APEX Health Sync';
 
 export function parseHealth(input) {
@@ -107,10 +108,13 @@ export function healthShortcutURL() {
 // for shortcuts built before that.
 export const WORKOUT_PREFIX = 'APEX-WORKOUT';
 export const WORKOUT_SHORTCUT_NAME = SHORTCUT_NAME;
-// Fewer exercise minutes than this in the 2-hour window isn't a workout
-// (a brisk walk to the car still earns a few).
+// Fewer exercise minutes than this left over isn't a workout (a brisk walk to
+// the car still earns a few).
 export const WINDOW_MIN_MINUTES = 10;
-const WINDOW_MS = 2 * 36e5;
+const WINDOW_MS = 24 * 36e5; // the shortcut's "in the last 1 day"
+const t = (iso) => new Date(iso).getTime();
+const workoutMinutes = (w) => w.durationMin || (w.startedAt && w.endedAt ? Math.round((t(w.endedAt) - t(w.startedAt)) / 60000) : 0);
+const workoutMiles = (w) => (w.exercises || []).reduce((a, it) => a + (it.sets || []).reduce((b, st) => b + (st.done !== false && st.distance > 0 ? st.distance : 0), 0), 0);
 
 // Apple's workout type names -> exercise ids in data/exercises.js.
 export const CARDIO_KINDS = [
@@ -183,12 +187,13 @@ export function parseWorkouts(input) {
     const w = oneWorkout({ type, min, mi, kcal, end });
     if (w) out.push(w);
   }
-  // The single Health shortcut: last 2 hours of exercise minutes/distance/energy.
+  // The single Health shortcut: last day of exercise minutes/distance/energy.
+  // Filtered properly (what's already logged, under 10 min) in importWorkouts.
   const q = params || new URLSearchParams(text.replace(/^[^?]*\?/, '').replace(/[;\n]/g, '&'));
   const wmin = num(q.get('wmin'));
   if (wmin != null && (wmin > 600 ? wmin / 60 : wmin) >= WINDOW_MIN_MINUTES) {
     const w = oneWorkout({ type: q.get('wtype') || '', min: q.get('wmin'), mi: q.get('wmi'), kcal: q.get('wkcal') });
-    if (w) out.push({ ...w, window: true });
+    if (w) out.push({ ...w, window: true, guessed: true });
   }
   return out;
 }
@@ -201,26 +206,10 @@ export function importWorkouts(draft, list, source = 'health') {
   for (const x of list || []) {
     const endMs = new Date(x.end).getTime();
     const healthId = `${x.exId}:${x.end.slice(0, 16)}`;
-    // A 2-hour-window workout synced again later is the same session: keep the
-    // bigger numbers on the one already imported instead of adding another.
     if (x.window) {
-      const same = draft.workouts.find((w) => w.source === 'health' && w.endedAt && endMs - new Date(w.endedAt).getTime() >= 0 && endMs - new Date(w.endedAt).getTime() < WINDOW_MS);
-      if (same) {
-        const set = same.exercises?.[0]?.sets?.[0];
-        if (x.minutes > (same.durationMin || 0)) {
-          same.durationMin = x.minutes;
-          if (set) set.minutes = x.minutes;
-        }
-        if (x.miles != null && set && x.miles > (set.distance || 0)) set.distance = x.miles;
-        if (x.kcal != null && x.kcal > (same.kcal || 0)) {
-          same.kcal = x.kcal;
-          if (set) set.kcal = x.kcal;
-        }
-        continue;
-      }
-      // Anything logged in APEX in the last 2 hours (a lift, a run by hand) or a
-      // workout still going is where those minutes came from, so don't add one.
-      if (draft.activeWorkout || draft.workouts.some((w) => w.source !== 'health' && w.endedAt && Math.abs(endMs - new Date(w.endedAt).getTime()) < WINDOW_MS)) continue;
+      const id = importWindow(draft, x, endMs);
+      if (id) added.push(id);
+      continue;
     }
     const dup = draft.workouts.some(
       (w) =>
@@ -253,6 +242,73 @@ export function importWorkouts(draft, list, source = 'health') {
     added.push(id);
   }
   return added;
+}
+
+// The shortcut's day totals -> at most one "Watch workout" per day. Only the
+// exercise minutes that nothing else explains count: every workout that ended
+// in the 24 hours before this sync (lifts and runs logged in APEX, yesterday's
+// Watch workout, older imports) is subtracted first. Syncing again the same day
+// grows that day's entry instead of adding another. Kind is a guess from pace
+// (distance includes everyday walking), so the effort card lets J fix it, and
+// calories are left out because a day's active energy isn't the workout's.
+function importWindow(draft, x, endMs) {
+  if (draft.activeWorkout) return null; // those minutes are the workout in progress
+  const day = dateKey(new Date(endMs));
+  const mine = draft.workouts.find((w) => w.healthWindow && w.date === day);
+  const others = draft.workouts.filter((w) => w !== mine && w.endedAt && endMs - t(w.endedAt) >= -60000 && endMs - t(w.endedAt) < WINDOW_MS);
+  const minutes = Math.round(x.minutes - others.reduce((a, w) => a + workoutMinutes(w), 0));
+  if (minutes < WINDOW_MIN_MINUTES) return null;
+  let miles = x.miles != null ? Math.max(0, x.miles - others.reduce((a, w) => a + workoutMiles(w), 0)) : null;
+  if (!(miles > 0) || minutes / miles < 5 || minutes / miles > 25) miles = null; // not a believable pace
+  else miles = Math.round(miles * 100) / 100;
+  const exId = miles ? guessKind('', minutes, miles) : 'walk';
+  if (mine) {
+    if (minutes <= (mine.durationMin || 0)) return null;
+    const it = mine.exercises?.[0];
+    const set = it?.sets?.[0];
+    mine.durationMin = minutes;
+    mine.startedAt = new Date(t(mine.endedAt) - minutes * 60000).toISOString();
+    if (set) {
+      set.minutes = minutes;
+      set.distance = miles;
+    }
+    if (it && mine.kindGuessed) {
+      it.exId = exId;
+      mine.title = getExercise(exId, draft.customExercises)?.name || mine.title;
+    }
+    return null;
+  }
+  const id = uid();
+  const ex = getExercise(exId, draft.customExercises);
+  draft.workouts.push({
+    id,
+    date: day,
+    startedAt: new Date(endMs - minutes * 60000).toISOString(),
+    endedAt: new Date(endMs).toISOString(),
+    gymId: null,
+    splitDay: 'cardio',
+    goal: draft.settings.trainingGoal,
+    title: ex?.name || 'Cardio',
+    exercises: [{ uid: uid(), exId, rest: 0, note: '', group: null, sets: [{ id: uid(), type: 'working', done: true, minutes, distance: miles, kcal: null }] }],
+    notes: '',
+    prCount: 0,
+    durationMin: minutes,
+    kcal: null,
+    source: 'health',
+    healthId: `window:${day}`,
+    healthWindow: true,
+    effort: null,
+    kindGuessed: true,
+  });
+  return id;
+}
+
+// How many workouts a paste would really add (day totals already logged, or
+// under 10 minutes once lifts are taken off, add none). For toasts.
+export function countNewWorkouts(state, list) {
+  if (!list?.length) return 0;
+  const copy = structuredClone({ workouts: state.workouts || [], customExercises: state.customExercises || [], settings: state.settings || {}, activeWorkout: state.activeWorkout || null });
+  return importWorkouts(copy, list).length;
 }
 
 // Finished cardio sessions from the last two days still waiting for "how hard".
