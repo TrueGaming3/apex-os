@@ -12,22 +12,18 @@ import { openTell } from './TellApex.jsx';
 import { openRecipe } from '../tabs/horizons/Pantry.jsx';
 import { runHealthShortcut } from '../lib/health.js';
 import { GROUPS, RULES, previewAutopilot, runAutopilot, tips, undoEntry, ruleOn } from '../lib/autopilot.js';
-import { addDays, relDay, shareOrDownload, todayKey } from '../lib/util.js';
+import { shareBackup } from '../lib/backup.js';
+import { addDays, relDay, todayKey } from '../lib/util.js';
 
 const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck };
 const TONE = { signal: '#0A84FF', vital: '#30D158', ember: '#FF9F0A', flare: '#FF453A' };
 
-// ---------- backup without secrets ----------
+// ---------- backup without secrets (keys and PIN are stripped by shareBackup) ----------
 
-export async function saveBackup(state, updateMasterState) {
-  const copy = structuredClone(state);
-  copy.settings = { ...copy.settings, apiKey: '', usdaKey: '', pin: '', pinEnabled: false };
-  const r = await shareOrDownload(`apex-os-backup-${todayKey()}.json`, JSON.stringify(copy), 'application/json');
-  if (r === 'cancelled') return;
-  updateMasterState((d) => {
-    d.meta.lastBackup = new Date().toISOString();
-  });
-  toast(r === 'shared' ? 'Backup saved. Pick iCloud Drive to keep it safe.' : 'Backup downloaded. Move it to iCloud Drive from Files.');
+async function saveBackup(state, updateMasterState) {
+  const r = await shareBackup(state, updateMasterState);
+  if (r === 'shared') toast('Backup saved. Pick iCloud Drive to keep it safe.');
+  if (r === 'downloaded') toast('Backup downloaded. Move it to iCloud Drive from Files.');
 }
 
 // ---------- runs the auto rules on open, on return, and every 10 minutes ----------

@@ -2,6 +2,23 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Autopilot (50 automations)
+**Added**
+- Autopilot runs when APEX opens, when you come back after 10 minutes, and every 10 minutes while it's open. Each change shows in Settings › Autopilot with its own Undo, and a toast says what it did.
+- Things it does on its own (each can be switched off): moves unfinished tasks to today; folds missed repeats into one copy today; adds a Sunday "Weekly review" task; restocks always-in-stock items; shops for meals planned in the next 7 days (skipping pantry items and spices); merges duplicate grocery lines; moves checked-off groceries into the pantry after 3 hours; saves foods you log 3 times in two weeks as favorites; ends a running fast (1h+) when you log food; adds "Refill …" when a medicine runs low; adds a gift task a week before a birthday; adds a renewal task 2 weeks out; bundles 2+ overdue chores into one Saturday task (Thursday and Friday); marks a book finished at its last page; resets a finished checklist the next day.
+- Home has a "For you" card of suggestions with one-tap actions: tasks you keep pushing, pick my top 3, old inbox, overbooked day, evening wrap-up, goals running behind, often-bought items as staples, log your usual, protein catch-up, fasting goal reached, use soon, clear expired food, tonight's dinner, thaw reminder, plan 3 dinners, weigh-in, Health sync, time to train, low readiness, weight stall on a cut, routine at the right time, streak guard, habit too hard, raise the bar, low days, stressed, sleep debt, wind-down, fill in yesterday's mood, missed doses, did you wish them happy birthday, start the next book, reading nudge and a weekly backup. Tap × for "not today", or hold a card to turn that kind of tip off.
+- A one-line summary of your day under the greeting.
+- Settings › Autopilot: a switch for each of the 50 rules, the activity log with Undo, Run now and Bring back tips.
+
+**Changed**
+- Meal plan "Shop" skips meals Autopilot already shopped for, so nothing is added twice.
+- Logging food through Tell APEX also ends a running fast.
+
+**Data (backward compatible)**
+- New top-level `autopilot: { off, dismissed, once, log, lastRun, bought }`, filled in for older saves by the default merge. The log keeps at most 40 entries from the last 14 days, and dismissed tips are forgotten after 30 days.
+- New optional fields: `task.rolled` (times moved forward) and `task.source: 'autopilot'`, `grocery.checkedAt`, `mealPlan[day][].shopped`, `list.finishedOn`, `favorite.auto`, `fasting.log[].auto`. Nothing is renamed or removed.
+- The weekly backup reminder reads and sets `meta.lastBackup` through `shareBackup`, so backups never include API keys or the PIN.
+
 ## 2026-12-02: Safer storage
 **Added**
 - Your data now lives in the phone's app database (IndexedDB), which holds far more than the old ~5 MB limit. Your existing data is copied over and checked on first launch.

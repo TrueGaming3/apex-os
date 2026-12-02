@@ -296,3 +296,13 @@ More kitchen tools (requested 2026-12-01)
 - [x] Q7 Tap the screen you're already on in the bottom bar to scroll to the top
 - [x] Q8 Flick a message banner up or sideways to put it away
 - [~] Q9 Haptic taps on toggles, check-offs, swipes and holds *(needs an iPhone on iOS 18 or later)*
+
+## S. Autopilot (requested 2026-12-02)
+`[x]` means checked in a browser at iPhone width with seeded data on 2026-12-02. `[~]` needs real days of use to see.
+- [x] S1 Rollover, missed-repeat folding, refill, gift and renewal tasks, staples, meal-plan shopping, grocery merge, bought-to-pantry, auto favorites, book finish and checklist reset all fire on open and show in the Autopilot log
+- [x] S2 Undo on a log entry puts back only that change, and the rule waits until tomorrow
+- [x] S3 Logging food ends a fast that's been running at least an hour
+- [x] S4 "For you" card with one-tap actions, Not today, Show more, and hold to turn a tip off
+- [x] S5 Settings › Autopilot: 50 switches, log, Run now, Bring back tips
+- [~] S6 Time-of-day tips (top 3, routines, wrap-up, wind-down, protein) at the right hours on the phone
+- [~] S7 Weekly review task on a Sunday, chore bundle on Thursday or Friday

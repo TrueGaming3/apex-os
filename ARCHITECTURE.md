@@ -40,3 +40,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `haptic(kind)`: `navigator.vibrate` where it exists, otherwise the iOS 18 switch-checkbox tap; silent elsewhere.
 - `Sheet` (in `ui.jsx`) closes on a downward drag, using touch events so the drag can take over from the content's scroll at the top. Add `data-no-sheet-drag` to opt an element out.
 - `useEdgeSwipeBack` and `usePullToRefresh` are wired in `App.jsx`. Both stand down while a sheet or menu is open; pull to refresh also waits out running timers and workouts. Add `data-no-pull` to opt out.
+
+## Autopilot (`lib/autopilot.js`, `components/Autopilot.jsx`)
+- `RULES` lists all 50 rules with a key, group, kind and wording for Settings. `autopilot.off[key] = true` turns one off; new rules are on by default.
+- **Auto rules** (`AUTO`, run in `AUTO_ORDER` by `runAutopilot(draft)`) change data. Each returns `{ text, undo }`, where `undo` is a short list of id-based steps (`taskDate`, `remove`, `restore`, `groceryBack`, `planShopped`, `book`, `listDone`, `fast`, `once`, `set`). `undoEntry(draft, entry)` replays them in reverse, touching only those items, and rests that rule until tomorrow so it doesn't redo the change. Rules must be idempotent; one-time work is keyed in `autopilot.once`.
+- `AutopilotHost` (mounted in `App.jsx`) runs `previewAutopilot` on a copy first and only writes when something would change. It runs on open, after 10 minutes in the background, and every 10 minutes.
+- **Tips** come from `tips(state)`: cards with actions. An action is `apply(draft)` (runs through `withUndo`), `logFood`, `recipe`, `go: [cat, sub]`, `href`, or `fn` (`health`, `backup`, `tell`). Dismissed tip ids live in `autopilot.dismissed` with the date; ids include a date or week so they come back when relevant.
+- Hooks in other files: `endFastOnFood(draft)` is called from `addFoodItems` and Tell APEX; `markBought(draft, item)` from the grocery check-off; `daySummary(state)` on Home.
+- Adding a rule: add a line to `RULES`, then either a function in `AUTO` plus its key in `AUTO_ORDER`, or a block in `tips()` that calls `add(key, {...})`.
