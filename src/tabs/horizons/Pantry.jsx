@@ -4,6 +4,7 @@ import { Package, ScanBarcode, Plus, X, Camera, Keyboard, Refrigerator, Snowflak
 import { useStore, getDay } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
 import { visibleMeals } from '../../data/meals.js';
 import { LOCATIONS, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
@@ -91,10 +92,24 @@ export function PantryCard() {
 }
 
 function PantryRow({ p, onOpen }) {
+  const { updateMasterState } = useStore();
   const s = useByStatus(p.expires);
   const amount = fmtAmount(p.qty, p.unit, { tidyUp: true });
+  const usedUp = () =>
+    withUndo(updateMasterState, `Used up ${p.name}`, (d) => {
+      d.pantry = d.pantry.filter((x) => x.id !== p.id);
+      restock(d, p.item || p.name, p.aisle);
+    });
   return (
-    <li>
+    <SwipeRow
+      title={p.name}
+      onEdit={onOpen}
+      onDelete={() => withUndo(updateMasterState, `Removed ${p.name}`, (d) => {
+        d.pantry = d.pantry.filter((x) => x.id !== p.id);
+      })}
+      deleteLabel="Remove"
+      actions={[{ label: 'Used up', icon: CircleCheck, color: '#636366', onClick: usedUp }]}
+    >
       <button type="button" onClick={onOpen} className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-pill px-3.5 py-2 text-left active:opacity-80">
         {p.image ? <img src={p.image} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain" loading="lazy" /> : null}
         <span className="min-w-0 flex-1">
@@ -107,7 +122,7 @@ function PantryRow({ p, onOpen }) {
         {s && s.days <= 7 && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-cap font-semibold', TONE[s.tone])}>{s.days < 0 ? 'Expired' : s.days === 0 ? 'Today' : `${s.days}d`}</span>}
         <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
       </button>
-    </li>
+    </SwipeRow>
   );
 }
 

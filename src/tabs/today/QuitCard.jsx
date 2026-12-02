@@ -3,6 +3,7 @@ import { ShieldCheck, Plus, RotateCcw, Trash2, Sparkles } from 'lucide-react';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
 import { Card, CardHeader, IconBtn, Button, Sheet, Field, TextInput, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { iconFor, QUIT_ICON_CHOICES } from '../../components/icons.js';
 import { todayKey, uid } from '../../lib/util.js';
 
@@ -46,7 +47,7 @@ export function QuitCard() {
             const c = cleanFor(ms);
             const best = cleanFor(Math.max(b.bestMs || 0, ms));
             return (
-              <li key={b.id} className="rounded-[20px] bg-pill p-3">
+              <SwipeRow key={b.id} title={b.name} innerClassName="rounded-[20px] bg-pill p-3" onDelete={async () => (await confirmAsk({ title: `Stop tracking ${b.name}?`, message: 'This removes the tracker and its streak history.', confirm: 'Remove', danger: true })) && withUndo(updateMasterState, `Stopped tracking ${b.name}`, (d) => { d.badHabits = d.badHabits.filter((y) => y.id !== b.id); })} onEdit={() => setEdit(b)} menu={[{ label: 'I have an urge', icon: Sparkles, onClick: () => setUrge(b) }, { label: 'Reset streak', icon: RotateCcw, onClick: () => reset(b) }]}>
                 <div className="flex items-center gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-vital/15 text-vital">
                     <Icon size={18} aria-hidden />
@@ -72,7 +73,7 @@ export function QuitCard() {
                     Reset
                   </Button>
                 </div>
-              </li>
+              </SwipeRow>
             );
           })}
         </ul>

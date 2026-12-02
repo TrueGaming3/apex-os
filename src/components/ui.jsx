@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Check, ChevronRight } from 'lucide-react';
+import { haptic, sheetOpened } from './gestures.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 export { cx };
@@ -90,7 +91,10 @@ export function Toggle({ checked, onChange, label, disabled }) {
       aria-checked={!!checked}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        haptic();
+        onChange(!checked);
+      }}
       className="relative inline-flex h-11 w-[60px] shrink-0 items-center justify-center disabled:opacity-40"
     >
       <span className={cx('relative h-[31px] w-[51px] rounded-full transition-colors duration-200', checked ? 'bg-vital' : 'bg-white/[0.16]')}>
@@ -116,7 +120,10 @@ export function Segmented({ options, value, onChange, label, size = 'md' }) {
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
+          onClick={() => {
+            if (o.value !== value) haptic();
+            onChange(o.value);
+          }}
           className={cx('relative z-10 min-h-[40px] truncate rounded-full px-2 font-semibold transition-colors', size === 'sm' ? 'text-cap' : 'text-foot', o.value === value ? 'text-white' : 'text-label2')}
         >
           {o.label}
@@ -283,7 +290,16 @@ export function Row({ children, onClick, className = '', chevron }) {
 
 export function CheckCircle({ done, onClick, label, color = '#30D158' }) {
   return (
-    <button type="button" aria-label={label} aria-pressed={done} onClick={onClick} className="grid h-11 w-11 shrink-0 place-items-center">
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={done}
+      onClick={(e) => {
+        haptic(done ? 'light' : 'success');
+        onClick?.(e);
+      }}
+      className="grid h-11 w-11 shrink-0 place-items-center"
+    >
       <span className="grid h-7 w-7 place-items-center rounded-full border-2 transition-colors" style={{ borderColor: done ? color : 'rgba(255,255,255,0.3)', background: done ? color : 'transparent' }}>
         {done && <Check size={16} strokeWidth={3} className="animate-[pop_.3s_ease-out] text-black" aria-hidden />}
       </span>
@@ -293,38 +309,171 @@ export function CheckCircle({ done, onClick, label, color = '#30D158' }) {
 
 // ---------- sheet ----------
 
+// Bottom sheet. Drag it down by the handle or title (or from anywhere once
+// its content is scrolled to the top) to dismiss, like iPhone sheets. It
+// slides away when closed by any route.
 export function Sheet({ open, onClose, title, children, footer }) {
+  const [mounted, setMounted] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  const [dy, setDy] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const last = useRef({ title, children, footer });
+  if (open) last.current = { title, children, footer };
+  const panel = useRef(null);
+  const scroller = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
-    window.addEventListener('keydown', onKey);
+    if (open) {
+      setMounted(true);
+      setLeaving(false);
+      setDy(0);
+      return undefined;
+    }
+    if (!mounted) return undefined;
+    setLeaving(true);
+    const t = setTimeout(() => {
+      setMounted(false);
+      setLeaving(false);
+      setDy(0);
+    }, 280);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const live = open || mounted;
+  useEffect(() => {
+    if (!live) return undefined;
+    const done = sheetOpened();
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
+      done();
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
-  if (!open) return null;
+  }, [live]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === 'Escape' && closeRef.current?.();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  // Drag to dismiss. Touch events (not pointer events) so a downward drag can
+  // take over from the content's own scrolling once it's at the top.
+  useEffect(() => {
+    const el = panel.current;
+    if (!el || !open) return undefined;
+    let s = null;
+    const start = (y, x, target, t) => {
+      if (target.closest('input[type=range], [data-no-sheet-drag], [data-apex-menu]')) return;
+      const grab = !!target.closest('[data-sheet-grab]');
+      s = { y0: y, x0: x, grab, drag: false, lastY: y, lastT: t, v: 0, top: (scroller.current?.scrollTop || 0) <= 0 };
+    };
+    const move = (y, x, t, e) => {
+      if (!s) return;
+      const d = y - s.y0;
+      if (!s.drag) {
+        if (Math.abs(x - s.x0) > 10 && Math.abs(x - s.x0) > Math.abs(d)) {
+          s = null;
+          return;
+        }
+        if (d > 6 && (s.grab || (scroller.current?.scrollTop || 0) <= 0)) {
+          s.drag = true;
+          s.y0 = y;
+          setDragging(true);
+          document.activeElement?.blur?.();
+        } else if (Math.abs(d) > 6) {
+          s = null;
+          return;
+        } else return;
+      }
+      if (e?.cancelable) e.preventDefault();
+      const dd = y - s.y0;
+      const dt = Math.max(1, t - s.lastT);
+      s.v = (y - s.lastY) / dt;
+      s.lastY = y;
+      s.lastT = t;
+      setDy(dd > 0 ? dd : dd * 0.2);
+    };
+    const end = () => {
+      if (!s) return;
+      const was = s;
+      s = null;
+      if (!was.drag) return;
+      setDragging(false);
+      const h = el.offsetHeight || 600;
+      const cur = was.lastY - was.y0;
+      if (cur > Math.min(140, h * 0.3) || (was.v > 0.55 && cur > 30)) {
+        haptic();
+        closeRef.current?.();
+      } else setDy(0);
+    };
+    const ts = (e) => e.touches.length === 1 && start(e.touches[0].clientY, e.touches[0].clientX, e.target, e.timeStamp);
+    const tm = (e) => move(e.touches[0].clientY, e.touches[0].clientX, e.timeStamp, e);
+    const md = (e) => {
+      if (e.button === 0 && e.target.closest('[data-sheet-grab]')) {
+        start(e.clientY, e.clientX, e.target, e.timeStamp);
+        const mm = (ev) => move(ev.clientY, ev.clientX, ev.timeStamp, ev);
+        const mu = () => {
+          end();
+          window.removeEventListener('mousemove', mm);
+          window.removeEventListener('mouseup', mu);
+        };
+        window.addEventListener('mousemove', mm);
+        window.addEventListener('mouseup', mu);
+      }
+    };
+    el.addEventListener('touchstart', ts, { passive: true });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('mousedown', md);
+    return () => {
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('mousedown', md);
+    };
+  }, [open, mounted]);
+
+  if (!live) return null;
+  const c = open ? { title, children, footer } : last.current;
+  const out = leaving || !open;
+  const h = panel.current?.offsetHeight || 800;
+  const fade = out ? 0 : Math.max(0, 1 - dy / h);
   return createPortal(
-    <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 animate-[fade-in_.2s_ease-out] bg-black/60" onClick={onClose} aria-hidden />
+    <div className={cx('fixed inset-0 z-50', out && 'pointer-events-none')}>
+      <div className="absolute inset-0 animate-[fade-in_.2s_ease-out] bg-black/60" style={{ opacity: fade, transition: dragging ? 'none' : 'opacity .28s ease' }} onClick={onClose} aria-hidden />
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={c.title}
         className="liquid-glass absolute inset-x-0 bottom-0 mx-auto flex max-w-[430px] animate-[sheet-up_.34s_cubic-bezier(.2,.9,.25,1)] flex-col rounded-b-none rounded-t-[28px] bg-[rgba(20,20,26,0.82)]"
-        style={{ maxHeight: '92dvh', paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{
+          maxHeight: '92dvh',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+          transform: out ? 'translate3d(0,105%,0)' : dy ? `translate3d(0,${dy}px,0)` : undefined,
+          transition: dragging ? 'none' : 'transform .28s cubic-bezier(.2,.9,.25,1)',
+        }}
       >
-        <div className="flex justify-center pt-2" aria-hidden>
-          <div className="h-[5px] w-9 rounded-full bg-white/25" />
+        <div data-sheet-grab className="cursor-grab touch-none">
+          <div className="flex justify-center pb-1 pt-2" aria-hidden>
+            <div className="h-[5px] w-9 rounded-full bg-white/25" />
+          </div>
+          <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-1">
+            <h2 className="line-clamp-2 text-headline">{c.title}</h2>
+            <IconBtn icon={X} label="Close" onClick={onClose} />
+          </header>
         </div>
-        <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-1">
-          <h2 className="line-clamp-2 text-headline">{title}</h2>
-          <IconBtn icon={X} label="Close" onClick={onClose} />
-        </header>
-        <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
-        {footer && <div className="border-t border-white/10 px-5 pb-3 pt-3">{footer}</div>}
+        <div ref={scroller} className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
+          {c.children}
+        </div>
+        {c.footer && <div className="border-t border-white/10 px-5 pb-3 pt-3">{c.footer}</div>}
       </div>
     </div>,
     document.body,
@@ -352,18 +501,58 @@ export function ToastHost() {
   return createPortal(
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] mx-auto flex max-w-[430px] flex-col gap-2 px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 10px)' }} aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} className="liquid-glass pointer-events-auto flex animate-[toast-in_.3s_ease-out] items-center gap-3 bg-[rgba(24,24,30,0.7)] px-4 py-3">
-          <p className="flex-1 text-sub">{t.message}</p>
-          {t.action && (
-            <Button size="sm" variant="primary" onClick={() => { t.action.onClick(); setItems((xs) => xs.filter((x) => x.id !== t.id)); }}>
-              {t.action.label}
-            </Button>
-          )}
-          {t.sticky && <IconBtn icon={X} label="Dismiss" onClick={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} />}
-        </div>
+        <ToastItem key={t.id} t={t} dismiss={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} />
       ))}
     </div>,
     document.body,
+  );
+}
+
+// Flick a toast up (or sideways) to put it away.
+function ToastItem({ t, dismiss }) {
+  const [off, setOff] = useState({ x: 0, y: 0 });
+  const [drag, setDrag] = useState(false);
+  const st = useRef(null);
+  return (
+    <div
+      className="liquid-glass pointer-events-auto flex animate-[toast-in_.3s_ease-out] items-center gap-3 bg-[rgba(24,24,30,0.7)] px-4 py-3"
+      style={{ transform: off.x || off.y ? `translate3d(${off.x}px,${Math.min(0, off.y)}px,0)` : undefined, opacity: 1 - Math.min(0.8, (Math.abs(off.x) + Math.max(0, -off.y)) / 200), transition: drag ? 'none' : 'transform .25s ease, opacity .25s ease', touchAction: 'none' }}
+      onPointerDown={(e) => {
+        if (e.target.closest('button')) return;
+        st.current = { x: e.clientX, y: e.clientY };
+        setDrag(true);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => st.current && setOff({ x: e.clientX - st.current.x, y: e.clientY - st.current.y })}
+      onPointerUp={() => {
+        st.current = null;
+        setDrag(false);
+        if (off.y < -24 || Math.abs(off.x) > 80) {
+          setOff({ x: Math.abs(off.x) > 80 ? Math.sign(off.x) * 500 : 0, y: off.y < -24 ? -160 : 0 });
+          setTimeout(dismiss, 200);
+        } else setOff({ x: 0, y: 0 });
+      }}
+      onPointerCancel={() => {
+        st.current = null;
+        setDrag(false);
+        setOff({ x: 0, y: 0 });
+      }}
+    >
+      <p className="flex-1 text-sub">{t.message}</p>
+      {t.action && (
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => {
+            t.action.onClick();
+            dismiss();
+          }}
+        >
+          {t.action.label}
+        </Button>
+      )}
+      {t.sticky && <IconBtn icon={X} label="Dismiss" onClick={dismiss} />}
+    </div>
   );
 }
 

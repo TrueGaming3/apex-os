@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, normalize } from './state/store.jsx';
 import { UIProvider, useUI } from './state/ui.jsx';
 import { Dock } from './components/Dock.jsx';
@@ -16,6 +16,8 @@ import { Screen } from './tabs/Screens.jsx';
 import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { TellHost } from './components/TellApex.jsx';
+import { MenuHost } from './components/gestures.jsx';
+import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 
 function Orbs() {
   return (
@@ -117,7 +119,7 @@ function useLaunchLinks() {
 
 function Shell() {
   const { state } = useStore();
-  const { nav, go } = useUI();
+  const { nav, go, rest, timers } = useUI();
   const mods = state.settings.enabledModules;
   const pinOn = state.settings.pinEnabled && /^\d{4}$/.test(state.settings.pin || '');
   const [unlocked, setUnlocked] = useState(!pinOn);
@@ -152,24 +154,41 @@ function Shell() {
     return b;
   }, [state]);
 
+  // Swipe in from the left edge to go back to Home; pull down to refresh.
+  const mainRef = useRef(null);
+  const goHome = useCallback(() => go('home'), [go]);
+  const backHint = useEdgeSwipeBack({ enabled: unlocked && here.cat !== 'home', onBack: goHome, mainRef });
+  const busyRef = useRef(false);
+  busyRef.current = !!rest || timers.length > 0 || !!state.activeWorkout;
+  const ptr = usePullToRefresh({
+    enabled: unlocked,
+    canRefresh: () => !busyRef.current,
+    onBlocked: () => toast('Not refreshing while a timer or workout is running.'),
+  });
+
   return (
     <>
       <Orbs />
-      <main className="relative z-10 mx-auto w-full max-w-[430px] px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 14px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 132px)' }}>
-        {unlocked && here.cat === 'home' && <Home />}
-        {unlocked && here.cat === 'more' && <More page={here.sub} />}
-        {unlocked && cat && (
-          <div key={`${cat.key}.${sub.key}`} className="space-y-4">
-            <h1 className="sr-only">{sub.title}</h1>
-            <Screen cat={cat.key} sub={sub.key} />
-          </div>
-        )}
+      <main ref={mainRef} className="relative z-10 mx-auto w-full max-w-[430px] px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 14px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 132px)' }}>
+        <div style={{ transform: ptr.pull ? `translate3d(0,${ptr.pull * 0.6}px,0)` : undefined, transition: ptr.pull && !ptr.busy ? 'none' : 'transform .3s cubic-bezier(.2,.9,.25,1)' }}>
+          {unlocked && here.cat === 'home' && <Home />}
+          {unlocked && here.cat === 'more' && <More page={here.sub} />}
+          {unlocked && cat && (
+            <div key={`${cat.key}.${sub.key}`} className="space-y-4">
+              <h1 className="sr-only">{sub.title}</h1>
+              <Screen cat={cat.key} sub={sub.key} />
+            </div>
+          )}
+        </div>
       </main>
+      {backHint}
+      {ptr.indicator}
       {unlocked && <FloatingTimers />}
       {unlocked && <Dock cats={cats} nav={here} go={go} badges={badges} />}
       {unlocked && <RecipeHost />}
       {unlocked && <PlanRecipeHost />}
       {unlocked && <TellHost />}
+      <MenuHost />
       <ToastHost />
       <ConfirmHost />
       <FlashHost />

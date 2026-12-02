@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Mountain, Plus, Minus, Target, Trash2, Link2 } from 'lucide-react';
+import { Mountain, Plus, Minus, Target, Trash2, Link2, Pencil } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { Holdable, withUndo } from '../../components/gestures.jsx';
 import { goalProgress, periodLeft } from '../../state/derive.js';
 import { daysBetween, fmt, fmtDay, periodRange, todayKey, uid } from '../../lib/util.js';
 
@@ -47,7 +48,16 @@ export function GoalBoard() {
             const p = goalProgress(state, g);
             const ahead = p.pct >= timePct - 0.05;
             return (
-              <div key={g.id} className="rounded-[20px] bg-pill p-3">
+              <Holdable
+                key={g.id}
+                className="rounded-[20px] bg-pill p-3"
+                title={g.title}
+                items={[
+                  { label: 'Edit goal', icon: Pencil, onClick: () => setEdit(g) },
+                  { label: 'Add linked task today', icon: Link2, onClick: () => quickTask(g) },
+                  { label: 'Delete', icon: Trash2, destructive: true, onClick: () => withUndo(updateMasterState, `Deleted “${g.title}”`, (d) => { d.goals = d.goals.filter((x) => x.id !== g.id); }) },
+                ]}
+              >
                 <div className="flex items-start gap-2">
                   <button type="button" onClick={() => setEdit(g)} className="min-h-[44px] min-w-0 flex-1 text-left">
                     <p className="text-sub font-semibold">{g.title}</p>
@@ -92,7 +102,7 @@ export function GoalBoard() {
                     Add linked task today
                   </Button>
                 </div>
-              </div>
+              </Holdable>
             );
           })
         ) : (

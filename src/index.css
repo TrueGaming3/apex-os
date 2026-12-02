@@ -140,3 +140,17 @@ button,
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+@keyframes lift {
+  from { transform: scale(1); }
+  to { transform: scale(1.03); }
+}
+
+@keyframes menu-in {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

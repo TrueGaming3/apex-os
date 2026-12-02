@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, toast } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
 import { dayTotals, targets } from '../../state/derive.js';
 import { ScannerOverlay } from '../horizons/Pantry.jsx';
@@ -111,7 +112,7 @@ export function FuelCard() {
         {day.food.length ? (
           <ul className="space-y-1.5">
             {day.food.map((it) => (
-              <li key={it.id} className="flex items-center gap-1 rounded-2xl bg-pill pl-3.5">
+              <SwipeRow key={it.id} title={it.name} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pl-3.5" onDelete={() => withUndo(updateMasterState, `Removed ${it.name}`, (d) => { const x = ensureDay(d, today); x.food = x.food.filter((f) => f.id !== it.id); })} onEdit={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }} menu={[{ label: 'Save as favorite', icon: Star, onClick: () => { updateMasterState((d) => { if (!d.favorites.some((f) => f.name === it.name)) d.favorites.push({ id: uid(), name: it.name, portion: it.portion, kcal: it.kcal, p: it.p, c: it.c, f: it.f, grade: it.grade || null }); }); toast(`${it.name} is now a favorite`); } }]}>
                 <button type="button" className="min-h-[52px] min-w-0 flex-1 py-2 text-left" onClick={() => { setEditItem({ ...it, dayKey: today }); setSheet('log'); }}>
                   <span className="flex items-center gap-2">
                     <span className="truncate text-sub font-semibold">{it.name}</span>
@@ -150,7 +151,7 @@ export function FuelCard() {
                     toast(`Removed ${it.name}`, { action: { label: 'Undo', onClick: () => updateMasterState((d) => { ensureDay(d, today).food.push(removed); }) } });
                   }}
                 />
-              </li>
+              </SwipeRow>
             ))}
           </ul>
         ) : (

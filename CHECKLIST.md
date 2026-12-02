@@ -284,3 +284,15 @@ More kitchen tools (requested 2026-12-01)
 - [x] P9 Settings › Siri setup guide with copy buttons (Dictate Text, marker text, Copy to Clipboard, notification), plus Back Tap and Action button tips
 - [x] P10 Home "Paste it" bar after opening APEX; pastes the Siri capture into Tell APEX; a repeat paste says "already filed"
 - [~] P11 Real Siri run on iPhone *(needs the shortcut built on the phone)*
+
+## Q. iPhone gestures (requested 2026-12-02)
+`[x]` means checked in a browser at iPhone width with simulated touch on 2026-12-02. `[~]` needs your iPhone.
+- [x] Q1 Swipe a row left to show Delete (plus a shortcut like Tomorrow, Skip today, Done, Pin, Log it, Used up, Start); swipe all the way to delete at once
+- [x] Q2 Every delete from a swipe shows Undo for 5 seconds; deleting a quit tracker or a finished workout still asks first
+- [x] Q3 Hold a row (or a routine tile or goal card) for a menu: Edit, the row's shortcuts, Delete
+- [x] Q4 Drag any sheet down by its top, or from its content once scrolled to the top, to close it; sheets also slide away when closed
+- [x] Q5 Swipe in from the left edge to go back to Home
+- [x] Q6 Pull down at the top of any screen to refresh (gets the newest version); skipped while a timer or workout is running
+- [x] Q7 Tap the screen you're already on in the bottom bar to scroll to the top
+- [x] Q8 Flick a message banner up or sideways to put it away
+- [~] Q9 Haptic taps on toggles, check-offs, swipes and holds *(needs an iPhone on iOS 18 or later)*

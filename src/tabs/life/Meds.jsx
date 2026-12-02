@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pill, Plus, Trash2, CalendarPlus, Clock3, PackageCheck } from 'lucide-react';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Chip, CheckCircle, Sheet, Field, TextInput, NumInput, Toggle, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { DayDots } from '../../components/RepeatPicker.jsx';
 import { SLOTS, adherence, dosesOn, refill, toggleDose } from '../../lib/life.js';
 import { addToCalendar } from '../../lib/ics.js';
@@ -43,15 +44,15 @@ export function MedsCard() {
           <section key={s.value} className="mb-3">
             <h4 className="mb-1.5 px-1 text-foot font-semibold text-label2">{s.label}</h4>
             <ul className="space-y-1.5">
-              {list.map((d) => (
-                <li key={d.id} className="flex items-center rounded-2xl bg-pill pr-3">
-                  <CheckCircle done={!!d.at} label={`${d.m.name}, ${s.label}`} color="#64D2FF" onClick={() => toggle(d)} />
-                  <button type="button" onClick={() => setEdit(d.m)} className="min-h-[52px] min-w-0 flex-1 text-left">
-                    <span className="block truncate text-body">{d.m.name}</span>
-                    <span className="block text-cap text-label2">{[d.m.dose, d.m.note].filter(Boolean).join(', ') || 'Tap to edit'}</span>
+              {list.map((dm) => (
+                <SwipeRow key={dm.id} title={dm.m.name} innerClassName="flex items-center rounded-2xl bg-pill pr-3" onDelete={() => withUndo(updateMasterState, `Stopped tracking ${dm.m.name}`, (d) => { const x = d.meds.find((y) => y.id === dm.m.id); if (x) x.archived = true; })} onEdit={() => setEdit(dm.m)}>
+                  <CheckCircle done={!!dm.at} label={`${dm.m.name}, ${s.label}`} color="#64D2FF" onClick={() => toggle(dm)} />
+                  <button type="button" onClick={() => setEdit(dm.m)} className="min-h-[52px] min-w-0 flex-1 text-left">
+                    <span className="block truncate text-body">{dm.m.name}</span>
+                    <span className="block text-cap text-label2">{[dm.m.dose, dm.m.note].filter(Boolean).join(', ') || 'Tap to edit'}</span>
                   </button>
-                  {d.at && <span className="font-round text-cap tabular-nums text-label2">{fmtTime(d.at)}</span>}
-                </li>
+                  {dm.at && <span className="font-round text-cap tabular-nums text-label2">{fmtTime(dm.at)}</span>}
+                </SwipeRow>
               ))}
             </ul>
           </section>
@@ -65,7 +66,7 @@ export function MedsCard() {
               const log = state.medLog.filter((x) => x.medId === m.id);
               const in24 = log.filter((x) => Date.now() - new Date(x.at).getTime() < 864e5).length;
               return (
-                <li key={m.id} className="flex items-center gap-2 rounded-2xl bg-pill py-1 pl-3.5 pr-1.5">
+                <SwipeRow key={m.id} title={m.name} innerClassName="flex items-center gap-2 rounded-2xl bg-pill py-1 pl-3.5 pr-1.5" onDelete={() => withUndo(updateMasterState, `Stopped tracking ${m.name}`, (d) => { const x = d.meds.find((y) => y.id === m.id); if (x) x.archived = true; })} onEdit={() => setEdit(m)}>
                   <button type="button" onClick={() => setEdit(m)} className="min-h-[52px] min-w-0 flex-1 text-left">
                     <span className="block truncate text-body">{m.name}</span>
                     <span className="flex items-center gap-1 text-cap tabular-nums text-label2">
@@ -76,7 +77,7 @@ export function MedsCard() {
                   <Button size="sm" onClick={() => takeNow(m)}>
                     Took it
                   </Button>
-                </li>
+                </SwipeRow>
               );
             })}
           </ul>

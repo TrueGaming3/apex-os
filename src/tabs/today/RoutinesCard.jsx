@@ -3,6 +3,7 @@ import { Timer, Play, Pause, SkipForward, ChevronLeft, Check, Pencil, Plus, Tras
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Chip, Sheet, Field, TextInput, NumInput, Select, Toggle, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { Holdable, withUndo } from '../../components/gestures.jsx';
 import { iconFor } from '../../components/icons.js';
 import { FOCUS_CATEGORIES } from '../../state/defaults.js';
 import { focusRemaining, finishFocus } from '../../components/Timers.jsx';
@@ -57,7 +58,23 @@ export function RoutinesCard() {
           const done = !!day.routines?.[r.id];
           const total = sum(r.steps.map((s) => s.seconds));
           return (
-            <div key={r.id} className="relative">
+            <Holdable
+              key={r.id}
+              className="relative"
+              title={r.name}
+              items={[
+                { label: 'Start', icon: Play, onClick: () => setRun(r) },
+                { label: 'Edit routine', icon: Pencil, onClick: () => setEdit(r) },
+                {
+                  label: 'Delete',
+                  icon: Trash2,
+                  destructive: true,
+                  onClick: () => withUndo(updateMasterState, `Deleted ${r.name}`, (d) => {
+                    d.routines = d.routines.filter((x) => x.id !== r.id);
+                  }),
+                },
+              ]}
+            >
               <button type="button" onClick={() => setRun(r)} className={cx('flex min-h-[104px] w-full flex-col justify-between rounded-[20px] p-3 text-left active:scale-[0.97]', done ? 'bg-vital/15' : 'bg-pill')}>
                 <Icon size={20} className={done ? 'text-vital' : 'text-label2'} aria-hidden />
                 <span>
@@ -68,7 +85,7 @@ export function RoutinesCard() {
               <button type="button" aria-label={`Edit ${r.name} routine`} onClick={() => setEdit(r)} className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-label3">
                 <Pencil size={14} aria-hidden />
               </button>
-            </div>
+            </Holdable>
           );
         })}
       </div>

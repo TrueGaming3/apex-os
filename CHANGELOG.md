@@ -2,6 +2,20 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: iPhone gestures
+**Added**
+- Swipe a list row left for Delete and a quick action (Tomorrow, Skip today, Done, Pin, Log it, Used up, Start). Swipe all the way across to delete at once.
+- Undo after every swipe delete. Quit trackers and finished workouts still ask first.
+- Hold a row, routine tile or goal card for a menu with Edit, quick actions and Delete.
+- Drag sheets down to close them; they also slide away instead of vanishing.
+- Swipe in from the left edge to go back to Home.
+- Pull down at the top of a screen to refresh and get the newest version (not while a timer or workout is running).
+- Tap the tab you're on to scroll back to the top. Flick a banner away.
+- Light haptic taps on iPhone (iOS 18+) for toggles, check-offs, swipes and holds.
+
+**Data (backward compatible)**
+- No new fields. Deleted habits and meds are archived as before, and Undo puts back exactly what the delete changed.
+
 ## 2026-12-02: Hey Siri, Tell APEX
 **Added**
 - Settings › Siri: a step-by-step guide to build a "Tell APEX" iOS Shortcut that takes dictation and copies it to the clipboard with an `APEX-TELL:` marker. It also covers Back Tap and the Action button.

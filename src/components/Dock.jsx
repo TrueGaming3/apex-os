@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { HOME_ITEM } from '../lib/nav.js';
+import { haptic } from './gestures.jsx';
 
 // One bar with two states. Closed: Home and the categories. Open: the category
 // you tapped glides into the left slot and its screens fill the rest.
@@ -46,7 +47,12 @@ export function Dock({ cats, nav, go, badges = {} }) {
             <button
               key={t.key}
               type="button"
-              onClick={() => (back || t.key === 'home' ? go('home') : open ? go(open.key, t.key) : go(t.key))}
+              onClick={() => {
+                // Tapping the tab you're already on scrolls back to the top, like iPhone apps.
+                if (on && !back) return window.scrollTo({ top: 0, behavior: 'smooth' });
+                haptic();
+                return back || t.key === 'home' ? go('home') : open ? go(open.key, t.key) : go(t.key);
+              }}
               aria-current={on ? 'page' : undefined}
               aria-label={back ? `${t.label}. Back to Home and all categories` : badge ? `${t.label}, needs attention` : undefined}
               style={anim(t, i)}

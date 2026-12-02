@@ -3,6 +3,7 @@ import { Hourglass, Play, Square, Trash2 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, DateInput, IconBtn, Ring, Segmented, Field, toast } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { fmtClock, fmtDay, dateKey } from '../../lib/util.js';
 
 const localValue = (iso) => {
@@ -87,7 +88,7 @@ export function FastingCard() {
           {f.log.slice(0, 5).map((x) => {
             const h = (new Date(x.end) - new Date(x.start)) / 36e5;
             return (
-              <li key={x.id} className="flex items-center rounded-2xl bg-pill pl-3.5 text-foot">
+              <SwipeRow key={x.id} title={'Fast'} innerClassName="flex items-center rounded-2xl bg-pill pl-3.5 text-foot" onDelete={() => withUndo(updateMasterState, 'Fast deleted', (d) => { d.fasting.log = d.fasting.log.filter((y) => y.id !== x.id); })}>
                 <span className="flex-1 text-label2">{fmtDay(dateKey(new Date(x.end)), { short: true })}</span>
                 <span className={`font-round font-semibold tabular-nums ${h >= x.goal ? 'text-vital' : ''}`}>{h.toFixed(1)} h</span>
                 <IconBtn
@@ -97,12 +98,12 @@ export function FastingCard() {
                   filled={false}
                   tone="text-label3"
                   onClick={() =>
-                    updateMasterState((d) => {
+                    withUndo(updateMasterState, 'Fast deleted', (d) => {
                       d.fasting.log = d.fasting.log.filter((y) => y.id !== x.id);
                     })
                   }
                 />
-              </li>
+              </SwipeRow>
             );
           })}
         </ul>

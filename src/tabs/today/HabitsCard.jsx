@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play } from 'lucide-react';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, CheckCircle, Empty, Select, confirmAsk, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ContributionGrid } from '../../components/charts.jsx';
 import { iconFor, HABIT_ICON_CHOICES } from '../../components/icons.js';
 import { activeHabits, habitDue, habitSkipped, habitStatus, habitWeekCount, habitsDone, habitStreak } from '../../state/derive.js';
@@ -55,6 +56,23 @@ export function HabitsCard() {
       else day.habits[h.id] = Math.max(0, (Number(day.habits[h.id]) || 0) + delta);
     });
 
+  const skipToday = (h) =>
+    updateMasterState((d) => {
+      const day = ensureDay(d, today);
+      day.skips = day.skips || {};
+      if (day.skips[h.id]) delete day.skips[h.id];
+      else day.skips[h.id] = true;
+    });
+  const pauseHabit = (h) =>
+    updateMasterState((d) => {
+      const x = d.habits.find((y) => y.id === h.id);
+      if (!x) return;
+      if (x.paused) {
+        x.pauses = [...(x.pauses || []), [x.paused, today]];
+        x.paused = null;
+      } else x.paused = today;
+    });
+
   return (
     <Card>
       <CardHeader
@@ -72,7 +90,23 @@ export function HabitsCard() {
             const isCount = h.kind === 'count' && (h.link === 'water' || !h.link);
             const progress = st.target ? Math.min(1, (st.value || 0) / st.target) : st.done ? 1 : 0;
             return (
-              <li key={h.id} className={cx('relative overflow-hidden rounded-2xl bg-pill', !onToday(h) && 'opacity-60')}>
+              <SwipeRow
+                key={h.id}
+                title={h.name}
+                innerClassName={cx('relative overflow-hidden rounded-2xl bg-pill', !onToday(h) && 'opacity-60')}
+                onEdit={() => setEditing(h)}
+                editLabel="Edit habit"
+                onDelete={() => withUndo(updateMasterState, `Deleted “${h.name}”`, (d) => {
+                  const x = d.habits.find((y) => y.id === h.id);
+                  if (x) x.archived = true;
+                })}
+                actions={h.paused ? [] : [{ label: habitSkipped(state, today, h) ? 'Unskip' : 'Skip today', icon: SkipForward, color: '#636366', onClick: () => skipToday(h) }]}
+                menu={[
+                  { label: 'Details and streak', icon: Flame, onClick: () => setDetail(h) },
+                  ...(h.paused ? [] : [{ label: habitSkipped(state, today, h) ? 'Undo skip' : 'Skip today', icon: SkipForward, onClick: () => skipToday(h) }]),
+                  { label: h.paused ? 'Resume' : 'Pause', icon: h.paused ? Play : Pause, onClick: () => pauseHabit(h) },
+                ]}
+              >
                 {st.target != null && st.value != null && <span aria-hidden className="absolute inset-y-0 left-0 bg-vital/[0.12] transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />}
                 <div className="relative flex items-center gap-1 pr-1">
                   {isCount ? (
@@ -102,7 +136,7 @@ export function HabitsCard() {
                   </button>
                   {isCount && <IconBtn icon={Plus} label={`Add ${h.step || 1} ${h.unit}`} tone="text-vital" onClick={() => bump(h, h.step || 1)} />}
                 </div>
-              </li>
+              </SwipeRow>
             );
           })}
         </ul>

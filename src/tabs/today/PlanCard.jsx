@@ -4,6 +4,7 @@ import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, DateInput, NumInput, toast, cx } from '../../components/ui.jsx';
 import { tasksOn, goalProgress } from '../../state/derive.js';
 import { addDays, fmtMinutes, fmtTime, todayKey, uid } from '../../lib/util.js';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { RepeatPicker } from '../../components/RepeatPicker.jsx';
 import { QuickAdd } from '../../components/QuickAdd.jsx';
 import { MOVES, finishTime, loadMinutes, makeTask, toggleTask } from '../../lib/tasks.js';
@@ -128,12 +129,26 @@ export function PlanCard() {
 }
 
 export function TaskRow({ t, onToggle, onOpen, onGuide, showDate }) {
-  const { state } = useStore();
+  const { state, updateMasterState } = useStore();
   const m = state.settings.enabledModules;
   const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
   const steps = t.steps || [];
+  const tomorrow = addDays(todayKey(), 1);
+  const del = () => withUndo(updateMasterState, `Deleted “${t.title}”`, (d) => {
+    d.tasks = d.tasks.filter((x) => x.id !== t.id);
+  });
+  const later = () => withUndo(updateMasterState, `Moved “${t.title}” to tomorrow`, (d) => {
+    const x = d.tasks.find((y) => y.id === t.id);
+    if (x) x.date = tomorrow;
+  });
+  const actions = !t.done && t.date !== tomorrow ? [{ label: 'Tomorrow', icon: ArrowRight, color: '#FF9F0A', onClick: later }] : [];
+  const menu = [
+    { label: t.done ? 'Mark not done' : 'Mark done', icon: Check, onClick: () => onToggle(t.id) },
+    ...actions.map((a) => ({ ...a, label: 'Move to tomorrow' })),
+    ...(onGuide && m.lumasGentleGuide && !t.done ? [{ label: 'Break it down', icon: Wand2, onClick: () => onGuide(t) }] : []),
+  ];
   return (
-    <li className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+    <SwipeRow title={t.title} onEdit={() => onOpen(t)} onDelete={del} actions={actions} menu={menu} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pr-1">
       <CheckCircle done={t.done} onClick={() => onToggle(t.id)} label={`Mark ${t.title} ${t.done ? 'not done' : 'done'}`} color={t.priority ? '#FF9F0A' : '#30D158'} />
       <button type="button" onClick={() => onOpen(t)} className="min-h-[52px] min-w-0 flex-1 py-2 text-left">
         <span className={cx('block truncate text-body', t.done && 'text-label3 line-through')}>{t.title}</span>
@@ -157,7 +172,7 @@ export function TaskRow({ t, onToggle, onOpen, onGuide, showDate }) {
         </span>
       </button>
       {onGuide && m.lumasGentleGuide && !t.done && <IconBtn icon={Wand2} label={`Break down ${t.title}`} tone="text-[#BF5AF2]" onClick={() => onGuide(t)} />}
-    </li>
+    </SwipeRow>
   );
 }
 
@@ -245,7 +260,7 @@ export function TaskSheet({ task, onClose }) {
     if (r !== 'cancelled') toast('Open the file and tap Add. iPhone Calendar will remind you.');
   };
   const del = () => {
-    updateMasterState((d) => {
+    withUndo(updateMasterState, `Deleted “${task.title}”`, (d) => {
       d.tasks = d.tasks.filter((t) => t.id !== task.id);
     });
     onClose();

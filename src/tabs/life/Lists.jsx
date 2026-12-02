@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ListChecks, NotebookPen, Plus, Trash2, RotateCcw, Pin, Search, Luggage } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, CheckCircle, Sheet, TextInput, TextArea, Field, Toggle, Row, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { fmtDay, dateKey, uid } from '../../lib/util.js';
 
 const PRESETS = {
@@ -31,7 +32,7 @@ export function ListsCard() {
       {state.lists.length ? (
         <ul className="space-y-1.5">
           {state.lists.map((l) => (
-            <li key={l.id}>
+            <SwipeRow key={l.id} title={l.name} onDelete={() => withUndo(updateMasterState, `Deleted “${l.name}”`, (d) => { d.lists = d.lists.filter((x) => x.id !== l.id); })} onEdit={() => setOpenId(l.id)} editLabel="Open">
               <Row onClick={() => setOpenId(l.id)} chevron>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body">{l.name}</span>
@@ -40,7 +41,7 @@ export function ListsCard() {
                   </span>
                 </span>
               </Row>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       ) : (
@@ -161,7 +162,7 @@ function ListSheet({ list, onClose }) {
 }
 
 export function NotesCard() {
-  const { state } = useStore();
+  const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
@@ -178,7 +179,7 @@ export function NotesCard() {
       {notes.length ? (
         <ul className="space-y-1.5">
           {notes.map((n) => (
-            <li key={n.id}>
+            <SwipeRow key={n.id} title={n.title || n.text.split('\n')[0]} onDelete={() => withUndo(updateMasterState, 'Note deleted', (d) => { d.notes = d.notes.filter((x) => x.id !== n.id); })} onEdit={() => setEdit(n)} actions={[{ label: n.pinned ? 'Unpin' : 'Pin', icon: Pin, color: '#FF9F0A', onClick: () => updateMasterState((d) => { const x = d.notes.find((y) => y.id === n.id); if (x) x.pinned = !x.pinned; }) }]}>
               <Row onClick={() => setEdit(n)}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body">{n.title || n.text.split('\n')[0]}</span>
@@ -189,7 +190,7 @@ export function NotesCard() {
                 </span>
                 {n.pinned && <Pin size={15} className="shrink-0 text-ember" aria-label="Pinned" />}
               </Row>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       ) : (

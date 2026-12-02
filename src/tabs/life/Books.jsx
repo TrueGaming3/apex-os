@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, Plus, Star, Trash2 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, ProgressBar, Sheet, Field, TextInput, TextArea, NumInput, Empty, confirmAsk, toast } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addDays, daysBetween, fmtDay, todayKey, uid } from '../../lib/util.js';
 
 // Pages per day since the first log in the last 3 weeks.
@@ -51,7 +52,7 @@ export function BooksCard() {
           const pace = b.status === 'reading' ? bookPace(b) : null;
           const sub = [b.author, b.status === 'done' && b.rating ? `${b.rating}/5` : '', b.status === 'done' && b.doneAt ? `Finished ${fmtDay(b.doneAt, { short: true })}` : ''].filter(Boolean).join('. ');
           return (
-            <div key={b.id} className="rounded-2xl bg-pill p-3">
+            <SwipeRow key={b.id} title={b.title} innerClassName="rounded-2xl bg-pill p-3" onDelete={() => withUndo(updateMasterState, `Deleted “${b.title}”`, (d) => { d.books = d.books.filter((x) => x.id !== b.id); })} as="div" onEdit={() => setEdit(b)}>
               <button type="button" onClick={() => setEdit(b)} className="block min-h-[44px] w-full text-left">
                 <span className="block text-body font-semibold">{b.title}</span>
                 {sub && <span className="block text-cap text-label2">{sub}</span>}
@@ -77,7 +78,7 @@ export function BooksCard() {
                   Start reading
                 </Button>
               )}
-            </div>
+            </SwipeRow>
           );
         })}
         {!shown.length && <Empty icon={BookOpen} title={EMPTY[tab]} text="Add a book with the plus button." />}

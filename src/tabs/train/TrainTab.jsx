@@ -3,6 +3,7 @@ import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftR
 import { useStore } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Row, Field, NumInput, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { BodyMap, recoveryColor } from '../../components/BodyMap.jsx';
 import { ActiveWorkout } from './ActiveWorkout.jsx';
 import { GymSheet, autoPickGym } from './GymSheet.jsx';
@@ -323,7 +324,7 @@ export function TemplatesCard() {
       <CardHeader icon={LayoutList} tone="text-[#BF5AF2]" title="Templates" sub="Your saved workouts" />
       <ul className="space-y-1.5">
         {state.templates.map((t) => (
-          <li key={t.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+          <SwipeRow key={t.id} title={t.name} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Deleted ${t.name}`, (d) => { d.templates = d.templates.filter((x) => x.id !== t.id); })} actions={[{ label: 'Start', icon: Play, color: '#0A84FF', onClick: () => start(t) }]}>
             <div className="min-w-0 flex-1 py-2 pl-3.5">
               <p className="truncate text-sub font-semibold">{t.name}</p>
               <p className="truncate text-cap text-label2">
@@ -349,7 +350,7 @@ export function TemplatesCard() {
             <Button size="sm" variant="primary" icon={Play} onClick={() => start(t)}>
               Start
             </Button>
-          </li>
+          </SwipeRow>
         ))}
       </ul>
     </Card>
@@ -487,7 +488,7 @@ export function HistoryCard() {
       </div>
       <ul className="mt-3 space-y-1.5">
         {ws.slice(0, 5).map((w) => (
-          <li key={w.id}>
+          <SwipeRow key={w.id} title={w.title} onDelete={async () => (await confirmAsk({ title: 'Delete this workout?', message: 'Its sets, PRs and XP are removed from your history.', confirm: 'Delete workout', danger: true })) && withUndo(updateMasterState, `Deleted ${w.title}`, (d) => { d.workouts = d.workouts.filter((x) => x.id !== w.id); })} onEdit={() => setOpen(w)} editLabel="Open workout">
             <Row onClick={() => setOpen(w)} chevron>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sub font-semibold">{w.title}</p>
@@ -496,7 +497,7 @@ export function HistoryCard() {
                 </p>
               </div>
             </Row>
-          </li>
+          </SwipeRow>
         ))}
       </ul>
       <WorkoutDetail workout={open} onClose={() => setOpen(null)} />

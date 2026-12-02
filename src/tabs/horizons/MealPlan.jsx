@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Plus, X, ShoppingBasket, Clock3, Store, Search } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { MEALS, visibleMeals } from '../../data/meals.js';
 import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
 import { findInPantry, usablePantry } from '../../lib/pantry.js';
@@ -94,7 +95,7 @@ export function WeekCard() {
               {list.length > 0 && (
                 <ul className="space-y-1 pb-1">
                   {list.map((e) => (
-                    <li key={e.id} className="flex items-center">
+                    <SwipeRow key={e.id} title={e.recipe.name} innerClassName="flex items-center" deleteLabel="Remove" onEdit={() => openRecipe(e.recipe.id)} editLabel="Open recipe" onDelete={() => withUndo(updateMasterState, `Removed ${e.recipe.name} from ${dayLabel(k)}`, (d) => { d.mealPlan[k] = (d.mealPlan[k] || []).filter((x) => x.id !== e.id); if (!d.mealPlan[k].length) delete d.mealPlan[k]; })}>
                       <button type="button" onClick={() => openRecipe(e.recipe.id)} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#BF5AF2]" aria-hidden />
                         <span className="min-w-0 flex-1">
@@ -103,7 +104,7 @@ export function WeekCard() {
                         </span>
                       </button>
                       <IconBtn icon={X} label={`Remove ${e.recipe.name} from ${dayLabel(k)}`} filled={false} size={16} tone="text-label3" onClick={() => remove(k, e.id)} />
-                    </li>
+                    </SwipeRow>
                   ))}
                 </ul>
               )}

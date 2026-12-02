@@ -7,6 +7,7 @@ import {
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addFoodItems } from '../../components/food.jsx';
 import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
@@ -199,10 +200,11 @@ export function RecipeHost() {
 }
 
 function RecipeList({ list, onOpen, onLog }) {
+  const { updateMasterState } = useStore();
   return (
     <ul className="space-y-2">
       {list.map((r) => (
-        <li key={r.id} className="flex items-center rounded-[20px] bg-pill pr-1">
+        <SwipeRow key={r.id} title={r.name} innerClassName="flex items-center rounded-[20px] bg-pill pr-1" onDelete={() => withUndo(updateMasterState, r.builtIn ? `Removed ${r.name}` : `Deleted “${r.name}”`, (d) => { if (r.builtIn) hideMeal(d, r.id); else d.recipes = (d.recipes || []).filter((x) => x.id !== r.id); })} deleteLabel={r.builtIn ? 'Remove' : 'Delete'} onEdit={() => onOpen(r.id)} editLabel="Open recipe" actions={[{ label: 'Log it', icon: Plus, color: '#30D158', onClick: () => onLog(r) }]}>
           <button type="button" onClick={() => onOpen(r.id)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 pl-3.5 text-left active:opacity-70">
             <div className="min-w-0 flex-1">
               <p className="text-sub font-semibold">{r.name}</p>
@@ -220,7 +222,7 @@ function RecipeList({ list, onOpen, onLog }) {
             <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
           </button>
           <IconBtn icon={Plus} label={`Log a serving of ${r.name}`} tone="text-vital" filled={false} onClick={() => onLog(r)} />
-        </li>
+        </SwipeRow>
       ))}
     </ul>
   );
@@ -1055,7 +1057,7 @@ export function GroceryCard() {
               const { amount, name } = groceryLabel(i);
               const from = i.sources?.length ? i.sources.join(', ') : i.source && i.source !== 'manual' ? (i.source === 'swap' ? 'Cleaner swap' : i.source) : '';
               return (
-                <li key={i.id} className="flex items-center rounded-2xl bg-pill pr-1">
+                <SwipeRow key={i.id} title={name} innerClassName="flex items-center rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Removed ${name}`, (d) => { d.grocery = d.grocery.filter((y) => y.id !== i.id); })}>
                   <CheckCircle
                     done={i.checked}
                     label={`${name} ${i.checked ? 'bought' : 'not bought'}`}
@@ -1080,12 +1082,12 @@ export function GroceryCard() {
                     size={16}
                     tone="text-label3"
                     onClick={() =>
-                      updateMasterState((d) => {
+                      withUndo(updateMasterState, `Removed ${name}`, (d) => {
                         d.grocery = d.grocery.filter((y) => y.id !== i.id);
                       })
                     }
                   />
-                </li>
+                </SwipeRow>
               );
             })}
           </ul>

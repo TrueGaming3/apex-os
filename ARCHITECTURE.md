@@ -25,3 +25,12 @@ iOS Shortcuts can't open a Home Screen web app or write to its storage. The "Tel
 
 ## Cross-screen events
 Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe`, `apex-plan-recipe` and `apex-tell` (`openTell({ text, listen, run })`).
+
+## Gestures (`components/gestures.jsx`, `components/AppGestures.jsx`)
+- `SwipeRow`: wrap a list row. Props: `onDelete`, `onEdit`, `actions` (extra swipe buttons), `menu` (extra hold-menu items), `title`. Uses pointer events with `touch-action: pan-y`, so vertical scrolling stays native. New list rows should use it.
+- `Holdable`: hold-for-menu on tiles and cards that shouldn't swipe.
+- `MenuHost` (mounted in `App.jsx`) shows the hold menu. Open it from anywhere with `openMenu({ rect, items, title })`.
+- `withUndo(updateMasterState, message, fn)`: runs a change and offers Undo. It records which top-level keys (and, for objects like `days`, which entries) `fn` changed and puts only those back.
+- `haptic(kind)`: `navigator.vibrate` where it exists, otherwise the iOS 18 switch-checkbox tap; silent elsewhere.
+- `Sheet` (in `ui.jsx`) closes on a downward drag, using touch events so the drag can take over from the content's scroll at the top. Add `data-no-sheet-drag` to opt an element out.
+- `useEdgeSwipeBack` and `usePullToRefresh` are wired in `App.jsx`. Both stand down while a sheet or menu is open; pull to refresh also waits out running timers and workouts. Add `data-no-pull` to opt out.

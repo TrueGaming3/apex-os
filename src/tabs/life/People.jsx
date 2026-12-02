@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Users, Plus, Cake, CalendarHeart, Trash2, CalendarPlus, RotateCw, Phone } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, TextArea, Select, DateInput, Toggle, Segmented, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { daysText, nextYearly, reachOut, upcomingDates } from '../../lib/life.js';
 import { addToCalendar } from '../../lib/ics.js';
 import { fmtDay, relDay, todayKey, uid } from '../../lib/util.js';
@@ -23,7 +24,7 @@ export function PeopleCard() {
       {rows.length ? (
         <ul className="space-y-1.5">
           {rows.map(({ p, r }) => (
-            <li key={p.id} className="flex items-center gap-2 rounded-2xl bg-pill py-1 pl-3.5 pr-1.5">
+            <SwipeRow key={p.id} title={p.name} innerClassName="flex items-center gap-2 rounded-2xl bg-pill py-1 pl-3.5 pr-1.5" onDelete={() => withUndo(updateMasterState, `Removed ${p.name}`, (d) => { d.people = d.people.filter((x) => x.id !== p.id); })} onEdit={() => setEdit(p)}>
               <button type="button" onClick={() => setEdit(p)} className="min-h-[52px] min-w-0 flex-1 text-left">
                 <span className="block truncate text-body">{p.name}</span>
                 <span className={cx('block truncate text-cap', r && r.days <= 0 ? 'text-ember' : 'text-label2')}>
@@ -41,7 +42,7 @@ export function PeopleCard() {
               >
                 Talked
               </Button>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       ) : (
@@ -53,7 +54,7 @@ export function PeopleCard() {
 }
 
 export function DatesCard() {
-  const { state } = useStore();
+  const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
   const list = upcomingDates(state, 3650);
   return (
@@ -65,7 +66,7 @@ export function DatesCard() {
             const I = x.kind === 'birthday' ? Cake : x.kind === 'renewal' ? RotateCw : CalendarHeart;
             const Tag = x.item ? 'button' : 'div';
             return (
-              <li key={x.id}>
+              <SwipeRow key={x.id} title={x.title} onDelete={x.item && (() => withUndo(updateMasterState, `Deleted “${x.title}”`, (d) => { d.dates = d.dates.filter((y) => y.id !== x.item.id); }))} disabled={!x.item} onEdit={x.item ? () => setEdit(x.item) : undefined}>
                 <Tag type={x.item ? 'button' : undefined} onClick={x.item ? () => setEdit(x.item) : undefined} className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-pill px-3.5 text-left">
                   <I size={18} className="shrink-0 text-label2" aria-hidden />
                   <span className="min-w-0 flex-1">
@@ -74,7 +75,7 @@ export function DatesCard() {
                   </span>
                   <span className={cx('shrink-0 font-round text-sub font-bold tabular-nums', x.days <= 7 ? 'text-ember' : 'text-white')}>{daysText(x.days)}</span>
                 </Tag>
-              </li>
+              </SwipeRow>
             );
           })}
         </ul>

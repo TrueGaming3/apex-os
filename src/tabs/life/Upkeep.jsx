@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { House, Car, Sprout, PawPrint, User, Plus, Wrench, Check, Trash2, Sparkles, CalendarPlus } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Chip, Sheet, Field, TextInput, NumInput, Select, DateInput, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
+import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { UPKEEP_AREAS, UPKEEP_TEMPLATES, upkeepStatus } from '../../lib/life.js';
 import { addToCalendar } from '../../lib/ics.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
@@ -56,7 +57,7 @@ export function UpkeepCard() {
           {shown.map(({ u, s }) => {
             const I = ICON[u.area] || House;
             return (
-              <li key={u.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+              <SwipeRow key={u.id} title={u.title} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Deleted “${u.title}”`, (d) => { d.upkeep = d.upkeep.filter((x) => x.id !== u.id); })} onEdit={() => setEdit(u)} actions={[{ label: 'Done', icon: Check, color: '#30D158', onClick: () => done(u) }]}>
                 <button type="button" onClick={() => setEdit(u)} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2 pl-3.5 text-left">
                   <I size={18} className="shrink-0 text-label2" aria-hidden />
                   <span className="min-w-0 flex-1">
@@ -68,7 +69,7 @@ export function UpkeepCard() {
                   </span>
                 </button>
                 <IconBtn icon={Check} label={`Did it: ${u.title}`} tone="text-vital" onClick={() => done(u)} />
-              </li>
+              </SwipeRow>
             );
           })}
         </ul>
