@@ -311,7 +311,7 @@ function toProduct(code, p) {
     name: name || 'Unnamed product',
     item: generic,
     brand: (p.brands || '').split(',')[0].trim(),
-    size: p.quantity || '',
+    size: (p.quantity || '').replace(/\s+[e℮]$/i, ''),
     // You bought one package; the label size is kept beside it.
     qty: 1,
     unit: 'package',

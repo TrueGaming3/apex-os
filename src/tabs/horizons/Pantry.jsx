@@ -53,7 +53,7 @@ export function PantryCard() {
           Add by name
         </Button>
         <Button icon={Camera} onClick={() => setPhoto(true)}>
-          Fridge or receipt
+          From a photo
         </Button>
       </div>
       {pantry.length > 0 && (
@@ -316,6 +316,7 @@ function GradeSteps({ grade }) {
       </dl>
       {!grade.steps.length && <p className="mt-1 text-vital">Nothing was taken off.</p>}
       {total > 100 && <p className="mt-1 text-cap text-label3">Scores stop at 0.</p>}
+      {!grade.nova && !grade.noList && <p className="mt-1 text-cap text-label3">The processing level isn’t known for this product, so nothing was taken off for it. The score may run high.</p>}
       {grade.noList && <p className="mt-1 text-cap text-label3">No ingredient list was found, so this uses only processing level and additives.</p>}
       <p className="mt-2 text-cap text-label3">APEX OS&rsquo;s own formula, not an official rating.</p>
     </div>
@@ -640,7 +641,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
 
 function CookFromPantrySheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
-  const { setTab } = useUI();
+  const { go } = useUI();
   const pantry = usablePantry(state.pantry || []);
   const [wish, setWish] = useState('');
   const [ideas, setIdeas] = useState(null);
@@ -801,8 +802,7 @@ function CookFromPantrySheet({ open, onClose }) {
               icon={KeyRound}
               onClick={() => {
                 onClose();
-                setTab('insights');
-                setTimeout(() => document.getElementById('settings-ai')?.scrollIntoView({ behavior: 'smooth' }), 250);
+                go('more', 'ai');
               }}
             >
               Add your API key in Settings
@@ -866,7 +866,7 @@ function photoAmount(x) {
 
 function PhotoAddSheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
-  const { setTab } = useUI();
+  const { go } = useUI();
   const fileRef = useRef(null);
   const [images, setImages] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -943,8 +943,7 @@ function PhotoAddSheet({ open, onClose }) {
             full
             onClick={() => {
               onClose();
-              setTab('insights');
-              setTimeout(() => document.getElementById('settings-ai')?.scrollIntoView({ behavior: 'smooth' }), 250);
+              go('more', 'ai');
             }}
           >
             Add API key in Settings

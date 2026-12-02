@@ -2,9 +2,6 @@ import React, { useState } from 'react';
 import { Mountain, Plus, Minus, Target, Trash2, Link2 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
-import { KitchenCard, GroceryCard } from './Kitchen.jsx';
-import { PantryCard } from './Pantry.jsx';
-import { WeekCard } from './MealPlan.jsx';
 import { goalProgress, periodLeft } from '../../state/derive.js';
 import { daysBetween, fmt, fmtDay, periodRange, todayKey, uid } from '../../lib/util.js';
 
@@ -14,27 +11,9 @@ const HORIZONS = [
   { value: 'year', label: 'Year' },
 ];
 
-export default function HorizonsTab() {
-  const { state } = useStore();
-  const m = state.settings.enabledModules;
-  return (
-    <div className="space-y-4">
-      <header className="px-1 pt-2">
-        <p className="text-foot font-semibold text-label2">Goals and kitchen</p>
-        <h1 className="text-large">Horizons</h1>
-      </header>
-      {m.horizonGoals && <GoalBoard />}
-      {m.macrosAndMFP && <KitchenCard />}
-      {m.macrosAndMFP && <WeekCard />}
-      {m.macrosAndMFP && <PantryCard />}
-      {m.macrosAndMFP && <GroceryCard />}
-    </div>
-  );
-}
-
 // ---------- goals ----------
 
-function GoalBoard() {
+export function GoalBoard() {
   const { state, updateMasterState } = useStore();
   const [horizon, setHorizon] = useState('week');
   const [edit, setEdit] = useState(null);

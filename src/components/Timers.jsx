@@ -59,7 +59,7 @@ function useKitchenAlerts(timers, now) {
 
 export function FloatingTimers() {
   const { state, updateMasterState } = useStore();
-  const { rest, stopRest, addRest, setTab, timers, stopTimer, addTimer } = useUI();
+  const { rest, stopRest, addRest, go, timers, stopTimer, addTimer } = useUI();
   const focus = state.activeFocus;
   const now = useNow(!!rest || !!focus || timers.length > 0, 250);
   useKitchenAlerts(timers, now);
@@ -99,7 +99,7 @@ export function FloatingTimers() {
       {focus && (
         <Capsule label="Focus timer">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: cat?.color }} aria-hidden />
-          <button type="button" onClick={() => setTab('today')} className="min-h-[44px] text-left">
+          <button type="button" onClick={() => go('mind', 'focus')} className="min-h-[44px] text-left">
             <span className="block text-cap text-label2">{focus.onBreak ? 'Break' : focus.label || cat?.label}</span>
             <span className="font-round text-[20px] font-bold leading-6 tabular-nums">{fmtClock(focusLeft)}</span>
           </button>

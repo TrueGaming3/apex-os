@@ -221,6 +221,44 @@ More kitchen tools (requested 2026-12-01)
 - [~] K28 Add pantry items from a photo of the fridge, shelves, groceries or a receipt, checked by you before adding *(verified with a simulated reply; needs your API key)*
 - [x] K29 This week: plan meals on the next 7 days (from a recipe's "Plan it" button or the week card), then "Shop for the week" fills the grocery list, skipping what's in the pantry
 
+## L. Life features (requested 2026-12-02, see [RESEARCH.md](RESEARCH.md))
+`[x]` means checked in a browser at iPhone width on 2026-12-02; `[~]` means built, with the reason it isn't confirmed.
+- [x] L1 Quick add in plain words (task, groceries, note or inbox), offline
+- [x] L2 Inbox and brain dump, sorted with one tap
+- [x] L3 Repeating tasks; the next one appears when you finish
+- [~] L4 Time estimates, "done by" time, too-full warning, Today/Tomorrow/Weekend/Next week/Someday *(screens open; not every path tapped)*
+- [x] L5 Coming up, and weekly review with your numbers filled in
+- [~] L6 Alerts through an iPhone Calendar file *(file format checked; needs an iPhone test)*
+- [x] L7 Upkeep with how-due bars and ready-made home, car, plant, pet and personal chores
+- [~] L8 Meds: doses, supply and refill warnings checked; as-needed log and 2-week history not tapped through. No interaction checks
+- [x] L9 People, birthdays, countdowns and renewals (no amounts, per the spec)
+- [x] L10 Checklists and notes
+- [x] L11 Books with pages, pace and yearly goal
+- [~] L12 Breathing and background sound start *(needs listening on iPhone)*; grounding, meditation bell and worry sheet built, not tapped through
+- [x] L13 Sleep plan counted back from wake time; [~] hours behind needs real sleep logs
+- [~] L14 Habits: x times a week checked; certain days, skip and pause built, not tapped through
+- [~] L15 Focus rounds start *(break switching not run to the end)*; add and delete routines built
+- [~] L16 Morning and evening prompts, look back, your own mood tags *(built; screens open)*
+- [x] L17 Fasting timer start and stop
+- [x] L18 Pick dinner for me
+- [x] L19 8 new switchboard modules, all off leaves a working Home
+
+## M. Pantry scanner fixes (requested 2026-12-02)
+- [x] M1 Scanned items start as 1 package, label size shown, one-tap unit switch that converts when it can
+- [x] M2 Photo and receipt items: weights become 1 package, counts stay counts *(simulated reply)*
+- [x] M3 Full ingredient list with flagged ones highlighted, saved on the item
+- [x] M4 Score breakdown, line by line from 100
+- [x] M5 Optional USDA lookup *(live test with USDA's demo key; calls work from browsers)*
+- [~] M6 Live camera *(needs an iPhone test)*
+
+## N. Navigation (requested 2026-12-02)
+- [x] N1 Bar with Home, Food, Train, Mind, Plan, Life; a tapped category takes the left slot and opens its screens
+- [x] N2 25 short screens; no sideways scroll at 375 and 430 px
+- [x] N3 Remembers the last screen per category
+- [x] N4 Home dashboard with a gear that hides on scroll down and returns on scroll up
+- [x] N5 Settings split into 9 short pages
+- [~] N6 Glide feel, safe areas and reduced motion *(needs an iPhone test)*
+
 ## Decisions / deviations (approved 2026-12-01)
 1. **AI models:** use `claude-haiku-5-5` (default, cheapest) and `claude-sonnet-5-5` instead of the older `-4-5` models the spec names.
 2. **Auto-backup copy:** iPhone Safari blocks copying to the clipboard without a tap, so `?autosave=1` tries to copy automatically and, if blocked, shows a one-tap "Copy CSV" button.

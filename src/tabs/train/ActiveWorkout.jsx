@@ -386,7 +386,7 @@ function ItemMenu({ menu, onClose, gym }) {
 
 function FinishSheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
-  const { stopRest, setTab } = useUI();
+  const { stopRest, go } = useUI();
   const [asTemplate, setAsTemplate] = useState(false);
   const [name, setName] = useState('');
   const w = state.activeWorkout;
@@ -414,7 +414,7 @@ function FinishSheet({ open, onClose }) {
     stopRest();
     toast(prs.length ? `Workout saved with ${prs.length} PR${prs.length > 1 ? 's' : ''}. +${50 + prs.length * 20} XP` : 'Workout saved. +50 XP');
     onClose();
-    setTab('train');
+    go('train', 'workout');
   };
 
   return (

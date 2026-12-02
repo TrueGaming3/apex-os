@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Sunrise, MoonStar, History } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
-import { Card, CardHeader, Field, Segmented, TextArea } from '../../components/ui.jsx';
+import { Card, CardHeader, Field, Segmented, TextArea, Empty } from '../../components/ui.jsx';
 import { fmtDay, todayKey } from '../../lib/util.js';
 
 const SETS = {
@@ -70,7 +70,12 @@ export function OnThisDayCard() {
     })
     .filter((r) => r.text.length)
     .slice(0, 4);
-  if (!rows.length) return null;
+  if (!rows.length)
+    return (
+      <Card>
+        <Empty icon={History} title="Nothing from this date yet" text="What you write today comes back here next month and next year." />
+      </Card>
+    );
   return (
     <Card>
       <CardHeader icon={History} tone="text-[#FFD60A]" title="On this day" />

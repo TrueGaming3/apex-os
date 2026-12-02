@@ -32,7 +32,7 @@ function parseJSON(text) {
 }
 
 function friendly(status, msg) {
-  if (status === 401) return new ClaudeError('That API key was rejected. Check it in Insights › Settings.', 'auth');
+  if (status === 401) return new ClaudeError('That API key was rejected. Check it in Settings (gear on Home).', 'auth');
   if (status === 403) return new ClaudeError('This API key doesn’t have access to that model.', 'auth');
   if (status === 404) return new ClaudeError('That model isn’t available on your account. Switch models in Settings.', 'model');
   if (status === 413) return new ClaudeError('The photo is too large. Try a closer shot.', 'size');
@@ -42,7 +42,7 @@ function friendly(status, msg) {
 }
 
 export async function askClaude({ apiKey, model, system, content, schema, tools, maxTokens = 2500, effort = 'low', signal }) {
-  if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Insights › Settings to use this.', 'nokey');
+  if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Settings (gear on Home) to use this.', 'nokey');
   const send = async (rich) => {
     const headers = {
       'content-type': 'application/json',
@@ -275,7 +275,7 @@ async function postRaw(apiKey, body, beta, signal) {
 // YouTube posts it falls back to the page title and caption and searches for
 // the creator's written recipe. Returns the recipe as plain text.
 export async function findRecipeText({ apiKey, url, signal }) {
-  if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Insights › Settings to use this.', 'nokey');
+  if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Settings (gear on Home) to use this.', 'nokey');
   const prompt = `Find the full written recipe for this link: ${url}
 
 1. Fetch the link with web_fetch.

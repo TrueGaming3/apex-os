@@ -41,17 +41,17 @@ After that, every change pushed to GitHub updates the app automatically; your ph
 ## Your data
 
 - Saved on the phone under one storage key, `apex_os_v1_master_data`.
-- A snapshot is kept automatically each day (last 3 days): Insights › Data vault › Restore points.
+- A snapshot is kept automatically each day (last 3 days): Settings › Data vault › Restore points.
 - Export a spreadsheet (.csv) or a full backup (.json) anytime, and import a .json backup to restore.
 - If you move to a new phone or a new web address, export a .json backup first and import it there.
 
 ## AI features
 
-Add your Anthropic API key in Insights › Settings › AI. It's stored only on your phone and used for the food scanner, task breakdowns and the exercise video finder. Set a monthly spend limit for the key at console.anthropic.com.
+Add your Anthropic API key in Settings (gear on Home) › API keys. It's stored only on your phone and used for the food scanner, task breakdowns and the exercise video finder. Set a monthly spend limit for the key at console.anthropic.com.
 
 ## Apple Health
 
-Websites can't read Apple Health directly. Insights › Settings › Apple Health walks you through a one-time iOS Shortcut that sends steps, sleep, weight and active calories to the app.
+Websites can't read Apple Health directly. Settings (gear on Home) › Apple Health walks you through a one-time iOS Shortcut that sends steps, sleep, weight and active calories to the app.
 
 ## Regenerate the app icon
 

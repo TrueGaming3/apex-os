@@ -12,7 +12,7 @@ import { recovery, groupRecovery, strengthScores, weeklySetsByGroup, finishedWor
 import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym } from '../../lib/workout.js';
 import { addDays, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
 
-export default function TrainTab() {
+export function WorkoutScreen() {
   const { state, updateMasterState } = useStore();
   const [gymOpen, setGymOpen] = useState(false);
   const gym = activeGym(state);
@@ -23,28 +23,15 @@ export default function TrainTab() {
 
   return (
     <div className="space-y-4">
-      <header className="flex items-end justify-between gap-3 px-1 pt-2">
-        <div>
-          <p className="text-foot font-semibold text-label2">{state.activeWorkout ? 'Workout in progress' : 'Strength training'}</p>
-          <h1 className="text-large">Train</h1>
-        </div>
-        <button type="button" onClick={() => setGymOpen(true)} className="liquid-glass flex min-h-[44px] max-w-[60%] items-center gap-1.5 rounded-full px-3.5 text-foot font-semibold active:scale-[0.97]">
-          <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
-          <span className="truncate">{gym.name}</span>
-          <ChevronDown size={15} className="shrink-0 text-label2" aria-hidden />
-        </button>
-      </header>
+      <button type="button" onClick={() => setGymOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
+        <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
+        <span className="truncate">{gym.name}</span>
+        <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
+      </button>
       {state.activeWorkout ? (
         <ActiveWorkout />
       ) : (
-        <>
-          <RecoveryCard />
-          <BuilderCard />
-          <TemplatesCard />
-          <ProgressCard />
-          <HistoryCard />
-          <LibraryCard />
-        </>
+        <BuilderCard />
       )}
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
     </div>
@@ -53,7 +40,7 @@ export default function TrainTab() {
 
 // ---------- recovery ----------
 
-function RecoveryCard() {
+export function RecoveryCard() {
   const { state } = useStore();
   const rec = useMemo(() => recovery(state), [state]);
   const groups = groupRecovery(rec);
@@ -318,7 +305,7 @@ function BuilderCard() {
 
 // ---------- templates ----------
 
-function TemplatesCard() {
+export function TemplatesCard() {
   const { state, updateMasterState } = useStore();
   if (!state.templates.length) return null;
   const gym = activeGym(state);
@@ -371,7 +358,7 @@ function TemplatesCard() {
 
 // ---------- progress ----------
 
-function ProgressCard() {
+export function ProgressCard() {
   const { state } = useStore();
   const str = useMemo(() => strengthScores(state), [state]);
   const weekly = useMemo(() => weeklySetsByGroup(state), [state]);
@@ -383,7 +370,12 @@ function ProgressCard() {
         .slice(0, 6),
     [state],
   );
-  if (!finishedWorkouts(state).length) return null;
+  if (!finishedWorkouts(state).length)
+    return (
+      <Card>
+        <Empty icon={Trophy} title="No progress yet" text="Finish your first workout to see strength scores, weekly sets and records." />
+      </Card>
+    );
   const maxSets = Math.max(10, ...Object.values(weekly));
   return (
     <Card>
@@ -439,7 +431,7 @@ function ProgressCard() {
 
 // ---------- history ----------
 
-function HistoryCard() {
+export function HistoryCard() {
   const { state, updateMasterState } = useStore();
   const [month, setMonth] = useState(todayKey().slice(0, 7));
   const [open, setOpen] = useState(null);
@@ -617,7 +609,7 @@ async function shareWorkout(w, state) {
   }
 }
 
-function LibraryCard() {
+export function LibraryCard() {
   const [open, setOpen] = useState(false);
   return (
     <>

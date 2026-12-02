@@ -1,6 +1,6 @@
 # What other apps have that APEX OS doesn't
 
-161 apps, 137 missing features, 49 picked to build. December 2, 2026.
+161 apps, 137 missing features, 49 now built. December 2, 2026.
 
 App features come from each app's official App Store listing (text, read December 2, 2026). I looked at screenshots for Tody, Tiimo and Yuka. I did not install or use the apps. Listings are written by their makers, and I read the main points, so small features can be missing. A few searches found a similar app instead; those say so.
 
@@ -12,13 +12,13 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Type a task in plain words ("call mom tomorrow 5pm") | Todoist, Fantastical, TickTick | High | Yes | Build | Works offline, no AI needed |
-| Inbox and brain dump to sort later | Structured, Tiimo, Numo, Goblin Tools | High | Yes | Build | One line per thought |
-| Repeating tasks | Todoist, TickTick, Habitica | High | Yes | Build | Today the app only has one-off tasks |
-| Upcoming view of the next days and weeks | Things 3, Todoist | High | Yes | Build |  |
-| One-tap "tomorrow", "weekend" or "someday" | Numo, Due, Things 3 | High | Yes | Build |  |
-| Time estimate per task and "done by" time | Llama Life, Amazing Marvin, Sunsama | High | Yes | Build |  |
-| Workload warning when the day is too full | Sunsama, Amazing Marvin | Medium | Yes | Build |  |
+| Type a task in plain words ("call mom tomorrow 5pm") | Todoist, Fantastical, TickTick | High | Yes | Built | Works offline, no AI needed |
+| Inbox and brain dump to sort later | Structured, Tiimo, Numo, Goblin Tools | High | Yes | Built | One line per thought |
+| Repeating tasks | Todoist, TickTick, Habitica | High | Yes | Built | Today the app only has one-off tasks |
+| Upcoming view of the next days and weeks | Things 3, Todoist | High | Yes | Built |  |
+| One-tap "tomorrow", "weekend" or "someday" | Numo, Due, Things 3 | High | Yes | Built |  |
+| Time estimate per task and "done by" time | Llama Life, Amazing Marvin, Sunsama | High | Yes | Built |  |
+| Workload warning when the day is too full | Sunsama, Amazing Marvin | Medium | Yes | Built |  |
 | Auto-schedule the day around fixed times | Motion, FlowSavvy, Sorted | High | Yes | Later | Can do it with the app's own tasks |
 | Shift the rest of the day when running late | Sorted, Structured | Medium | Yes | Later |  |
 | AI plan from a brain dump | Tiimo, Structured, Goblin Tools | Medium | Yes | Later | Needs your API key |
@@ -32,13 +32,13 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Put a task in iPhone Calendar with an alert | Any.do, Due, Fantastical | High | Partly | Build | A calendar file you confirm once; then iPhone rings on the lock screen |
+| Put a task in iPhone Calendar with an alert | Any.do, Due, Fantastical | High | Partly | Built | A calendar file you confirm once; then iPhone rings on the lock screen |
 | See iPhone or Google Calendar events | Structured, Sorted, Fantastical | High | No | Skip | Websites cannot read the iPhone calendar |
 | Push reminders on the lock screen | Nearly all apps | High | Partly | Later | Possible for Home Screen web apps on iOS 16.4+, but needs a server to send them |
 | Reminders that nag until done | Due | High | No | Skip | Needs a native app or server |
 | Location reminders | Any.do, Google Keep | Medium | No | Skip | Websites get no background location |
 | Home Screen and lock screen widgets | Streaks, HabitKit, Structured | Medium | No | Skip | Native apps only |
-| Countdowns to events | TickTick | Medium | Yes | Build |  |
+| Countdowns to events | TickTick | Medium | Yes | Built |  |
 | Number on the app icon | Streaks, Todoist | Medium | Partly | Later | Needs notification permission |
 | Weather beside the plan | Fantastical | Low | Yes | Later | Free weather service exists |
 
@@ -46,10 +46,10 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Habits on certain days only | Streaks, Habitify | High | Yes | Build |  |
-| Habits x times a week | Streaks, Strides | High | Yes | Build |  |
-| Skip or pause without losing a streak | Productive, Everyday, Gentler Streak | High | Yes | Build |  |
-| More routines, not just three | Routinery, RoutineFlow | Medium | Yes | Build |  |
+| Habits on certain days only | Streaks, Habitify | High | Yes | Built |  |
+| Habits x times a week | Streaks, Strides | High | Yes | Built |  |
+| Skip or pause without losing a streak | Productive, Everyday, Gentler Streak | High | Yes | Built |  |
+| More routines, not just three | Routinery, RoutineFlow | Medium | Yes | Built |  |
 | Routine that shrinks to fit the time left | Brili | Medium | Yes | Later |  |
 | Voice reads each step | RoutineFlow | Medium | Partly | Later | iPhone speech works while the app is open |
 | Habit stacking and identity statement | Atoms | Medium | Yes | Later |  |
@@ -63,9 +63,9 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Pomodoro rounds with breaks | Focus To-Do, Session, Focus Friend | Medium | Yes | Build |  |
-| Finish time for the whole list | Llama Life | Medium | Yes | Build |  |
-| Background sounds (rain, brown noise) | Endel, BetterSleep, Brain.fm | Medium | Partly | Build | Sound is made in the app; iPhone may pause it when locked |
+| Pomodoro rounds with breaks | Focus To-Do, Session, Focus Friend | Medium | Yes | Built |  |
+| Finish time for the whole list | Llama Life | Medium | Yes | Built |  |
+| Background sounds (rain, brown noise) | Endel, BetterSleep, Brain.fm | Medium | Partly | Built | Sound is made in the app; iPhone may pause it when locked |
 | Reflection after a focus block | Session | Medium | Yes | Later |  |
 | Block distracting apps | Opal, Freedom, Brick, ScreenZen | High | No | Skip | Apple only allows native apps |
 | A pause before opening an app | one sec, ScreenZen | High | Partly | Later | Can be built with an iOS Shortcut that opens a breathing page |
@@ -76,12 +76,12 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Bedtime target and wind-down plan | RISE, Sleep Cycle, Calm | High | Yes | Build | Counts back from your wake time |
-| Sleep debt | RISE | High | Yes | Build | From the sleep hours you already log |
-| Guided breathing | Breathwrk, Calm, Finch | High | Yes | Build |  |
-| Grounding steps for anxious moments | Wysa, How We Feel | Medium | Yes | Build |  |
-| Meditation timer with bells | Insight Timer | Medium | Yes | Build | Timer only while the app is open |
-| Thought record for worries | Clarity, Wysa | Medium | Yes | Build |  |
+| Bedtime target and wind-down plan | RISE, Sleep Cycle, Calm | High | Yes | Built | Counts back from your wake time |
+| Sleep debt | RISE | High | Yes | Built | From the sleep hours you already log |
+| Guided breathing | Breathwrk, Calm, Finch | High | Yes | Built |  |
+| Grounding steps for anxious moments | Wysa, How We Feel | Medium | Yes | Built |  |
+| Meditation timer with bells | Insight Timer | Medium | Yes | Built | Timer only while the app is open |
+| Thought record for worries | Clarity, Wysa | Medium | Yes | Built |  |
 | Guided meditations and sleep stories | Calm, Headspace, Balance | Medium | No | Skip | Needs licensed recordings |
 | Smart alarm, snore recording, sleep stages | Sleep Cycle, Pillow, ShutEye | Medium | No | Skip | Needs background microphone or a watch |
 | Daily energy curve | RISE | Medium | Partly | Later | Only a rough guess without sensors |
@@ -92,11 +92,11 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Morning and evening prompts | Stoic, Five Minute Journal | High | Yes | Build | Gratitude, intention, highlight, lesson |
-| On this day | Day One | Medium | Yes | Build |  |
-| Your own mood tags | Daylio, Bearable | Medium | Yes | Build |  |
+| Morning and evening prompts | Stoic, Five Minute Journal | High | Yes | Built | Gratitude, intention, highlight, lesson |
+| On this day | Day One | Medium | Yes | Built |  |
+| Your own mood tags | Daylio, Bearable | Medium | Yes | Built |  |
 | Year in pixels | Daylio | Medium | Yes | Later |  |
-| Weekly review | Sunsama, Rosebud, Griply | High | Yes | Build | Fills in your numbers for you |
+| Weekly review | Sunsama, Rosebud, Griply | High | Yes | Built | Fills in your numbers for you |
 | Photos in entries | Day One, Daylio | Medium | Partly | Later | Phone storage for web apps is small |
 | Voice entries | Day One, Rosebud | Low | Partly | Skip | Keyboard dictation works now |
 | Detailed emotion words | How We Feel | Medium | Yes | Later |  |
@@ -122,10 +122,10 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Fasting timer | Zero, Yazio, Cronometer | Medium | Yes | Build |  |
-| Why a product got its grade, line by line | Yuka | High | Yes | Build | Asked for in Part 3 |
-| Full ingredient list on scans | Yuka | High | Yes | Build | Asked for in Part 3 |
-| Larger US food database | MyFitnessPal, Lose It, Cronometer | High | Yes | Build | USDA database, free key |
+| Fasting timer | Zero, Yazio, Cronometer | Medium | Yes | Built |  |
+| Why a product got its grade, line by line | Yuka | High | Yes | Built | Asked for in Part 3 |
+| Full ingredient list on scans | Yuka | High | Yes | Built | Asked for in Part 3 |
+| Larger US food database | MyFitnessPal, Lose It, Cronometer | High | Yes | Built | USDA database, free key |
 | Learned calorie burn | MacroFactor | High | Yes | Later | Needs a few weeks of weight and food |
 | Micronutrients | Cronometer | Medium | Partly | Later | Only where product data has them |
 | Other drinks and caffeine | Waterllama, WaterMinder | Medium | Yes | Later |  |
@@ -133,7 +133,7 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 | Cosmetics scanner | Yuka | Low | Yes | Later | Separate database |
 | Food waste statistics | NoWaste | Low | Yes | Later |  |
 | Reusable weekly menus | Plan to Eat, Paprika | Medium | Yes | Later |  |
-| "Pick dinner for me" | eMeals, Goblin Tools | High | Yes | Build | Uses your pantry |
+| "Pick dinner for me" | eMeals, Goblin Tools | High | Yes | Built | Uses your pantry |
 | Grocery delivery and prices | eMeals, Bring | Low | No | Skip | Store partnerships |
 | Coaching and lessons | Noom | Low | No | Skip |  |
 
@@ -141,10 +141,10 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Chores with a "how due" bar | Tody, Sweepy | High | Yes | Build | Seen in Tody's screenshots |
-| Ready-made home, car, plant and pet tasks | Sweepy, Homer, Planta, CARFAX | High | Yes | Build |  |
-| A short "do these today" list | Sweepy | High | Yes | Build |  |
-| Service history | CARFAX, Drivvo, 11pets | Medium | Yes | Build | Dates are kept per item |
+| Chores with a "how due" bar | Tody, Sweepy | High | Yes | Built | Seen in Tody's screenshots |
+| Ready-made home, car, plant and pet tasks | Sweepy, Homer, Planta, CARFAX | High | Yes | Built |  |
+| A short "do these today" list | Sweepy | High | Yes | Built |  |
+| Service history | CARFAX, Drivvo, 11pets | Medium | Yes | Built | Dates are kept per item |
 | Service by mileage, fuel log | Drivvo | Low | Yes | Later |  |
 | Home inventory, warranties, manuals | Homer, Sortly | Medium | Yes | Later | Expiry dates can be added as dates now |
 | Plant ID from a photo | Planta, PictureThis | Medium | Yes | Later | Needs your API key |
@@ -155,10 +155,10 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Doses to check off by time of day | Medisafe, MyTherapy | High | Yes | Build | No lock-screen alarm by itself; calendar alert fills that gap |
-| Pills left and refill warning | Medisafe, Guava | High | Yes | Build |  |
-| As-needed doses with last-taken time | Medisafe, CareClinic | Medium | Yes | Build |  |
-| Missed-dose history | MyTherapy | Medium | Yes | Build |  |
+| Doses to check off by time of day | Medisafe, MyTherapy | High | Yes | Built | No lock-screen alarm by itself; calendar alert fills that gap |
+| Pills left and refill warning | Medisafe, Guava | High | Yes | Built |  |
+| As-needed doses with last-taken time | Medisafe, CareClinic | Medium | Yes | Built |  |
+| Missed-dose history | MyTherapy | Medium | Yes | Built |  |
 | Drug interaction warnings | Medisafe | High | No | Skip | Needs a licensed medical source; a guess would be unsafe |
 | Blood pressure and other readings | MyTherapy, Guava | Medium | Yes | Later |  |
 | Period tracking | Flo | Medium | Yes | Later |  |
@@ -170,9 +170,9 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Birthdays and important dates | hip, TickTick | High | Yes | Build |  |
-| How often to reach out, per person | Garden, Covve | High | Yes | Build |  |
-| Notes and gift ideas | Covve, hip, Contacts Journal | Medium | Yes | Build |  |
+| Birthdays and important dates | hip, TickTick | High | Yes | Built |  |
+| How often to reach out, per person | Garden, Covve | High | Yes | Built |  |
+| Notes and gift ideas | Covve, hip, Contacts Journal | Medium | Yes | Built |  |
 | Daily question for couples | Paired | Low | Yes | Later |  |
 | Import contacts | Covve, hip | Medium | No | Skip | iPhone websites cannot read contacts |
 | Video messages | Marco Polo | Low | No | Skip |  |
@@ -181,10 +181,10 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Books: want, reading, finished | Goodreads, StoryGraph | Medium | Yes | Build |  |
-| Pages, pace and finish estimate | Bookly | Medium | Yes | Build |  |
-| Yearly reading goal | Goodreads, StoryGraph | Medium | Yes | Build |  |
-| Quotes and notes | Bookly, Kindle | Medium | Yes | Build |  |
+| Books: want, reading, finished | Goodreads, StoryGraph | Medium | Yes | Built |  |
+| Pages, pace and finish estimate | Bookly | Medium | Yes | Built |  |
+| Yearly reading goal | Goodreads, StoryGraph | Medium | Yes | Built |  |
+| Quotes and notes | Bookly, Kindle | Medium | Yes | Built |  |
 | Flashcards with spaced repetition | Anki, Headway | Medium | Yes | Later |  |
 | Courses and book summaries | Duolingo, Blinkist, Brilliant, Imprint | Medium | No | Skip | Licensed content |
 | Library loans | Libby | Low | No | Skip |  |
@@ -193,8 +193,8 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
-| Notes | Google Keep, Notion | High | Yes | Build |  |
-| Reusable checklists, such as packing | Google Keep, Microsoft To Do | High | Yes | Build |  |
+| Notes | Google Keep, Notion | High | Yes | Built |  |
+| Reusable checklists, such as packing | Google Keep, Microsoft To Do | High | Yes | Built |  |
 | Search everything | Notion, Lunatask | Medium | Yes | Later |  |
 | Photo to text notes | Google Keep | Medium | Yes | Later | Needs your API key |
 
@@ -212,7 +212,7 @@ Value means how much it cuts everyday thinking. "Works on iPhone web" means whet
 | Feature | Who has it | Value | Works on iPhone web | Plan | Note |
 |---|---|---|---|---|---|
 | Budgets, accounts, net worth | YNAB, Monarch, Copilot, Goodbudget | Medium | No | Skip | Bank links need a server, and your spec leaves money out |
-| Renewal dates without amounts | Bobby, Rocket Money | High | Yes | Build | A date reminder only |
+| Renewal dates without amounts | Bobby, Rocket Money | High | Yes | Built | A date reminder only |
 | Cancel subscriptions, negotiate bills | Rocket Money | Medium | No | Skip |  |
 | Split expenses | Splitwise | Low | No | Skip | Left out by your spec |
 

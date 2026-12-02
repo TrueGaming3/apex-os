@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { House, Dumbbell, Mountain, ChartSpline } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, normalize } from './state/store.jsx';
 import { UIProvider, useUI } from './state/ui.jsx';
 import { Dock } from './components/Dock.jsx';
@@ -9,10 +8,13 @@ import { PinGate } from './components/PinGate.jsx';
 import { parseHealth, applyHealth } from './lib/health.js';
 import { buildCSV } from './state/derive.js';
 import { download, todayKey } from './lib/util.js';
-import TodayTab from './tabs/today/TodayTab.jsx';
-import TrainTab from './tabs/train/TrainTab.jsx';
-import HorizonsTab from './tabs/horizons/HorizonsTab.jsx';
-import InsightsTab from './tabs/insights/InsightsTab.jsx';
+import { visibleCategories } from './lib/nav.js';
+import { todayNeeds } from './lib/life.js';
+import Home from './tabs/Home.jsx';
+import More from './tabs/More.jsx';
+import { Screen } from './tabs/Screens.jsx';
+import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
+import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 
 function Orbs() {
   return (
@@ -114,7 +116,7 @@ function useLaunchLinks() {
 
 function Shell() {
   const { state } = useStore();
-  const { tab, setTab } = useUI();
+  const { nav, go } = useUI();
   const mods = state.settings.enabledModules;
   const pinOn = state.settings.pinEnabled && /^\d{4}$/.test(state.settings.pin || '');
   const [unlocked, setUnlocked] = useState(!pinOn);
@@ -132,25 +134,40 @@ function Shell() {
     return () => document.removeEventListener('visibilitychange', on);
   }, [pinOn]);
 
-  const tabs = [
-    { key: 'today', label: 'Today', icon: House },
-    mods.fitbodWorkouts && { key: 'train', label: 'Train', icon: Dumbbell, badge: state.activeWorkout ? 'Workout in progress' : null },
-    (mods.horizonGoals || mods.macrosAndMFP) && { key: 'horizons', label: 'Horizons', icon: Mountain },
-    { key: 'insights', label: 'Insights', icon: ChartSpline },
-  ].filter(Boolean);
-  const active = tabs.some((t) => t.key === tab) ? tab : 'today';
+  // Skip anything switched off: fall back to the category's first screen, or Home.
+  const cats = visibleCategories(mods);
+  const cat = cats.find((c) => c.key === nav.cat) || null;
+  const sub = cat ? cat.subs.find((x) => x.key === nav.sub) || cat.subs[0] : null;
+  const here = { cat: cat ? cat.key : nav.cat === 'more' ? 'more' : 'home', sub: sub ? sub.key : nav.sub };
+
+  const badges = useMemo(() => {
+    const b = {};
+    if (state.activeWorkout) b.train = b['train.workout'] = true;
+    for (const n of todayNeeds(state)) {
+      const k = n.kind === 'dose' || n.kind === 'refill' ? 'meds' : n.kind === 'upkeep' ? 'upkeep' : 'people';
+      b.life = b[`life.${k}`] = true;
+    }
+    if (state.inbox.length) b['plan.inbox'] = true;
+    return b;
+  }, [state]);
 
   return (
     <>
       <Orbs />
       <main className="relative z-10 mx-auto w-full max-w-[430px] px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 14px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 132px)' }}>
-        {unlocked && active === 'today' && <TodayTab />}
-        {unlocked && active === 'train' && <TrainTab />}
-        {unlocked && active === 'horizons' && <HorizonsTab />}
-        {unlocked && active === 'insights' && <InsightsTab />}
+        {unlocked && here.cat === 'home' && <Home />}
+        {unlocked && here.cat === 'more' && <More page={here.sub} />}
+        {unlocked && cat && (
+          <div key={`${cat.key}.${sub.key}`} className="space-y-4">
+            <h1 className="sr-only">{sub.title}</h1>
+            <Screen cat={cat.key} sub={sub.key} />
+          </div>
+        )}
       </main>
       {unlocked && <FloatingTimers />}
-      {unlocked && <Dock tabs={tabs} active={active} onChange={setTab} />}
+      {unlocked && <Dock cats={cats} nav={here} go={go} badges={badges} />}
+      {unlocked && <RecipeHost />}
+      {unlocked && <PlanRecipeHost />}
       <ToastHost />
       <ConfirmHost />
       <FlashHost />

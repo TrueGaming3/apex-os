@@ -33,28 +33,12 @@ export function KitchenCard() {
   const { state, updateMasterState } = useStore();
   const [prep, setPrep] = useState('all');
   const [diet, setDiet] = useState([]);
-  const [openId, setOpenId] = useState(null);
-  const [cooking, setCooking] = useState(null);
+  const [more, setMore] = useState(false);
   const [importReq, setImportReq] = useState(null);
-  const [done, setDone] = useState(null);
   const mine = state.recipes || [];
-  const all = useMemo(() => [...mine, ...MEALS], [mine]);
   const match = (r) => (prep === 'all' || r.prep === prep) && diet.every((d) => (r.tags || []).includes(d));
   const mineShown = mine.filter(match);
   const builtShown = MEALS.filter(match);
-  const open = all.find((r) => r.id === openId) || null;
-
-  // Other cards (the pantry) open a recipe here by id.
-  useEffect(() => {
-    const on = (e) => {
-      setPrep('all');
-      setDiet([]);
-      setOpenId(e.detail.id);
-    };
-    window.addEventListener('apex-open-recipe', on);
-    return () => window.removeEventListener('apex-open-recipe', on);
-  }, []);
-
   const pasteLink = async () => {
     let text = '';
     let blocked = false;
@@ -96,15 +80,51 @@ export function KitchenCard() {
       {mineShown.length > 0 && (
         <>
           <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Your recipes</h4>
-          <RecipeList list={mineShown} onOpen={setOpenId} onLog={(r) => logServing(updateMasterState, r)} />
+          <RecipeList list={mineShown} onOpen={showRecipe} onLog={(r) => logServing(updateMasterState, r)} />
           <h4 className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Starter recipes</h4>
         </>
       )}
       <div className={mineShown.length ? '' : 'mt-3'}>
-        <RecipeList list={builtShown} onOpen={setOpenId} onLog={(r) => logServing(updateMasterState, r)} />
+        <RecipeList list={more ? builtShown : builtShown.slice(0, 6)} onOpen={showRecipe} onLog={(r) => logServing(updateMasterState, r)} />
       </div>
+      {builtShown.length > 6 && (
+        <Button full className="mt-2" onClick={() => setMore((x) => !x)}>
+          {more ? 'Show fewer' : `Show all ${builtShown.length} starter recipes`}
+        </Button>
+      )}
       {!mineShown.length && !builtShown.length && <Empty icon={ChefHat} title="No recipes match" text="Remove a filter to see more." />}
 
+      <ImportSheet
+        req={importReq}
+        onClose={() => setImportReq(null)}
+        onSaved={(id) => {
+          setImportReq(null);
+          setPrep('all');
+          setDiet([]);
+          setTimeout(() => showRecipe(id), 50);
+        }}
+      />
+    </Card>
+  );
+}
+
+const showRecipe = (id) => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id } }));
+
+// The open recipe, cook mode and the after-cooking sheet. Always mounted, so any
+// screen can open a recipe and cooking survives switching screens.
+export function RecipeHost() {
+  const { state } = useStore();
+  const [openId, setOpenId] = useState(null);
+  const [cooking, setCooking] = useState(null);
+  const [done, setDone] = useState(null);
+  const open = useMemo(() => [...(state.recipes || []), ...MEALS].find((r) => r.id === openId) || null, [state.recipes, openId]);
+  useEffect(() => {
+    const on = (e) => setOpenId(e.detail.id);
+    window.addEventListener('apex-open-recipe', on);
+    return () => window.removeEventListener('apex-open-recipe', on);
+  }, []);
+  return (
+    <>
       <RecipeSheet recipe={!cooking ? open : null} onClose={() => setOpenId(null)} onCook={(c) => setCooking(c)} />
       {cooking && (
         <CookMode
@@ -120,17 +140,7 @@ export function KitchenCard() {
         />
       )}
       <AfterCookSheet recipe={done?.recipe} servings={done?.servings || 1} onClose={() => setDone(null)} />
-      <ImportSheet
-        req={importReq}
-        onClose={() => setImportReq(null)}
-        onSaved={(id) => {
-          setImportReq(null);
-          setPrep('all');
-          setDiet([]);
-          setOpenId(id);
-        }}
-      />
-    </Card>
+    </>
   );
 }
 
@@ -631,7 +641,7 @@ export const toRecipe = (x, source) => ({
 
 function ImportSheet({ req, onClose, onSaved }) {
   const { state, updateMasterState } = useStore();
-  const { setTab } = useUI();
+  const { go } = useUI();
   const [mode, setMode] = useState('choose');
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -729,8 +739,7 @@ function ImportSheet({ req, onClose, onSaved }) {
             full
             onClick={() => {
               onClose();
-              setTab('insights');
-              setTimeout(() => document.getElementById('settings-ai')?.scrollIntoView({ behavior: 'smooth' }), 250);
+              go('more', 'ai');
             }}
           >
             Add API key in Settings

@@ -10,22 +10,7 @@ import { buildCSV } from '../../state/derive.js';
 import { loadDemo, removeDemo } from '../../data/demo.js';
 import { shareOrDownload, todayKey, isStandalone } from '../../lib/util.js';
 
-export function SettingsSection() {
-  return (
-    <>
-      <h2 className="px-1 pt-4 text-title">Settings</h2>
-      <ProfileCard />
-      <AICard />
-      <UsdaCard />
-      <HealthCard />
-      <PrivacyCard />
-      <VaultCard />
-      <AboutCard />
-    </>
-  );
-}
-
-function ProfileCard() {
+export function ProfileCard() {
   const { state, updateMasterState } = useStore();
   const p = state.profile;
   const set = (patch) =>
@@ -91,7 +76,7 @@ function ProfileCard() {
   );
 }
 
-function AICard() {
+export function AICard() {
   const { state, updateMasterState } = useStore();
   const [show, setShow] = useState(false);
   const [test, setTest] = useState(null);
@@ -152,7 +137,7 @@ function AICard() {
   );
 }
 
-function UsdaCard() {
+export function UsdaCard() {
   const { state, updateMasterState } = useStore();
   const [test, setTest] = useState(null);
   const key = state.settings.usdaKey;
@@ -256,7 +241,7 @@ const healthBlocks = [
   },
 ];
 
-function HealthCard() {
+export function HealthCard() {
   const [open, setOpen] = useState(false);
   const standalone = isStandalone();
   const url = healthShortcutURL();
@@ -287,7 +272,7 @@ function HealthCard() {
       <div className="mt-3 rounded-2xl bg-pill p-3">
         <p className="text-sub font-semibold">Every day</p>
         <p className="mt-0.5 text-foot text-label2">
-          On Today, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top.
+          Under Train &rsaquo; Body &rsaquo; Readiness, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top.
         </p>
       </div>
       <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
@@ -339,7 +324,7 @@ function HealthCard() {
   );
 }
 
-function PrivacyCard() {
+export function PrivacyCard() {
   const { state, updateMasterState } = useStore();
   const [setup, setSetup] = useState(false);
   const on = state.settings.pinEnabled && !!state.settings.pin;
@@ -444,7 +429,7 @@ function PinSetup({ open, onClose, onSave }) {
   );
 }
 
-function VaultCard() {
+export function VaultCard() {
   const { state, updateMasterState } = useStore();
   const fileRef = useRef(null);
   const [snaps, setSnaps] = useState(null);
@@ -571,7 +556,7 @@ function VaultCard() {
   );
 }
 
-function AboutCard() {
+export function AboutCard() {
   return (
     <Card>
       <CardHeader icon={Info} title="About APEX OS" sub="Version 1.0" />

@@ -5,23 +5,34 @@ import { unlockAudio } from '../lib/sound.js';
 const UICtx = createContext(null);
 
 export function UIProvider({ children }) {
-  const [tab, setTabRaw] = useState(() => {
+  // { cat, sub } plus the last screen you used in each category. A workout in
+  // progress or a fresh launch always starts on Home.
+  const [nav, setNav] = useState(() => {
+    let last = {};
+    let here = null;
     try {
-      return sessionStorage.getItem('apex_tab') || 'today';
+      last = JSON.parse(localStorage.getItem('apex_nav') || '{}');
+      here = JSON.parse(sessionStorage.getItem('apex_here') || 'null');
     } catch {
-      return 'today';
+      /* ignore */
     }
+    return { cat: here?.cat || 'home', sub: here?.sub || null, last };
   });
   const [rest, setRest] = useState(null);
   const [trainView, setTrainView] = useState(null);
 
-  const setTab = useCallback((t) => {
-    setTabRaw(t);
-    try {
-      sessionStorage.setItem('apex_tab', t);
-    } catch {
-      /* ignore */
-    }
+  const go = useCallback((cat, sub = null) => {
+    setNav((n) => {
+      const next = sub || n.last[cat] || null;
+      const last = next && cat !== 'more' ? { ...n.last, [cat]: next } : n.last;
+      try {
+        localStorage.setItem('apex_nav', JSON.stringify(last));
+        sessionStorage.setItem('apex_here', JSON.stringify({ cat, sub: next }));
+      } catch {
+        /* ignore */
+      }
+      return { cat, sub: next, last };
+    });
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -45,8 +56,8 @@ export function UIProvider({ children }) {
   const addTimer = useCallback((id, s) => setTimers((xs) => xs.map((x) => (x.id === id ? { ...x, endsAt: Math.max(Date.now(), x.endsAt) + s * 1000, total: x.total + s } : x))), []);
 
   const value = useMemo(
-    () => ({ tab, setTab, rest, startRest, stopRest, addRest, trainView, setTrainView, timers, startTimer, stopTimer, addTimer }),
-    [tab, setTab, rest, startRest, stopRest, addRest, trainView, timers, startTimer, stopTimer, addTimer],
+    () => ({ nav, go, rest, startRest, stopRest, addRest, trainView, setTrainView, timers, startTimer, stopTimer, addTimer }),
+    [nav, go, rest, startRest, stopRest, addRest, trainView, timers, startTimer, stopTimer, addTimer],
   );
   return <UICtx.Provider value={value}>{children}</UICtx.Provider>;
 }

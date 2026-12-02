@@ -21,26 +21,15 @@ Glass surfaces follow the spec exactly (`.liquid-glass`, `.liquid-dock`, `.ambie
 - Sentence case everywhere. No all-caps labels, no labels above content unless they carry information.
 
 ## Layout
+One floating bar with two states. Each screen is short and has one job.
 ```
-┌──────────── 430 max ────────────┐
-│ Large title            [action] │  16px gutters
-│ ┌─ glass card ────────────────┐ │
-│ │ hero for the tab            │ │  one hero per tab
-│ └─────────────────────────────┘ │
-│ ┌─ glass card ─┐ ┌─ glass ────┐ │  2-up only for small stats
-│ └──────────────┘ └────────────┘ │
-│ ┌─ glass card ────────────────┐ │
-│ │ list rows (44px+), inner    │ │
-│ │ pills at .06 white          │ │
-│ └─────────────────────────────┘ │
-│   ╭──── floating glass dock ──╮ │  safe-area aware
-│   │ ◉ Home  Train  Plan  You  │ │
-│   ╰───────────────────────────╯ │
-└─────────────────────────────────┘
+Closed:  ( Home | Food | Train | Mind | Plan | Life )
+Open:    ( ‹Food | Fuel | Kitchen | Pantry | Shop | Week )
 ```
+Tapping a category glides it into the left slot in its own color and its screens fill the rest. Tapping it again returns Home. Home is a dashboard: quick add, three rings, what needs you, today's plan. The gear floats top right on Home, hides on scroll down and returns on scroll up. Screens with two or three parts use a segmented control instead of a long scroll.
 
 ## Principles
-1. One memorable element per tab: Home = readiness ring with rounded numerals; Train = rotatable 3D figure and recovery body map; Plan = horizon progress stripes; You = year contribution grid.
+1. The bar that transforms is the memorable element; screens stay quiet. Home = three rings; Train = 3D figure and body map; Life = how-due bars.
 2. Motion only when it explains something: the dock pill glides, sheets rise, a finished set springs, a PR gets one celebration. No fade-in on scroll.
 3. Copy speaks to the user, in active voice. Empty states say what to do next.
 4. Every number that matters is tappable to see how it was calculated.

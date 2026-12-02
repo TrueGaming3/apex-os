@@ -172,7 +172,7 @@ export function FuelCard() {
           <Line k={`Protein: ${state.profile.proteinPerLb} g per lb of ${fmt(t.weight, 1)} lbs`} v={`${t.protein} g`} />
           <Line k="Fat: 27% of calories (at least 0.3 g/lb)" v={`${t.fat} g`} />
           <Line k="Carbs: the rest" v={`${t.carbs} g`} />
-          <p className="pt-2 text-foot text-label2">Weight comes from your latest weigh-in. Change age, height, activity and protein in Insights &rsaquo; Settings.</p>
+          <p className="pt-2 text-foot text-label2">Weight comes from your latest weigh-in. Change age, height, activity and protein in Settings (gear on Home).</p>
         </div>
       </Sheet>
     </Card>

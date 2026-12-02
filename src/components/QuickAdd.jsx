@@ -33,7 +33,7 @@ export function saveQuick(draft, text, { plain = 'inbox' } = {}) {
   return `Added for ${dayWord(date).replace(/^T(oday|omorrow)$/, 't$1')}`;
 }
 
-export function QuickAdd({ plain = 'inbox', placeholder = 'Add anything: “call mom tomorrow 5pm”' }) {
+export function QuickAdd({ plain = 'inbox', placeholder = '“Call mom tomorrow 5pm”' }) {
   const { state, updateMasterState } = useStore();
   const [text, setText] = useState('');
   const q = text.trim() ? parseQuick(text) : null;

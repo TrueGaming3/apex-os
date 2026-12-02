@@ -112,7 +112,7 @@ const MODE_ICONS = { meal: Utensils, label: ScanLine, ingredients: FlaskConical,
 
 export function ScannerSheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
-  const { setTab } = useUI();
+  const { go } = useUI();
   const [mode, setMode] = useState(null);
   const [img, setImg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -187,8 +187,7 @@ export function ScannerSheet({ open, onClose }) {
             full
             onClick={() => {
               onClose();
-              setTab('insights');
-              setTimeout(() => document.getElementById('settings-ai')?.scrollIntoView({ behavior: 'smooth' }), 250);
+              go('more', 'ai');
             }}
           >
             Add API key in Settings

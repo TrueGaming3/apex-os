@@ -81,7 +81,7 @@ export function ReadinessCard() {
             <NumInput value={draft.activeCal} onChange={(v) => setDraft((x) => ({ ...x, activeCal: v == null ? null : Math.round(v) }))} suffix="kcal" placeholder="0" />
           </Field>
         </div>
-        <p className="mt-4 text-foot text-label2">These fill in automatically when your Health shortcut runs. Set it up in Insights &rsaquo; Settings &rsaquo; Apple Health.</p>
+        <p className="mt-4 text-foot text-label2">These fill in automatically when your Health shortcut runs. Set it up in Settings (gear on Home) &rsaquo; Apple Health.</p>
       </Sheet>
 
       <Sheet open={sheet === 'why'} onClose={() => setSheet(null)} title="How readiness is calculated">

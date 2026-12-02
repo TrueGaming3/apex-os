@@ -1,0 +1,72 @@
+import React from 'react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen } from 'lucide-react';
+import { useStore } from '../state/store.jsx';
+import { useUI } from '../state/ui.jsx';
+import { IconBtn } from '../components/ui.jsx';
+import { Switchboard, PatternsCard, TrendsCard, YearCard, JournalCard } from './insights/InsightsTab.jsx';
+import { ProfileCard, AICard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
+import { HeaderCard } from './today/HeaderCard.jsx';
+
+const PAGES = [
+  ['insights', 'Insights', 'Trends, patterns, streak and XP', ChartLine, '#0A84FF'],
+  ['archive', 'Journal archive', 'Search everything you wrote', NotebookPen, '#FFD60A'],
+  ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
+  ['profile', 'Profile and targets', 'Stats, goals, calories', User, '#0A84FF'],
+  ['ai', 'API keys', 'Claude and the USDA food database', Bot, '#BF5AF2'],
+  ['health', 'Apple Health', 'Set up the sync shortcut', HeartPulse, '#FF453A'],
+  ['privacy', 'Privacy PIN', 'Lock the app when it opens', Lock, '#30D158'],
+  ['vault', 'Data vault', 'Export, back up, restore', Database, '#FF9F0A'],
+  ['about', 'About', 'Version and fine print', Info, '#8E8E93'],
+];
+
+export default function More({ page }) {
+  const { state } = useStore();
+  const { go } = useUI();
+  const m = state.settings.enabledModules;
+  const p = PAGES.find((x) => x[0] === page);
+  return (
+    <div className="space-y-4">
+      <header className="flex items-center gap-2 pt-2">
+        <IconBtn icon={ChevronLeft} label={p ? 'Back to settings' : 'Back to Home'} size={22} onClick={() => (p ? go('more', 'index') : go('home'))} />
+        <h1 className="text-[28px] font-bold leading-9">{p ? p[1] : 'Settings'}</h1>
+      </header>
+      {!p && (
+        <ul className="liquid-glass divide-y divide-white/[0.07] overflow-hidden">
+          {PAGES.filter((x) => x[0] !== 'archive' || m.daylioAndBearable).map(([key, title, sub, I, color]) => (
+            <li key={key}>
+              <button type="button" onClick={() => go('more', key)} className="flex min-h-[60px] w-full items-center gap-3 px-4 text-left active:bg-white/5">
+                <I size={20} className="shrink-0" style={{ color }} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body">{title}</span>
+                  <span className="block truncate text-cap text-label2">{sub}</span>
+                </span>
+                <ChevronRight size={18} className="text-label3" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {page === 'insights' && (
+        <>
+          <HeaderCard />
+          <TrendsCard />
+          {m.existAndGamification && <PatternsCard />}
+          {m.habitHeatmaps && <YearCard />}
+        </>
+      )}
+      {page === 'archive' && <JournalCard />}
+      {page === 'modules' && <Switchboard />}
+      {page === 'profile' && <ProfileCard />}
+      {page === 'ai' && (
+        <>
+          <AICard />
+          <UsdaCard />
+        </>
+      )}
+      {page === 'health' && <HealthCard />}
+      {page === 'privacy' && <PrivacyCard />}
+      {page === 'vault' && <VaultCard />}
+      {page === 'about' && <AboutCard />}
+    </div>
+  );
+}

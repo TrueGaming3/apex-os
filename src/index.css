@@ -114,6 +114,16 @@ button,
   to { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 
+@keyframes dock-move {
+  from { transform: translate3d(var(--dx), 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes dock-in {
+  from { transform: translate3d(22px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 @keyframes toast-in {
   from { transform: translate3d(0, -16px, 0); opacity: 0; }
   to { transform: translate3d(0, 0, 0); opacity: 1; }

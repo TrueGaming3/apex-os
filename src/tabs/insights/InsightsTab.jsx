@@ -6,28 +6,8 @@ import { LineChart, BarChart, ContributionGrid, movingAverage } from '../../comp
 import { MODULES } from '../../state/defaults.js';
 import { correlations, habitsDone, finishedWorkouts, workoutVolume } from '../../state/derive.js';
 import { addDays, fmt, fmtDay, lastNDays, todayKey, weekStartKey } from '../../lib/util.js';
-import { SettingsSection } from './Settings.jsx';
 
-export default function InsightsTab() {
-  const { state } = useStore();
-  const m = state.settings.enabledModules;
-  return (
-    <div className="space-y-4">
-      <header className="px-1 pt-2">
-        <p className="text-foot font-semibold text-label2">Your data, your rules</p>
-        <h1 className="text-large">Insights</h1>
-      </header>
-      <Switchboard />
-      {m.existAndGamification && <PatternsCard />}
-      <TrendsCard />
-      {m.habitHeatmaps && <YearCard />}
-      {m.daylioAndBearable && <JournalCard />}
-      <SettingsSection />
-    </div>
-  );
-}
-
-function Switchboard() {
+export function Switchboard() {
   const { state, updateMasterState } = useStore();
   const on = state.settings.enabledModules;
   const count = Object.values(on).filter(Boolean).length;
@@ -57,7 +37,7 @@ function Switchboard() {
   );
 }
 
-function PatternsCard() {
+export function PatternsCard() {
   const { state } = useStore();
   const items = useMemo(() => correlations(state), [state]);
   return (
@@ -80,7 +60,7 @@ function PatternsCard() {
   );
 }
 
-function TrendsCard() {
+export function TrendsCard() {
   const { state } = useStore();
   const [chart, setChart] = useState('weight');
   const [range, setRange] = useState(30);
@@ -154,7 +134,7 @@ function TrendsCard() {
   );
 }
 
-function YearCard() {
+export function YearCard() {
   const { state } = useStore();
   const valueFor = useMemo(() => {
     const cache = {};
@@ -180,7 +160,7 @@ function YearCard() {
   );
 }
 
-function JournalCard() {
+export function JournalCard() {
   const { state } = useStore();
   const [q, setQ] = useState('');
   const entries = useMemo(() => {
@@ -213,7 +193,7 @@ function JournalCard() {
         </ul>
       ) : (
         <div className="mt-3">
-          <Empty icon={NotebookPen} title={q ? 'No matches' : 'Nothing written yet'} text={q ? 'Try a different word.' : 'Daily wins and journal entries from Today collect here.'} />
+          <Empty icon={NotebookPen} title={q ? 'No matches' : 'Nothing written yet'} text={q ? 'Try a different word.' : 'Daily wins and journal entries from Check-in collect here.'} />
         </div>
       )}
     </Card>

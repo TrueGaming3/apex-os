@@ -14,11 +14,45 @@ export const planRecipe = (id) => window.dispatchEvent(new CustomEvent('apex-pla
 const dayPhrase = (k) => (k === todayKey() ? 'today' : k === addDays(todayKey(), 1) ? 'tomorrow' : fmtDay(k));
 const dayLabel = (k) => (k === todayKey() ? 'Today' : k === addDays(todayKey(), 1) ? 'Tomorrow' : fmtDay(k));
 
+function useAddMeal() {
+  const { updateMasterState } = useStore();
+  return (day, recipe) => {
+    updateMasterState((d) => {
+      d.mealPlan = d.mealPlan || {};
+      d.mealPlan[day] = [...(d.mealPlan[day] || []), { id: uid(), recipeId: recipe.id, servings: recipe.servings || 1 }];
+    });
+    toast(`Planned ${recipe.name} for ${dayPhrase(day)}`);
+  };
+}
+
+// Always mounted, so "Plan it" works from any screen.
+export function PlanRecipeHost() {
+  const { state } = useStore();
+  const [id, setId] = useState(null);
+  const add = useAddMeal();
+  const recipe = id ? [...(state.recipes || []), ...MEALS].find((r) => r.id === id) : null;
+  useEffect(() => {
+    const on = (e) => setId(e.detail.id);
+    window.addEventListener('apex-plan-recipe', on);
+    return () => window.removeEventListener('apex-plan-recipe', on);
+  }, []);
+  return (
+    <DayPicker
+      recipe={recipe}
+      days={Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i))}
+      onClose={() => setId(null)}
+      onPick={(k) => {
+        add(k, recipe);
+        setId(null);
+      }}
+    />
+  );
+}
+
 // The next 7 days of meals. Planned recipes feed the grocery list in one tap.
 export function WeekCard() {
   const { state, updateMasterState } = useStore();
   const [pickDay, setPickDay] = useState(null); // a day to add a recipe to
-  const [pickRecipe, setPickRecipe] = useState(null); // a recipe to put on a day
   const days = Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i));
   const plan = state.mealPlan || {};
   const all = useMemo(() => [...(state.recipes || []), ...MEALS], [state.recipes]);
@@ -26,19 +60,7 @@ export function WeekCard() {
   const entries = days.flatMap((k) => (plan[k] || []).map((e) => ({ ...e, day: k, recipe: byId(e.recipeId) }))).filter((e) => e.recipe);
   const emptyDays = days.filter((k) => !(plan[k] || []).some((e) => byId(e.recipeId))).length;
 
-  useEffect(() => {
-    const on = (e) => setPickRecipe(e.detail.id);
-    window.addEventListener('apex-plan-recipe', on);
-    return () => window.removeEventListener('apex-plan-recipe', on);
-  }, []);
-
-  const add = (day, recipe) => {
-    updateMasterState((d) => {
-      d.mealPlan = d.mealPlan || {};
-      d.mealPlan[day] = [...(d.mealPlan[day] || []), { id: uid(), recipeId: recipe.id, servings: recipe.servings || 1 }];
-    });
-    toast(`Planned ${recipe.name} for ${dayPhrase(day)}`);
-  };
+  const add = useAddMeal();
   const remove = (day, id) =>
     updateMasterState((d) => {
       d.mealPlan[day] = (d.mealPlan[day] || []).filter((e) => e.id !== id);
@@ -102,15 +124,6 @@ export function WeekCard() {
         onPick={(r) => {
           add(pickDay, r);
           setPickDay(null);
-        }}
-      />
-      <DayPicker
-        recipe={pickRecipe ? byId(pickRecipe) : null}
-        days={days}
-        onClose={() => setPickRecipe(null)}
-        onPick={(k) => {
-          add(k, byId(pickRecipe));
-          setPickRecipe(null);
         }}
       />
     </Card>
