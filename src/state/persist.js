@@ -76,6 +76,11 @@ function run(store, mode, fn) {
 
 export const idbGetMaster = () => run(KV, 'readonly', (s) => s.get(MASTER));
 export const idbSetMaster = (state) => run(KV, 'readwrite', (s) => s.put(state, MASTER));
+// Other keys in the same store, such as progress photos ("photo:<id>"), kept out of
+// the master state so they never weigh down saves or the localStorage mirror.
+export const idbGetKey = (key) => run(KV, 'readonly', (s) => s.get(key));
+export const idbSetKey = (key, value) => run(KV, 'readwrite', (s) => s.put(value, key));
+export const idbDeleteKey = (key) => run(KV, 'readwrite', (s) => s.delete(key));
 export const idbClearAll = () =>
   Promise.all([run(KV, 'readwrite', (s) => s.clear()), run(SNAPS, 'readwrite', (s) => s.clear())]);
 
