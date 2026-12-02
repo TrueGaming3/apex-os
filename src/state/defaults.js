@@ -186,6 +186,7 @@ export const defaultState = () => {
       mobility: false,
       autoGym: false,
       siriShortcut: false,
+      shortcutLinks: { health: '' }, // iCloud install links for APEX's iPhone shortcuts (lib/health.js)
     },
     days: {},
     habits: defaultHabits(),

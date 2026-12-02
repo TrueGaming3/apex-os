@@ -7,7 +7,7 @@ import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, 
 import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
 import { MODELS, testConnection } from '../../lib/claude.js';
-import { healthShortcutURL, SHORTCUT_NAME } from '../../lib/health.js';
+import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut } from '../../lib/health.js';
 import { buildCSV } from '../../state/derive.js';
 import { loadDemo, removeDemo } from '../../data/demo.js';
 import { shareOrDownload, todayKey, isStandalone } from '../../lib/util.js';
@@ -243,7 +243,91 @@ const healthBlocks = [
   },
 ];
 
+// One-tap install link for the Health shortcut. Shows an Install button once a
+// link exists; otherwise lets J save the iCloud link of the one they built.
+function HealthInstall() {
+  const { state, updateMasterState } = useStore();
+  const link = healthInstallLink(state);
+  const saved = cleanShortcutLink(state.settings.shortcutLinks?.health);
+  const [draft, setDraft] = useState('');
+  const [adding, setAdding] = useState(false);
+  const save = (text) => {
+    const clean = cleanShortcutLink(text);
+    if (!clean) {
+      toast('That isn’t a shortcut link. It should start with icloud.com/shortcuts/');
+      return;
+    }
+    updateMasterState((d) => {
+      d.settings.shortcutLinks = { ...(d.settings.shortcutLinks || {}), health: clean };
+    });
+    setDraft('');
+    setAdding(false);
+    toast('Saved. Installing it again is now one tap.');
+  };
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (cleanShortcutLink(text)) save(text);
+      else {
+        setDraft(text || '');
+        toast('No shortcut link on the clipboard yet. Copy it from Shortcuts first.');
+      }
+    } catch {
+      toast('Paste was blocked. Press and hold the box below and tap Paste.');
+    }
+  };
+  const remove = () =>
+    updateMasterState((d) => {
+      d.settings.shortcutLinks = { ...(d.settings.shortcutLinks || {}), health: '' };
+    });
+  if (link)
+    return (
+      <div className="mt-3 rounded-2xl bg-pill p-3">
+        <p className="text-sub font-semibold">Install in one tap</p>
+        <p className="mt-0.5 text-foot text-label2">
+          Opens Shortcuts. Tap <T>Add Shortcut</T>, and the first time it runs tap <T>Allow</T> so it can read Health.
+        </p>
+        <Button variant="vital" full className="mt-2.5" onClick={() => installShortcut(link)}>
+          Install {SHORTCUT_NAME}
+        </Button>
+        {saved && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <CopyChip text={saved} />
+            <Button variant="ghost" size="sm" onClick={remove}>
+              Remove link
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <div className="mt-3 rounded-2xl bg-pill p-3">
+      <p className="text-sub font-semibold">Already built it? Make it one tap</p>
+      <p className="mt-0.5 text-foot text-label2">
+        Save its install link so a new phone, or a deleted shortcut, is one tap away. In <T>Shortcuts</T>, press and hold <T>{SHORTCUT_NAME}</T>, tap <T>Share</T>, then <T>Copy iCloud Link</T>. Come back and tap Paste.
+      </p>
+      <Button full className="mt-2.5" onClick={paste}>
+        Paste the link
+      </Button>
+      {!adding ? (
+        <button type="button" className="mt-1 min-h-[44px] text-foot text-label3" onClick={() => setAdding(true)}>
+          Or type it in
+        </button>
+      ) : (
+        <div className="mt-2 flex gap-2">
+          <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="https://www.icloud.com/shortcuts/…" inputMode="url" />
+          <Button variant="primary" onClick={() => save(draft)} disabled={!draft.trim()}>
+            Save
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function HealthCard() {
+  const { state } = useStore();
+  const hasLink = !!healthInstallLink(state);
   const [open, setOpen] = useState(false);
   const standalone = isStandalone();
   const url = healthShortcutURL();
@@ -270,7 +354,8 @@ export function HealthCard() {
   return (
     <Card>
       <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Steps, sleep, weight and active calories" />
-      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so a shortcut copies your numbers and APEX OS pastes them in. You build it once, in about 10 minutes, then it&rsquo;s 2 taps a day.</p>
+      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so a shortcut copies your numbers and APEX OS pastes them in. {hasLink ? 'Install it once with the button below' : 'You build it once, in about 10 minutes'}, then it&rsquo;s 2 taps a day.</p>
+      <HealthInstall />
       <div className="mt-3 rounded-2xl bg-pill p-3">
         <p className="text-sub font-semibold">Every day</p>
         <p className="mt-0.5 text-foot text-label2">
@@ -278,7 +363,7 @@ export function HealthCard() {
         </p>
       </div>
       <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
-        {open ? 'Hide the setup steps' : 'Show the setup steps'}
+        {open ? 'Hide the setup steps' : hasLink ? 'Build it by hand instead' : 'Show the setup steps'}
       </Button>
       {open && (
         <div className="mt-4 space-y-5">

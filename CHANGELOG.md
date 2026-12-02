@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: One-tap Apple Health shortcut install
+**Added**
+- Settings › Apple Health: "Install APEX Health Sync" button. It opens the shortcut's iCloud link, so Shortcuts shows Add Shortcut and nothing has to be built by hand.
+- Until a link exists, the card shows "Already built it? Make it one tap": copy the shortcut's iCloud link on the iPhone (Share › Copy iCloud Link) and tap Paste. APEX pulls the link out of whatever was copied and checks it is an icloud.com/shortcuts link.
+- `HEALTH_SHORTCUT_LINK` in `lib/health.js` builds a link into the app itself, for every install.
+
+**Why not a downloadable file:** iPhone only installs shortcuts Apple has signed. Signing needs a Mac signed into iCloud (tested on a GitHub Mac on 2026-12-02: "you must be signed into iCloud"), so an iCloud link made on the iPhone is the only Mac-free way.
+
+**Data (backward compatible)**
+- New `settings.shortcutLinks.health` (string, default ''). Old saves get it from the defaults merge. It is kept in backups. Demo data does not set it, because a made-up link would open a broken page in Shortcuts.
+
 ## 2026-12-02: Recipe library (1,000 recipes) and meal prep
 **Added**
 - Food › Kitchen › Recipe library: 1,000 ready-made recipes that come with the app. Category tiles (meal prep, keto, carnivore, steak dishes, healthy, fried foods, exotic, chicken, seafood, pork and lamb, air fryer, grill, 20 minutes or less, one pan, slow cooker, soups, Mexican, pasta, salads and bowls, burgers and sandwiches, breakfast, comfort food, vegetarian, snacks and sides, desserts, shakes), a search that looks in names, cuisines and ingredients, diet filters (high protein, low carb, keto, carnivore, gluten-free, dairy-free, vegetarian, vegan), a "Preps well" filter and sorting by protein, calories or time.
