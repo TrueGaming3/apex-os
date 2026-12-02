@@ -43,26 +43,71 @@ export function haptic(kind = 'light') {
 // ---------- undo ----------
 
 // Runs `fn` inside a store update and offers Undo, which puts back exactly the
-// parts of saved data that `fn` changed.
+// parts of saved data that `fn` changed. Lists of items with ids (tasks, food,
+// habits…) are undone item by item, so anything added or edited elsewhere in
+// the meantime survives an Undo.
+const plainObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const idList = (v) => Array.isArray(v) && v.every((x) => plainObj(x) && x.id != null);
+
+export function diffForUndo(old, cur, path = [], ops = []) {
+  if (same(old, cur)) return ops;
+  if (idList(old) && idList(cur)) {
+    const now = new Map(cur.map((x) => [x.id, x]));
+    const was = new Set(old.map((x) => x.id));
+    ops.push({
+      path,
+      kind: 'list',
+      removed: old.map((item, index) => ({ item, index })).filter(({ item }) => !now.has(item.id)),
+      changed: old.map((item, index) => ({ item, index })).filter(({ item }) => now.has(item.id) && !same(item, now.get(item.id))),
+      added: cur.filter((x) => !was.has(x.id)).map((x) => x.id),
+      old,
+    });
+  } else if (plainObj(old) && plainObj(cur)) {
+    for (const k of new Set([...Object.keys(old), ...Object.keys(cur)])) diffForUndo(old[k], cur[k], [...path, k], ops);
+  } else ops.push({ path, kind: 'set', value: old });
+  return ops;
+}
+
+export function applyUndo(d, ops) {
+  for (const op of ops) {
+    let parent = d;
+    for (const k of op.path.slice(0, -1)) {
+      if (!plainObj(parent[k])) parent[k] = {};
+      parent = parent[k];
+    }
+    const last = op.path[op.path.length - 1];
+    if (op.kind === 'set') {
+      if (op.value === undefined) delete parent[last];
+      else parent[last] = structuredClone(op.value);
+      continue;
+    }
+    if (!Array.isArray(parent[last])) {
+      parent[last] = structuredClone(op.old);
+      continue;
+    }
+    const added = new Set(op.added);
+    const list = parent[last].filter((x) => !added.has(x?.id));
+    for (const { item, index } of op.changed) {
+      const at = list.findIndex((x) => x?.id === item.id);
+      if (at >= 0) list[at] = structuredClone(item);
+      else list.splice(Math.min(index, list.length), 0, structuredClone(item));
+    }
+    for (const { item, index } of op.removed) {
+      if (!list.some((x) => x?.id === item.id)) list.splice(Math.min(index, list.length), 0, structuredClone(item));
+    }
+    parent[last] = list;
+  }
+}
+
 export function withUndo(update, message, fn) {
   let saved = null;
-  const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
   update((d) => {
     const before = {};
-    for (const k of Object.keys(d)) if (k !== 'meta') before[k] = JSON.stringify(d[k]);
+    for (const k of Object.keys(d)) if (k !== 'meta') before[k] = structuredClone(d[k]);
     fn(d);
     saved = [];
-    for (const k of Object.keys(before)) {
-      if (JSON.stringify(d[k]) === before[k]) continue;
-      const old = JSON.parse(before[k]);
-      // For objects like `days`, only put back the entries that changed, so
-      // anything else logged meanwhile survives an Undo.
-      if (plain(old) && plain(d[k])) {
-        for (const sub of new Set([...Object.keys(old), ...Object.keys(d[k])])) {
-          if (JSON.stringify(old[sub]) !== JSON.stringify(d[k][sub])) saved.push([k, sub, old[sub]]);
-        }
-      } else saved.push([k, null, old]);
-    }
+    for (const k of new Set([...Object.keys(before), ...Object.keys(d)])) if (k !== 'meta') diffForUndo(before[k], d[k], [k], saved);
   });
   haptic('success');
   toast(message, {
@@ -73,13 +118,7 @@ export function withUndo(update, message, fn) {
         if (!saved) return;
         const back = saved;
         saved = null;
-        update((d) => {
-          for (const [k, sub, v] of back) {
-            if (sub == null) d[k] = structuredClone(v);
-            else if (v === undefined) delete d[k][sub];
-            else d[k][sub] = structuredClone(v);
-          }
-        });
+        update((d) => applyUndo(d, back));
         haptic();
       },
     },

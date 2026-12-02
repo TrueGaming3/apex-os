@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { STORAGE_KEY, SNAPSHOT_KEY, SCHEMA_VERSION, defaultState, emptyDay } from './defaults.js';
+import { STORAGE_KEY, SCHEMA_VERSION, defaultState, emptyDay } from './defaults.js';
+import { idbGetMaster, idbSetMaster, idbClearAll, lsSetMaster, lsClearAll, migrateSnapshots, putSnapshot, readSnapshots } from './persist.js';
 import { todayKey } from '../lib/util.js';
 
 // ---------- persistence ----------
@@ -30,21 +31,68 @@ export function normalize(raw) {
   return merged;
 }
 
-export function loadState() {
-  let raw = null;
+// Unreadable saved text: keep a copy of the original before anything overwrites it.
+function keepUnreadable(raw) {
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultState();
-    return normalize(JSON.parse(raw));
+    if (raw) localStorage.setItem(STORAGE_KEY + '_unreadable_backup', raw);
   } catch {
-    // Unreadable data: keep a copy of the original before anything overwrites it.
-    try {
-      if (raw) localStorage.setItem(STORAGE_KEY + '_unreadable_backup', raw);
-    } catch {
-      /* ignore */
-    }
-    return defaultState();
+    /* ignore */
   }
+}
+
+const savedAt = (s) => (s && s.meta && s.meta.savedAt) || '';
+
+// Picks the newest readable copy (IndexedDB or the localStorage fallback),
+// moves old data into IndexedDB and checks the copy before relying on it.
+// Returns { state, mode } where mode is 'idb' or 'ls' (IndexedDB not usable).
+export async function loadState() {
+  let fromIdb = null;
+  let idbOk = true;
+  try {
+    fromIdb = await idbGetMaster();
+  } catch {
+    idbOk = false;
+  }
+  let fromLs = null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        fromLs = JSON.parse(raw);
+      } catch {
+        keepUnreadable(raw);
+      }
+    }
+  } catch {
+    /* localStorage unavailable */
+  }
+
+  let chosen = fromIdb;
+  let source = 'idb';
+  if (!fromIdb || (fromLs && savedAt(fromLs) > savedAt(fromIdb))) {
+    chosen = fromLs;
+    source = 'ls';
+  }
+  const state = chosen ? normalize(chosen) : defaultState();
+  if (!idbOk) return { state, mode: 'ls' };
+
+  if (source === 'ls' && chosen) {
+    // First run after the upgrade (or IndexedDB was cleared): copy and verify.
+    try {
+      const copy = stamp(state);
+      await idbSetMaster(copy);
+      const back = await idbGetMaster();
+      if (JSON.stringify(back) !== JSON.stringify(copy)) return { state, mode: 'ls' };
+    } catch {
+      return { state, mode: 'ls' };
+    }
+  }
+  try {
+    await migrateSnapshots();
+  } catch {
+    /* old restore points stay in localStorage */
+  }
+  return { state, mode: 'idb' };
 }
 
 // Set right before an intentional wipe so the save-on-close can't write data back.
@@ -53,51 +101,65 @@ export function suspendPersistence() {
   suspended = true;
 }
 
-export function saveState(state) {
-  if (suspended) return null;
+// Deletes every copy of the data on this phone, then reloads.
+export async function eraseAllData() {
+  suspendPersistence();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    return null;
-  } catch (e) {
-    return e && (e.name === 'QuotaExceededError' || e.code === 22) ? 'quota' : 'unavailable';
+    await idbClearAll();
+  } catch {
+    /* ignore */
   }
+  lsClearAll();
+  window.location.reload();
 }
 
-// One rolling snapshot per day, last 3 days, kept apart from live data.
-function snapshot(state) {
+const stamp = (state) => ({ ...state, meta: { ...state.meta, savedAt: new Date().toISOString() } });
+
+// One restore point per day (newest 7 kept), stored apart from live data.
+async function snapshot(state, mode) {
   if (suspended) return false;
   const today = todayKey();
   if (state.meta?.lastSnapshot === today) return false;
+  if (mode !== 'idb') return false;
   try {
-    const list = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || '[]').filter((s) => s.day !== today);
-    list.unshift({ day: today, data: state });
-    localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(list.slice(0, 3)));
+    await putSnapshot(today, state);
     return true;
   } catch {
-    try {
-      // Out of room: keep only today's snapshot.
-      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify([{ day: today, data: state }]));
-      return true;
-    } catch {
-      return false;
-    }
+    return false;
   }
 }
 
-export function readSnapshots() {
-  try {
-    return JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
+export { readSnapshots };
 
 // ---------- store context ----------
 
 const StoreCtx = createContext(null);
 
 export function StoreProvider({ children }) {
-  const [state, setState] = useState(loadState);
+  const [boot, setBoot] = useState(null);
+  useEffect(() => {
+    let live = true;
+    loadState()
+      .catch(() => ({ state: defaultState(), mode: 'ls' }))
+      .then((b) => live && setBoot(b));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!boot) return <Loading />;
+  return (
+    <LoadedStore initial={boot.state} mode={boot.mode}>
+      {children}
+    </LoadedStore>
+  );
+}
+
+function Loading() {
+  return <div className="min-h-[100dvh] bg-obsidian" aria-busy="true" aria-label="Loading" />;
+}
+
+function LoadedStore({ initial, mode, children }) {
+  const [state, setState] = useState(initial);
   const [saveError, setSaveError] = useState(null);
   const latest = useRef(state);
   latest.current = state;
@@ -112,37 +174,102 @@ export function StoreProvider({ children }) {
     });
   }, []);
 
-  useEffect(() => {
-    const t = setTimeout(() => setSaveError(saveState(state)), 120);
-    return () => clearTimeout(t);
-  }, [state]);
+  // Saving. IndexedDB writes run one at a time, newest state last, so an older
+  // write can never land after a newer one. localStorage is a slower mirror.
+  const writer = useRef({ busy: false, next: null, idbFailed: false, lsFailed: false });
+  const report = useCallback(() => {
+    const w = writer.current;
+    // Data is safe while at least one copy saves.
+    if (mode === 'idb') setSaveError(w.idbFailed && w.lsFailed ? 'failed' : null);
+    else setSaveError(w.lsFailed ? 'failed' : null);
+  }, [mode]);
+
+  const mirror = useCallback(() => {
+    if (suspended) return;
+    writer.current.lsFailed = !!lsSetMaster(stamp(latest.current));
+    report();
+  }, [report]);
+
+  const pump = useCallback(async () => {
+    const w = writer.current;
+    if (w.busy) return;
+    w.busy = true;
+    while (w.next && !suspended) {
+      const s = w.next;
+      w.next = null;
+      try {
+        await idbSetMaster(stamp(s));
+        w.idbFailed = false;
+      } catch {
+        w.idbFailed = true;
+        // Fall back to localStorage straight away so the change isn't lost.
+        w.lsFailed = !!lsSetMaster(stamp(s));
+      }
+      report();
+    }
+    w.busy = false;
+  }, [report]);
+
+  const save = useCallback(() => {
+    if (suspended) return;
+    if (mode === 'idb') {
+      writer.current.next = latest.current;
+      pump();
+    } else mirror();
+  }, [mode, pump, mirror]);
 
   useEffect(() => {
-    const flush = () => saveState(latest.current);
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    const t = setTimeout(save, 120);
+    return () => clearTimeout(t);
+  }, [state, save]);
+
+  useEffect(() => {
+    if (mode !== 'idb') return undefined;
+    const t = setTimeout(mirror, 3000);
+    return () => clearTimeout(t);
+  }, [state, mode, mirror]);
+
+  useEffect(() => {
+    // Leaving the app: start the IndexedDB write and update the mirror at once.
+    const flush = () => {
+      save();
+      if (mode === 'idb') mirror();
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flush();
+      else takeSnapshot();
+    };
+    // Daily restore point, also when the app stays open past midnight.
+    const takeSnapshot = () =>
+      snapshot(latest.current, mode).then((made) => {
+        if (made)
+          updateMasterState((d) => {
+            d.meta.lastSnapshot = todayKey();
+          });
+      });
     window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('visibilitychange', onVis);
     try {
       navigator.storage?.persist?.();
     } catch {
       /* ignore */
     }
-    // Daily snapshot + last-opened stamp.
-    if (snapshot(latest.current)) {
-      updateMasterState((d) => {
-        d.meta.lastSnapshot = todayKey();
-      });
-    }
+    takeSnapshot();
     updateMasterState((d) => {
       d.meta.lastOpened = new Date().toISOString();
     });
     return () => {
       window.removeEventListener('pagehide', flush);
-      document.removeEventListener('visibilitychange', onHide);
+      document.removeEventListener('visibilitychange', onVis);
     };
-  }, [updateMasterState]);
+  }, [updateMasterState, save, mirror, mode]);
 
-  const value = useMemo(() => ({ state, updateMasterState, saveError }), [state, updateMasterState, saveError]);
+  const retry = useCallback(() => {
+    save();
+    mirror();
+  }, [save, mirror]);
+
+  const value = useMemo(() => ({ state, updateMasterState, saveError, storageMode: mode, retrySave: retry }), [state, updateMasterState, saveError, mode, retry]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

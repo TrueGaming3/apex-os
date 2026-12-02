@@ -127,7 +127,7 @@ export const defaultState = () => {
   const home = makeGym('Main gym', GYM_PRESETS.commercial);
   return {
     version: SCHEMA_VERSION,
-    meta: { createdAt: new Date().toISOString(), lastOpened: null, lastSnapshot: null },
+    meta: { createdAt: new Date().toISOString(), lastOpened: null, lastSnapshot: null, savedAt: null, lastBackup: null },
     profile: {
       name: '',
       sex: 'male',

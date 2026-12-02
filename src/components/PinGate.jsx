@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
-import { STORAGE_KEY } from '../state/defaults.js';
-import { suspendPersistence } from '../state/store.jsx';
+import { eraseAllData } from '../state/store.jsx';
 
 // Privacy screen shown at launch when a PIN is set. It hides the app; it does
 // not encrypt the data on the device.
@@ -36,15 +35,7 @@ export function PinGate({ pin, onUnlock }) {
     }
   };
 
-  const erase = () => {
-    suspendPersistence();
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
-    window.location.reload();
-  };
+  const erase = () => eraseAllData();
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
 

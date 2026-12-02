@@ -2,6 +2,21 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-02: Safer storage
+**Added**
+- Your data now lives in the phone's app database (IndexedDB), which holds far more than the old ~5 MB limit. Your existing data is copied over and checked on first launch.
+- A warning banner if a change can't be saved, with "Save a backup" and "Try again".
+- Data vault shows how much storage is used, where data is saved, and when you last backed up.
+- 7 daily restore points instead of 3. A restore point is also made when the app stays open past midnight.
+
+**Changed**
+- JSON backups (including the emergency export) no longer contain your Anthropic or USDA keys or your PIN. Importing a backup keeps the keys already saved on this phone.
+- Undo after a swipe delete puts back only what was deleted. Anything added or edited in those few seconds stays.
+
+**Data (backward compatible)**
+- New `meta.savedAt` (when the copy was saved) and `meta.lastBackup` (last backup shared), both filled in by the default merge.
+- The old localStorage copy (`apex_os_v1_master_data`) is kept and still updated as a fallback, so going back to an older build still finds the data. Old localStorage restore points are moved into IndexedDB and removed from localStorage only after every one is confirmed copied.
+
 ## 2026-12-02: iPhone gestures
 **Added**
 - Swipe a list row left for Delete and a quick action (Tomorrow, Skip today, Done, Pin, Log it, Used up, Start). Swipe all the way across to delete at once.

@@ -1,8 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete, Wheat } from 'lucide-react';
-import { useStore, normalize, readSnapshots, suspendPersistence } from '../../state/store.jsx';
+import { useStore, normalize, readSnapshots, eraseAllData } from '../../state/store.jsx';
+import { putSnapshot, storageInfo, SNAPSHOT_DAYS } from '../../state/persist.js';
+import { shareBackup, keepLocalSecrets } from '../../lib/backup.js';
 import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, Segmented, Toggle, Sheet, confirmAsk, toast, cx } from '../../components/ui.jsx';
-import { ACTIVITY_LEVELS, PHASES, STORAGE_KEY } from '../../state/defaults.js';
+import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
 import { MODELS, testConnection } from '../../lib/claude.js';
 import { healthShortcutURL, SHORTCUT_NAME } from '../../lib/health.js';
@@ -429,25 +431,59 @@ function PinSetup({ open, onClose, onSave }) {
   );
 }
 
+const fmtBytes = (b) =>
+  b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
+
+function StorageMeter({ info, mode, lastBackup }) {
+  if (!info) return null;
+  const share = info.quota ? Math.min(1, (info.usage || 0) / info.quota) : null;
+  const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 864e5) : null;
+  return (
+    <div className="mb-3 rounded-2xl bg-pill p-3">
+      {share != null && (
+        <>
+          <div className="h-2 overflow-hidden rounded-full bg-white/10" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Storage used">
+            <div className={cx('h-full rounded-full', share > 0.8 ? 'bg-flare' : 'bg-signal')} style={{ width: `${Math.max(2, share * 100)}%` }} />
+          </div>
+          <p className="mt-1.5 text-cap text-label2">
+            {fmtBytes(info.usage || 0)} used of {fmtBytes(info.quota)} this phone allows APEX OS
+          </p>
+        </>
+      )}
+      <p className="mt-1 text-cap text-label2">
+        {mode === 'idb' ? 'Saved in the phone’s app database, with a backup copy.' : 'Saved in basic browser storage (about 5 MB). The larger database isn’t available here.'}
+        {info.persisted === false ? ' iPhone may clear it if storage runs very low.' : ''}
+      </p>
+      <p className={cx('mt-1 text-cap', days == null || days > 7 ? 'text-ember' : 'text-label2')}>
+        {days == null ? 'No backup made yet.' : days === 0 ? 'Last backup: today.' : `Last backup: ${days} day${days === 1 ? '' : 's'} ago.`}
+      </p>
+    </div>
+  );
+}
+
 export function VaultCard() {
-  const { state, updateMasterState } = useStore();
+  const { state, updateMasterState, storageMode } = useStore();
   const fileRef = useRef(null);
   const [snaps, setSnaps] = useState(null);
-  const bytes = useMemo(() => {
-    try {
-      return (localStorage.getItem(STORAGE_KEY) || '').length * 2;
-    } catch {
-      return 0;
-    }
+  const [info, setInfo] = useState(null);
+  // Storage meter, refreshed a moment after changes settle.
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => storageInfo(state).then((i) => live && setInfo(i)), 600);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [state]);
+  const openSnaps = () => readSnapshots().then(setSnaps);
 
   const exportCSV = async () => {
     const r = await shareOrDownload(`apex-os-${todayKey()}.csv`, buildCSV(state), 'text/csv');
     if (r !== 'cancelled') toast('Spreadsheet ready. Opens in Excel, Google Sheets or Numbers.');
   };
   const exportJSON = async () => {
-    const r = await shareOrDownload(`apex-os-backup-${todayKey()}.json`, JSON.stringify(state, null, 2), 'application/json');
-    if (r !== 'cancelled') toast('Full backup ready. Keep it in iCloud Drive.');
+    const r = await shareBackup(state, updateMasterState);
+    if (r !== 'cancelled') toast('Full backup ready. Keep it in iCloud Drive. Your API keys and PIN aren’t in it.');
   };
   const onImport = async (e) => {
     const file = e.target.files?.[0];
@@ -465,13 +501,11 @@ export function VaultCard() {
     const ok = await confirmAsk({ title: 'Restore this backup?', message: `It has ${days} days of logs and replaces what’s on this phone now. A snapshot of your current data is kept in Restore points.`, confirm: 'Restore backup' });
     if (!ok) return;
     try {
-      const list = readSnapshots();
-      list.unshift({ day: `before-import-${new Date().toISOString().slice(0, 16)}`, data: state });
-      localStorage.setItem('apex_os_v1_snapshots', JSON.stringify(list.slice(0, 4)));
+      await putSnapshot(`before-import-${new Date().toISOString().slice(0, 16)}`, state);
     } catch {
       /* snapshot is best effort */
     }
-    updateMasterState(() => normalize(data));
+    updateMasterState(() => normalize(keepLocalSecrets(data, state)));
     toast(`Restored ${days} days of data`);
   };
   const demo = async () => {
@@ -490,19 +524,13 @@ export function VaultCard() {
   const erase = async () => {
     if (!(await confirmAsk({ title: 'Erase everything?', message: 'This deletes all APEX OS data on this phone. Export a JSON backup first if you might want it back. This can’t be undone.', confirm: 'Continue', danger: true }))) return;
     if (!(await confirmAsk({ title: 'Last check', message: 'All logs, workouts, habits and settings will be deleted.', confirm: 'Erase everything', danger: true }))) return;
-    suspendPersistence();
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem('apex_os_v1_snapshots');
-    } catch {
-      /* ignore */
-    }
-    window.location.reload();
+    eraseAllData();
   };
 
   return (
     <Card>
-      <CardHeader icon={Database} tone="text-ember" title="Data vault" sub={`${(bytes / 1024).toFixed(0)} KB stored on this phone`} />
+      <CardHeader icon={Database} tone="text-ember" title="Data vault" sub={info ? `${fmtBytes(info.dataBytes)} of data on this phone` : 'Checking storage…'} />
+      <StorageMeter info={info} mode={storageMode} lastBackup={state.meta.lastBackup} />
       <div className="grid grid-cols-2 gap-2">
         <Button icon={FileSpreadsheet} onClick={exportCSV}>
           Export (.csv)
@@ -513,7 +541,7 @@ export function VaultCard() {
         <Button icon={Upload} onClick={() => fileRef.current?.click()}>
           Import (.json)
         </Button>
-        <Button icon={History} onClick={() => setSnaps(readSnapshots())}>
+        <Button icon={History} onClick={openSnaps}>
           Restore points
         </Button>
       </div>
@@ -521,7 +549,7 @@ export function VaultCard() {
       <Button full className="mt-2" icon={FlaskConical} onClick={demo}>
         {state.meta.demo ? 'Remove demo data' : 'Load Demo Day'}
       </Button>
-      <p className="mt-2 text-cap text-label3">APEX OS keeps a snapshot of your data each day (last 3 days) as a safety net. Export a backup weekly for real peace of mind.</p>
+      <p className="mt-2 text-cap text-label3">APEX OS keeps a restore point of your data each day (last {SNAPSHOT_DAYS} days) as a safety net. Back up weekly to iCloud Drive for real peace of mind: if this phone is lost, or the app is removed from the Home Screen, data that only lives here is gone.</p>
       <button type="button" onClick={erase} className="mt-2 min-h-[44px] w-full text-foot font-semibold text-flare">
         Erase all data on this phone
       </button>
@@ -531,7 +559,7 @@ export function VaultCard() {
             {snaps.map((s) => (
               <li key={s.day} className="flex items-center gap-2 rounded-2xl bg-pill pl-3.5">
                 <div className="min-w-0 flex-1 py-2">
-                  <p className="text-sub font-semibold">{s.day.startsWith('before-import') ? 'Before last import' : s.day}</p>
+                  <p className="text-sub font-semibold">{s.day.startsWith('before-import') ? 'Before last import' : s.day === todayKey() ? 'Today' : s.day}</p>
                   <p className="text-cap text-label2">{Object.keys(s.data?.days || {}).length} days of logs</p>
                 </div>
                 <Button

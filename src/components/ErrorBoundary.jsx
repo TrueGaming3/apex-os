@@ -1,5 +1,6 @@
 import React from 'react';
-import { STORAGE_KEY } from '../state/defaults.js';
+import { idbGetMaster, lsGetMaster } from '../state/persist.js';
+import { backupJSON } from '../lib/backup.js';
 
 // Catches any crash so the app never shows a blank screen. Saved data is never
 // touched here: "Reset UI" only reloads, and the export hands over the raw data.
@@ -17,13 +18,22 @@ export class ErrorBoundary extends React.Component {
     console.error('APEX OS crashed', error, info);
   }
 
-  exportJSON = () => {
+  // Hands over the newest saved copy (IndexedDB or the localStorage fallback),
+  // without the API keys or PIN.
+  exportJSON = async () => {
+    let data = null;
+    try {
+      data = await idbGetMaster();
+    } catch {
+      /* fall back below */
+    }
+    const ls = lsGetMaster();
+    if (ls && (!data || String(ls.data?.meta?.savedAt || '') > String(data?.meta?.savedAt || ''))) data = ls.data;
     let raw = '{}';
     try {
-      raw = localStorage.getItem(STORAGE_KEY) || '{}';
-      raw = JSON.stringify(JSON.parse(raw), null, 2);
+      raw = data ? backupJSON(data) : ls?.raw || '{}';
     } catch {
-      /* export whatever is there */
+      raw = ls?.raw || '{}';
     }
     const blob = new Blob([raw], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

@@ -18,6 +18,7 @@ import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { TellHost } from './components/TellApex.jsx';
 import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
+import { shareBackup } from './lib/backup.js';
 
 function Orbs() {
   return (
@@ -28,6 +29,28 @@ function Orbs() {
         style={{ bottom: '-60vmax', right: '-60vmax', animationDuration: '34s', animationDirection: 'alternate-reverse', background: 'radial-gradient(circle at center, rgba(48,209,88,0.10) 0%, rgba(48,209,88,0.04) 35%, rgba(48,209,88,0) 62%)' }}
         aria-hidden
       />
+    </div>
+  );
+}
+
+// Shown whenever no copy of the latest change could be saved on this phone.
+function SaveBanner() {
+  const { state, updateMasterState, saveError, retrySave } = useStore();
+  if (!saveError) return null;
+  return (
+    <div role="alert" className="fixed inset-x-0 top-0 z-[75] mx-auto max-w-[430px] px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)' }}>
+      <div className="rounded-2xl border border-flare/40 bg-[#2a0f0d] p-3 shadow-lg">
+        <p className="text-sub font-semibold text-flare">Your latest changes couldn’t be saved</p>
+        <p className="mt-1 text-cap text-label2">The phone refused to store them, usually because it’s almost out of space. Save a backup now so nothing is lost, then free up some space.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" className="min-h-[44px] rounded-full bg-flare text-foot font-semibold" onClick={() => shareBackup(state, updateMasterState)}>
+            Save a backup
+          </button>
+          <button type="button" className="min-h-[44px] rounded-full bg-white/10 text-foot font-semibold" onClick={retrySave}>
+            Try again
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -189,6 +212,7 @@ function Shell() {
       {unlocked && <PlanRecipeHost />}
       {unlocked && <TellHost />}
       <MenuHost />
+      <SaveBanner />
       <ToastHost />
       <ConfirmHost />
       <FlashHost />
