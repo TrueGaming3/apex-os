@@ -109,10 +109,9 @@ export function loadDemo(d) {
       });
     }
   }
-  // Apple Watch runs: one rated yesterday, one from this morning waiting for
-  // "how hard was it?" so the prompt and the leg recovery both show up.
+  // An Apple Watch run from this morning waiting for
+  // "how hard was it?" (prompt + leg recovery) and an older ride.
   const runs = [
-    { id: 'demo-run-1', daysAgo: 1, hour: 7, exId: 'outdoor-run', minutes: 34, miles: 3.6, kcal: 410, effort: 7 },
     { id: 'demo-run-2', daysAgo: 0, hour: 7, exId: 'outdoor-run', minutes: 28, miles: 3.1, kcal: 350, effort: null },
     { id: 'demo-run-3', daysAgo: 5, hour: 9, exId: 'bike', minutes: 45, miles: 12.4, kcal: 520, effort: 5 },
   ];
