@@ -1,15 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check } from 'lucide-react';
+import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check, Repeat, CalendarPlus, ChevronDown } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, toast, cx } from '../../components/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, DateInput, NumInput, toast, cx } from '../../components/ui.jsx';
 import { tasksOn, goalProgress } from '../../state/derive.js';
-import { addDays, fmtTime, todayKey, uid } from '../../lib/util.js';
+import { addDays, fmtMinutes, fmtTime, todayKey, uid } from '../../lib/util.js';
+import { RepeatPicker } from '../../components/RepeatPicker.jsx';
+import { QuickAdd } from '../../components/QuickAdd.jsx';
+import { MOVES, finishTime, loadMinutes, makeTask, toggleTask } from '../../lib/tasks.js';
+import { describeRepeat } from '../../lib/recur.js';
+import { addToCalendar } from '../../lib/ics.js';
 import { breakDownTask } from '../../lib/claude.js';
 import { unlockAudio } from '../../lib/sound.js';
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6 AM .. 11 PM
 
-function sortTasks(a, b) {
+export function sortTasks(a, b) {
   if (a.time && b.time) return a.time < b.time ? -1 : 1;
   if (a.time) return -1;
   if (b.time) return 1;
@@ -23,55 +28,25 @@ export function PlanCard() {
   const tasks = useMemo(() => tasksOn(state, today).sort(sortTasks), [state, today]);
   const top3 = tasks.filter((t) => t.priority);
   const rest = tasks.filter((t) => !t.priority);
-  const leftovers = useMemo(() => state.tasks.filter((t) => !t.done && t.date < today && t.date >= addDays(today, -7)), [state.tasks, today]);
+  const leftovers = useMemo(() => state.tasks.filter((t) => !t.done && t.date && t.date < today), [state.tasks, today]);
   const [view, setView] = useState('list');
   const [edit, setEdit] = useState(null);
   const [guide, setGuide] = useState(null);
 
-  const toggle = (id) =>
-    updateMasterState((d) => {
-      const t = d.tasks.find((x) => x.id === id);
-      if (!t) return;
-      t.done = !t.done;
-      t.doneAt = t.done ? new Date().toISOString() : null;
-      if (t.done && t.goalId && t.milestoneId) {
-        const g = d.goals.find((x) => x.id === t.goalId);
-        const ms = g?.milestones?.find((x) => x.id === t.milestoneId);
-        if (ms) ms.done = true;
-      }
-    });
+  const toggle = (id) => updateMasterState((d) => toggleTask(d, id));
+  const planned = loadMinutes(tasks);
+  const limit = state.profile.dayMinutes || 360;
 
   const carryOver = () => {
     updateMasterState((d) => {
       d.tasks.forEach((t) => {
-        if (!t.done && t.date < today && t.date >= addDays(today, -7)) t.date = today;
+        if (!t.done && t.date && t.date < today) t.date = today;
       });
     });
     toast(`Moved ${leftovers.length} unfinished ${leftovers.length === 1 ? 'task' : 'tasks'} to today`);
   };
 
-  const row = (t) => {
-    const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
-    const steps = t.steps || [];
-    return (
-      <li key={t.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
-        <CheckCircle done={t.done} onClick={() => toggle(t.id)} label={`Mark ${t.title} ${t.done ? 'not done' : 'done'}`} color={t.priority ? '#FF9F0A' : '#30D158'} />
-        <button type="button" onClick={() => setEdit(t)} className="min-h-[52px] min-w-0 flex-1 py-2 text-left">
-          <span className={cx('block truncate text-body', t.done && 'text-label3 line-through')}>{t.title}</span>
-          <span className="flex flex-wrap gap-x-2 text-cap text-label2">
-            {t.time && <span className="tabular-nums">{fmtTime(t.time)}</span>}
-            {goal && m.horizonGoals && <span className="text-signal">{goal.title}</span>}
-            {steps.length > 0 && (
-              <span>
-                {steps.filter((s) => s.done).length}/{steps.length} steps
-              </span>
-            )}
-          </span>
-        </button>
-        {m.lumasGentleGuide && !t.done && <IconBtn icon={Wand2} label={`Break down ${t.title}`} tone="text-[#BF5AF2]" onClick={() => setGuide(t)} />}
-      </li>
-    );
-  };
+  const row = (t) => <TaskRow key={t.id} t={t} onToggle={toggle} onOpen={setEdit} onGuide={setGuide} />;
 
   return (
     <Card>
@@ -82,6 +57,15 @@ export function PlanCard() {
         sub={tasks.length ? `${tasks.filter((t) => t.done).length} of ${tasks.length} done` : 'Nothing planned yet'}
         action={<IconBtn icon={Plus} label="Add task" onClick={() => setEdit({ new: true, date: today, priority: top3.length < 3 && m.tickTickTimeline })} />}
       />
+
+      <div className="mb-3">
+        <QuickAdd plain="today" placeholder="Add a task for today" />
+      </div>
+      {tasks.some((t) => !t.done) && (
+        <p className={cx('mb-3 px-1 text-foot', planned > limit ? 'text-ember' : 'text-label2')}>
+          <span className="font-round font-semibold tabular-nums">{fmtMinutes(planned)}</span> left, done by <span className="font-round tabular-nums">{finishTime(planned)}</span> if you start now.{planned > limit ? ` That’s more than your ${fmtMinutes(limit)} a day. Move something to tomorrow.` : ''}
+        </p>
+      )}
 
       {m.tickTickTimeline && (
         <div className="mb-3">
@@ -100,7 +84,7 @@ export function PlanCard() {
       {leftovers.length > 0 && (
         <button type="button" onClick={carryOver} className="mb-3 flex min-h-[44px] w-full items-center justify-between rounded-2xl bg-ember/10 px-3 text-left text-foot text-ember active:scale-[0.98]">
           <span>
-            {leftovers.length} unfinished from earlier this week
+            {leftovers.length} unfinished from before
           </span>
           <span className="flex items-center gap-1 font-semibold">
             Move to today <ArrowRight size={15} aria-hidden />
@@ -140,6 +124,40 @@ export function PlanCard() {
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
       <GuideSheet task={guide} onClose={() => setGuide(null)} />
     </Card>
+  );
+}
+
+export function TaskRow({ t, onToggle, onOpen, onGuide, showDate }) {
+  const { state } = useStore();
+  const m = state.settings.enabledModules;
+  const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
+  const steps = t.steps || [];
+  return (
+    <li className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
+      <CheckCircle done={t.done} onClick={() => onToggle(t.id)} label={`Mark ${t.title} ${t.done ? 'not done' : 'done'}`} color={t.priority ? '#FF9F0A' : '#30D158'} />
+      <button type="button" onClick={() => onOpen(t)} className="min-h-[52px] min-w-0 flex-1 py-2 text-left">
+        <span className={cx('block truncate text-body', t.done && 'text-label3 line-through')}>{t.title}</span>
+        <span className="flex flex-wrap gap-x-2 text-cap text-label2">
+          {showDate && <span>{showDate}</span>}
+          {t.time && <span className="tabular-nums">{fmtTime(t.time)}</span>}
+          {t.minutes > 0 && <span className="tabular-nums">{fmtMinutes(t.minutes)}</span>}
+          {t.repeat && (
+            <span className="inline-flex items-center gap-1">
+              <Repeat size={11} aria-hidden />
+              {describeRepeat(t.repeat)}
+            </span>
+          )}
+          {t.area && <span>#{t.area}</span>}
+          {goal && m.horizonGoals && <span className="text-signal">{goal.title}</span>}
+          {steps.length > 0 && (
+            <span>
+              {steps.filter((s) => s.done).length}/{steps.length} steps
+            </span>
+          )}
+        </span>
+      </button>
+      {onGuide && m.lumasGentleGuide && !t.done && <IconBtn icon={Wand2} label={`Break down ${t.title}`} tone="text-[#BF5AF2]" onClick={() => onGuide(t)} />}
+    </li>
   );
 }
 
@@ -194,13 +212,15 @@ function Timeline({ tasks, onPick, onToggle, onAddAt }) {
   );
 }
 
-function TaskSheet({ task, onClose }) {
+export function TaskSheet({ task, onClose }) {
   const { state, updateMasterState } = useStore();
   const m = state.settings.enabledModules;
   const [f, setF] = useState(null);
+  const [more, setMore] = useState(false);
   const open = !!task;
   if (open && (!f || f._for !== (task.id || 'new'))) {
-    setF({ _for: task.id || 'new', title: task.title || '', time: task.time || '', priority: !!task.priority, goalId: task.goalId || '', milestoneId: task.milestoneId || '', date: task.date || todayKey(), steps: task.steps || [] });
+    setF({ _for: task.id || 'new', title: task.title || '', time: task.time || '', priority: !!task.priority, goalId: task.goalId || '', milestoneId: task.milestoneId || '', date: task.date === undefined ? todayKey() : task.date, steps: task.steps || [], repeat: task.repeat || null, minutes: task.minutes ?? null, area: task.area || '' });
+    setMore(!!(task.repeat || task.goalId || task.area));
   }
   if (!open && f) setF(null);
   if (!open || !f) return <Sheet open={false} onClose={onClose} title="" />;
@@ -213,11 +233,16 @@ function TaskSheet({ task, onClose }) {
   const save = () => {
     if (!f.title.trim()) return;
     updateMasterState((d) => {
-      const data = { title: f.title.trim(), time: f.time || null, priority: f.priority, goalId: f.goalId || null, milestoneId: f.milestoneId || null, date: f.date, steps: f.steps };
-      if (task.new) d.tasks.push({ id: uid(), done: false, doneAt: null, createdAt: new Date().toISOString(), ...data });
+      const data = { title: f.title.trim(), time: f.time || null, priority: f.priority, goalId: f.goalId || null, milestoneId: f.milestoneId || null, date: f.repeat && !f.date ? todayKey() : f.date, steps: f.steps, repeat: f.repeat, minutes: f.minutes || null, area: f.area.trim().replace(/^#/, '') };
+      if (task.new) d.tasks.push(makeTask(data));
       else Object.assign(d.tasks.find((t) => t.id === task.id) || {}, data);
+      if (task.fromInbox) d.inbox = d.inbox.filter((x) => x.id !== task.fromInbox);
     });
     onClose();
+  };
+  const toCalendar = async () => {
+    const r = await addToCalendar([{ title: f.title.trim() || 'Task', date: f.date || today, time: f.time || null, minutes: f.minutes, repeat: f.repeat }], f.title);
+    if (r !== 'cancelled') toast('Open the file and tap Add. iPhone Calendar will remind you.');
   };
   const del = () => {
     updateMasterState((d) => {
@@ -244,22 +269,24 @@ function TaskSheet({ task, onClose }) {
         <Field label="Task">
           <TextInput autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="What needs doing?" onKeyDown={(e) => e.key === 'Enter' && save()} />
         </Field>
+        <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
+          {MOVES().map((x) => (
+            <Chip key={x.label} active={f.date === x.date} onClick={() => setF({ ...f, date: x.date })} className="shrink-0">
+              {x.label}
+            </Chip>
+          ))}
+        </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Time (optional)">
-            <TextInput type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
-          </Field>
           <Field label="Day">
-            <Select
-              value={f.date}
-              onChange={(v) => setF({ ...f, date: v })}
-              options={[
-                { value: today, label: 'Today' },
-                { value: addDays(today, 1), label: 'Tomorrow' },
-                ...(f.date !== today && f.date !== addDays(today, 1) ? [{ value: f.date, label: f.date }] : []),
-              ]}
-            />
+            <DateInput value={f.date} onChange={(v) => setF({ ...f, date: v })} />
+          </Field>
+          <Field label="Time (optional)">
+            <DateInput type="time" value={f.time} onChange={(v) => setF({ ...f, time: v || '' })} />
           </Field>
         </div>
+        <Field label="How long will it take? (optional)">
+          <NumInput value={f.minutes} onChange={(v) => setF({ ...f, minutes: v ? Math.round(v) : null })} suffix="min" placeholder="15" />
+        </Field>
         {m.tickTickTimeline && (
           <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
             <div>
@@ -269,12 +296,26 @@ function TaskSheet({ task, onClose }) {
             <Toggle checked={f.priority} onChange={(v) => setF({ ...f, priority: v && (top3Count < 3 || f.priority) })} label="Top 3 non-negotiable" disabled={top3Count >= 3 && !f.priority} />
           </div>
         )}
-        {m.horizonGoals && (
-          <Field label="Counts toward goal" hint={goals.length ? 'Finishing this task adds progress to the goal automatically.' : 'Create goals in Horizons to link tasks to them.'}>
+        <Button full icon={ChevronDown} onClick={() => setMore((x) => !x)} aria-expanded={more}>
+          {more ? 'Fewer options' : 'Repeat, goal and more'}
+        </Button>
+        {more && (
+          <>
+            <RepeatPicker value={f.repeat} date={f.date} onChange={(repeat) => setF({ ...f, repeat })} />
+            <Field label="Label (optional)">
+              <TextInput value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="e.g. work, family" />
+            </Field>
+            <Button full icon={CalendarPlus} onClick={toCalendar}>
+              Add an alert in iPhone Calendar
+            </Button>
+          </>
+        )}
+        {more && m.horizonGoals && (
+          <Field label="Counts toward goal" hint={goals.length ? 'Finishing this task adds progress to the goal automatically.' : 'Create goals under Plan to link tasks to them.'}>
             <Select value={f.goalId} onChange={(v) => setF({ ...f, goalId: v, milestoneId: '' })} options={[{ value: '', label: 'No goal' }, ...goals.map((g) => ({ value: g.id, label: g.title }))]} />
           </Field>
         )}
-        {goal?.kind === 'milestone' && (
+        {more && goal?.kind === 'milestone' && (
           <Field label="Completes milestone">
             <Select value={f.milestoneId} onChange={(v) => setF({ ...f, milestoneId: v })} options={[{ value: '', label: 'None' }, ...(goal.milestones || []).map((ms) => ({ value: ms.id, label: ms.text }))]} />
           </Field>
@@ -306,7 +347,7 @@ const QUICK_STEPS = (title) => [
   { text: 'Write down the very next action, then stop or keep going', minutes: 3 },
 ];
 
-function GuideSheet({ task, onClose }) {
+export function GuideSheet({ task, onClose }) {
   const { state, updateMasterState } = useStore();
   const [text, setText] = useState('');
   const [steps, setSteps] = useState(null);
@@ -392,7 +433,7 @@ function GuideSheet({ task, onClose }) {
             <Button variant="primary" icon={Wand2} full disabled={!text.trim() || busy || !hasKey} onClick={() => run(true)}>
               {busy ? 'Thinking…' : 'Break it down with AI'}
             </Button>
-            {!hasKey && <p className="text-center text-cap text-label3">AI needs your API key (Insights &rsaquo; Settings). The quick version works offline.</p>}
+            {!hasKey && <p className="text-center text-cap text-label3">AI needs your API key (gear on Home). The quick version works offline.</p>}
             <Button full disabled={!text.trim()} onClick={() => run(false)}>
               Use the quick 3-step start
             </Button>

@@ -25,6 +25,16 @@ export function CheckinCard() {
   const today = todayKey();
   const day = getDay(state, today);
   const [note, setNote] = useState(day.note || '');
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [tag, setTag] = useState('');
+  const addTag = () => {
+    const t = tag.trim();
+    if (t && ![...FACTORS, ...state.customFactors].some((x) => x.toLowerCase() === t.toLowerCase()))
+      updateMasterState((d) => {
+        d.customFactors.push(t);
+      });
+    setTag('');
+  };
   const [journalOpen, setJournalOpen] = useState(false);
   const todaysEntries = state.journal.filter((j) => j.date === today);
 
@@ -78,12 +88,31 @@ export function CheckinCard() {
       </div>
       <p className="mb-1.5 mt-3 px-1 text-foot font-semibold text-label2">What&rsquo;s going on</p>
       <div className="flex flex-wrap gap-1.5">
-        {FACTORS.map((f) => (
+        {[...FACTORS, ...state.customFactors].map((f) => (
           <Chip key={f} active={day.factors.includes(f)} onClick={() => toggleFactor(f)} tone="vital">
             {f}
           </Chip>
         ))}
+        <Chip onClick={() => setTagsOpen(true)}>Edit tags</Chip>
       </div>
+      <Sheet open={tagsOpen} onClose={() => setTagsOpen(false)} title="Your own tags">
+        <div className="flex gap-2">
+          <TextInput value={tag} onChange={(e) => setTag(e.target.value)} placeholder="e.g. Headache, Traveling" maxLength={24} onKeyDown={(e) => e.key === 'Enter' && addTag()} />
+          <Button icon={Plus} disabled={!tag.trim()} onClick={addTag}>
+            Add
+          </Button>
+        </div>
+        <ul className="mt-3 space-y-1.5">
+          {state.customFactors.map((f) => (
+            <li key={f} className="flex min-h-[48px] items-center rounded-2xl bg-pill pl-3.5">
+              <span className="flex-1 text-body">{f}</span>
+              <Button size="sm" variant="danger" onClick={() => updateMasterState((d) => { d.customFactors = d.customFactors.filter((x) => x !== f); })}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
       <p className="mb-1.5 mt-3 px-1 text-foot font-semibold text-label2">Daily win or brain dump</p>
       <TextInput value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="One sentence about today" maxLength={240} />
       <Button full className="mt-3" icon={NotebookPen} onClick={() => setJournalOpen(true)}>
@@ -121,7 +150,7 @@ function JournalSheet({ open, onClose }) {
             <p className="mt-1 whitespace-pre-wrap text-sub">{e.text}</p>
           </article>
         ))}
-        <p className="text-center text-cap text-label3">Search every entry in Insights.</p>
+        <p className="text-center text-cap text-label3">Search every entry under the gear, Insights.</p>
       </div>
     </Sheet>
   );

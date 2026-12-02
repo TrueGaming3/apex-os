@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Timer, Play, Pause, SkipForward, ChevronLeft, Check, Pencil, Plus, Trash2, ArrowUp, ArrowDown, X, Clock3 } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
-import { Card, CardHeader, Button, IconBtn, Chip, Sheet, Field, TextInput, NumInput, Select, toast, cx } from '../../components/ui.jsx';
+import { Card, CardHeader, Button, IconBtn, Chip, Sheet, Field, TextInput, NumInput, Select, Toggle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { iconFor } from '../../components/icons.js';
 import { FOCUS_CATEGORIES } from '../../state/defaults.js';
 import { focusRemaining, finishFocus } from '../../components/Timers.jsx';
@@ -21,6 +21,7 @@ export function RoutinesCard() {
   const [mins, setMins] = useState(25);
   const [label, setLabel] = useState('');
   const [logOpen, setLogOpen] = useState(false);
+  const [rounds, setRounds] = useState(false);
   const focus = state.activeFocus;
   const now = useNow(!!focus, 500);
 
@@ -41,7 +42,7 @@ export function RoutinesCard() {
   const start = () => {
     unlockAudio();
     updateMasterState((d) => {
-      d.activeFocus = { category: cat, minutes: mins, startedAt: Date.now(), pausedAt: null, pausedTotal: 0, label: label.trim(), taskId: null };
+      d.activeFocus = { category: cat, minutes: mins, startedAt: Date.now(), pausedAt: null, pausedTotal: 0, label: label.trim(), taskId: null, pomodoro: rounds ? { round: 1, of: 4, breakMin: Math.max(3, Math.round(mins / 5)) } : null };
     });
     setLabel('');
   };
@@ -72,6 +73,10 @@ export function RoutinesCard() {
         })}
       </div>
 
+      <Button size="sm" full icon={Plus} className="mt-2" onClick={() => setEdit({ new: true, name: '', steps: [{ id: uid(), text: '', seconds: 120 }] })}>
+        New routine
+      </Button>
+
       <div className="mt-4 rounded-[20px] bg-pill p-3">
         {focus ? (
           <FocusRunning focus={focus} now={now} />
@@ -92,6 +97,12 @@ export function RoutinesCard() {
                   {d}
                 </button>
               ))}
+            </div>
+            <div className="mt-2 flex items-center justify-between rounded-2xl bg-white/[0.05] pl-3.5">
+              <span className="text-foot">
+                4 rounds with {Math.max(3, Math.round(mins / 5))}-minute breaks
+              </span>
+              <Toggle checked={rounds} onChange={setRounds} label="Four rounds with breaks" />
             </div>
             <div className="mt-2 flex gap-2">
               <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="What are you working on? (optional)" />
@@ -146,6 +157,7 @@ function FocusRunning({ focus, now }) {
       <p className="text-foot font-semibold" style={{ color: cat?.color }}>
         {cat?.label}
         {focus.label ? `: ${focus.label}` : ''}
+        {focus.pomodoro ? `. ${focus.onBreak ? 'Break after' : 'Round'} ${focus.pomodoro.round}${focus.onBreak ? '' : ` of ${focus.pomodoro.of}`}` : ''}
       </p>
       <p className="my-1 text-center font-round text-[56px] font-bold leading-none tabular-nums">{fmtClock(left)}</p>
       <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -355,6 +367,7 @@ function RoutineEditor({ routine, onClose }) {
     const clean = steps.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim(), seconds: Math.max(5, Math.round(s.seconds || 60)) }));
     if (!clean.length) return;
     updateMasterState((d) => {
+      if (routine.new) d.routines.push({ id: uid(), name: name.trim() || 'Routine', icon: 'Timer', steps: clean });
       const r = d.routines.find((x) => x.id === routine.id);
       if (r) {
         r.name = name.trim() || r.name;
@@ -365,8 +378,28 @@ function RoutineEditor({ routine, onClose }) {
     onClose();
   };
 
+  const remove = async () => {
+    if (!(await confirmAsk({ title: `Delete ${routine.name}?`, message: 'The routine and its steps are removed. Days you already did it keep their XP.', confirm: 'Delete', danger: true }))) return;
+    updateMasterState((d) => {
+      d.routines = d.routines.filter((x) => x.id !== routine.id);
+    });
+    onClose();
+  };
+
   return (
-    <Sheet open onClose={onClose} title="Edit routine" footer={<Button variant="primary" full onClick={save}>Save routine</Button>}>
+    <Sheet
+      open
+      onClose={onClose}
+      title={routine.new ? 'New routine' : 'Edit routine'}
+      footer={
+        <div className="flex gap-3">
+          {!routine.new && <IconBtn icon={Trash2} label="Delete routine" tone="text-flare" onClick={remove} />}
+          <Button variant="primary" full onClick={save} disabled={!steps.some((s) => s.text.trim())}>
+            Save routine
+          </Button>
+        </div>
+      }
+    >
       <div className="space-y-3">
         <Field label="Name">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} />

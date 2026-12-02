@@ -2,7 +2,7 @@
 // screen and in the CSV export always come from one place.
 import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
 import { MUSCLES, getExercise } from '../data/exercises.js';
-import { addDays, avg, clamp, daysBetween, periodRange, roundTo, sum, todayKey } from '../lib/util.js';
+import { addDays, avg, clamp, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
 
 const getDayRaw = (state, key) => state.days[key] || emptyDay();
 
@@ -103,10 +103,42 @@ export function habitStatus(state, key, habit) {
 
 export const activeHabits = (state) => state.habits.filter((h) => !h.archived);
 
+export const habitSkipped = (state, key, h) => !!state.days[key]?.skips?.[h.id];
+
+// How many times this habit was done in the week of `key`, up to and including it.
+export function habitWeekCount(state, key, h, whole = false) {
+  let n = 0;
+  const start = weekStartKey(key);
+  const end = whole ? addDays(start, 6) : key;
+  for (let k = start; k <= end; k = addDays(k, 1)) if (habitStatus(state, k, h).done) n++;
+  return n;
+}
+
+// Is the habit expected on this day? "x times a week" habits become due only
+// when there are just enough days left to reach the number.
+export function habitDue(state, key, h) {
+  if (habitSkipped(state, key, h)) return false;
+  if ((h.paused && key >= h.paused) || (h.pauses || []).some(([a, b]) => key >= a && key < b)) return false;
+  if (h.days?.length) return h.days.includes(parseKey(key).getDay());
+  if (h.perWeek) {
+    const start = weekStartKey(key);
+    const before = key === start ? 0 : habitWeekCount(state, addDays(key, -1), h);
+    const left = 7 - daysBetween(start, key);
+    return h.perWeek - before >= left;
+  }
+  return true;
+}
+
+// Only habits that are expected today, plus any extras you did anyway.
 export function habitsDone(state, key) {
-  const hs = activeHabits(state);
-  const done = hs.filter((h) => habitStatus(state, key, h).done).length;
-  return { done, total: hs.length };
+  let done = 0;
+  let total = 0;
+  for (const h of activeHabits(state)) {
+    const d = habitStatus(state, key, h).done;
+    if (d) done++;
+    if (d || habitDue(state, key, h)) total++;
+  }
+  return { done, total };
 }
 
 export function dayHasData(state, key) {
@@ -134,12 +166,29 @@ export function streak(state) {
   return { current: cur, todayActive };
 }
 
+// Days off and skipped days neither add to a streak nor break it. Habits with a
+// weekly number count weeks instead of days.
 export function habitStreak(state, habit) {
   const today = todayKey();
+  if (habit.perWeek) {
+    let n = 0;
+    let k = weekStartKey(today);
+    if (habitWeekCount(state, k, habit, true) < habit.perWeek) k = addDays(k, -7);
+    while (n < 520 && habitWeekCount(state, k, habit, true) >= habit.perWeek) {
+      n++;
+      k = addDays(k, -7);
+    }
+    return n;
+  }
   let k = habitStatus(state, today, habit).done ? today : addDays(today, -1);
   let n = 0;
-  while (habitStatus(state, k, habit).done && n < 3650) {
-    n++;
+  let idle = 0;
+  while (n < 3650 && idle < 60) {
+    if (habitStatus(state, k, habit).done) {
+      n++;
+      idle = 0;
+    } else if (habitDue(state, k, habit)) break;
+    else idle++;
     k = addDays(k, -1);
   }
   return n;
@@ -171,7 +220,7 @@ export function dayXP(state, key) {
 export function allActivityKeys(state) {
   const keys = new Set(Object.keys(state.days));
   state.workouts.forEach((w) => w.endedAt && keys.add(w.date));
-  state.tasks.forEach((t) => t.done && keys.add(t.date));
+  state.tasks.forEach((t) => t.done && t.date && keys.add(t.date));
   state.focus.forEach((f) => keys.add(f.date));
   return [...keys].sort();
 }
@@ -442,7 +491,7 @@ export function correlations(state) {
   }
 
   const factorLift = [];
-  for (const f of ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy']) {
+  for (const f of ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy', ...(state.customFactors || [])]) {
     const r = split(keys, (k) => (state.days[k]?.factors || []).includes(f), mood);
     if (r.yes.length >= MIN && r.no.length >= MIN) factorLift.push({ f, d: r.a - r.b });
   }

@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Repeat, Plus, Minus, Pencil, Trash2, Flame, Zap } from 'lucide-react';
+import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play } from 'lucide-react';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, CheckCircle, Empty, Select, confirmAsk, cx } from '../../components/ui.jsx';
 import { ContributionGrid } from '../../components/charts.jsx';
 import { iconFor, HABIT_ICON_CHOICES } from '../../components/icons.js';
-import { activeHabits, habitStatus, habitsDone, habitStreak } from '../../state/derive.js';
+import { activeHabits, habitDue, habitSkipped, habitStatus, habitWeekCount, habitsDone, habitStreak } from '../../state/derive.js';
+import { DayDots } from '../../components/RepeatPicker.jsx';
+import { DOW_SHORT } from '../../lib/recur.js';
 import { fmt, todayKey, uid } from '../../lib/util.js';
+
+const scheduleText = (h) => (h.paused ? 'Paused' : h.days?.length ? [...h.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((x) => DOW_SHORT[x]).join(', ') : h.perWeek ? `${h.perWeek} times a week` : 'Every day');
 
 const LINK_LABEL = {
   protein: 'Auto: from your food log',
@@ -19,7 +23,9 @@ const LINK_LABEL = {
 export function HabitsCard() {
   const { state, updateMasterState } = useStore();
   const today = todayKey();
-  const habits = activeHabits(state);
+  // Expected today (or already done) first, days off after.
+  const onToday = (h) => habitDue(state, today, h) || habitStatus(state, today, h).done;
+  const habits = [...activeHabits(state)].sort((a, b) => Number(onToday(b)) - Number(onToday(a)));
   const summary = habitsDone(state, today);
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -66,7 +72,7 @@ export function HabitsCard() {
             const isCount = h.kind === 'count' && (h.link === 'water' || !h.link);
             const progress = st.target ? Math.min(1, (st.value || 0) / st.target) : st.done ? 1 : 0;
             return (
-              <li key={h.id} className="relative overflow-hidden rounded-2xl bg-pill">
+              <li key={h.id} className={cx('relative overflow-hidden rounded-2xl bg-pill', !onToday(h) && 'opacity-60')}>
                 {st.target != null && st.value != null && <span aria-hidden className="absolute inset-y-0 left-0 bg-vital/[0.12] transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />}
                 <div className="relative flex items-center gap-1 pr-1">
                   {isCount ? (
@@ -78,6 +84,9 @@ export function HabitsCard() {
                     <Icon size={18} className={st.done ? 'text-vital' : 'text-label2'} aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className={cx('block truncate text-body', st.done && 'text-white')}>{h.name}</span>
+                      {(h.days?.length > 0 || h.perWeek > 0 || h.paused || habitSkipped(state, today, h)) && (
+                        <span className="block text-cap text-label2">{h.paused ? 'Paused' : habitSkipped(state, today, h) ? 'Skipped today' : h.perWeek ? `${habitWeekCount(state, today, h)} of ${h.perWeek} this week` : scheduleText(h)}</span>
+                      )}
                       {st.value != null && st.target != null && (
                         <span className="font-round text-cap tabular-nums text-label2">
                           {fmt(st.value, 1)} / {fmt(st.target)} {h.unit}
@@ -113,7 +122,7 @@ export function HabitsCard() {
 }
 
 function HabitDetail({ habit, onClose, onEdit }) {
-  const { state } = useStore();
+  const { state, updateMasterState } = useStore();
   if (!habit) return <Sheet open={false} onClose={onClose} title="" />;
   const Icon = iconFor(habit.icon);
   const valueFor = (k) => (habitStatus(state, k, habit).done ? 1 : 0);
@@ -124,6 +133,26 @@ function HabitDetail({ habit, onClose, onEdit }) {
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     if (habitStatus(state, k, habit).done) done30++;
   }
+  const today = todayKey();
+  const live = state.habits.find((h) => h.id === habit.id) || habit;
+  const skipped = habitSkipped(state, today, live);
+  const skip = () => {
+    updateMasterState((d) => {
+      const day = ensureDay(d, today);
+      day.skips = day.skips || {};
+      if (day.skips[habit.id]) delete day.skips[habit.id];
+      else day.skips[habit.id] = true;
+    });
+  };
+  const pause = () =>
+    updateMasterState((d) => {
+      const h = d.habits.find((x) => x.id === habit.id);
+      if (!h) return;
+      if (h.paused) {
+        h.pauses = [...(h.pauses || []), [h.paused, today]];
+        h.paused = null;
+      } else h.paused = today;
+    });
   return (
     <Sheet open onClose={onClose} title={habit.name}>
       <div className="space-y-4">
@@ -136,7 +165,7 @@ function HabitDetail({ habit, onClose, onEdit }) {
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-pill p-3">
             <p className="text-cap text-label2">Current streak</p>
-            <p className="font-round text-[26px] font-bold tabular-nums">{habitStreak(state, habit)} days</p>
+            <p className="font-round text-[26px] font-bold tabular-nums">{habitStreak(state, live)} {live.perWeek ? 'weeks' : 'days'}</p>
           </div>
           <div className="rounded-2xl bg-pill p-3">
             <p className="text-cap text-label2">Last 30 days</p>
@@ -144,6 +173,15 @@ function HabitDetail({ habit, onClose, onEdit }) {
           </div>
         </div>
         <ContributionGrid valueFor={valueFor} weeks={16} label={`${habit.name} over the last 16 weeks`} />
+        <p className="px-1 text-foot text-label2">{scheduleText(live)}. Days off, skipped and paused days never break a streak.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button icon={SkipForward} onClick={skip} disabled={!!live.paused}>
+            {skipped ? 'Undo skip' : 'Skip today'}
+          </Button>
+          <Button icon={live.paused ? Play : Pause} onClick={pause}>
+            {live.paused ? 'Resume' : 'Pause'}
+          </Button>
+        </div>
         <Button full icon={Pencil} onClick={() => onEdit(habit)}>
           Edit habit
         </Button>
@@ -158,7 +196,7 @@ function HabitEditor({ habit, onClose }) {
   const key = habit ? habit.id || 'new' : null;
   React.useEffect(() => {
     if (!habit) return setF(null);
-    setF({ name: habit.name || '', icon: habit.icon || 'Check', kind: habit.kind || 'check', target: habit.target ?? 8, unit: habit.unit || '', step: habit.step || 1 });
+    setF({ name: habit.name || '', icon: habit.icon || 'Check', kind: habit.kind || 'check', target: habit.target ?? 8, unit: habit.unit || '', step: habit.step || 1, sched: habit.days?.length ? 'days' : habit.perWeek ? 'week' : 'daily', days: habit.days || [1, 3, 5], perWeek: habit.perWeek || 3 });
     return undefined;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -168,7 +206,7 @@ function HabitEditor({ habit, onClose }) {
   const save = () => {
     if (!f.name.trim()) return;
     updateMasterState((d) => {
-      const data = { name: f.name.trim(), icon: f.icon };
+      const data = { name: f.name.trim(), icon: f.icon, days: f.sched === 'days' && f.days.length && f.days.length < 7 ? f.days : null, perWeek: f.sched === 'week' ? Math.min(6, Math.max(1, Math.round(f.perWeek || 1))) : null };
       if (!linked) Object.assign(data, { kind: f.kind, target: f.kind === 'count' ? Number(f.target) || 1 : null, unit: f.kind === 'count' ? f.unit : '', step: Number(f.step) || 1 });
       else if (habit.kind === 'count' || habit.link === 'sleep') Object.assign(data, { target: Number(f.target) || habit.target });
       if (habit.new) d.habits.push({ id: uid(), link: null, archived: false, ...data });
@@ -217,6 +255,20 @@ function HabitEditor({ habit, onClose }) {
               );
             })}
           </div>
+        </div>
+        <div className="space-y-2">
+          <Segmented
+            label="How often"
+            value={f.sched}
+            onChange={(v) => setF({ ...f, sched: v })}
+            options={[
+              { value: 'daily', label: 'Every day' },
+              { value: 'days', label: 'Some days' },
+              { value: 'week', label: 'Per week' },
+            ]}
+          />
+          {f.sched === 'days' && <DayDots value={f.days} onChange={(days) => setF({ ...f, days })} />}
+          {f.sched === 'week' && <NumInput value={f.perWeek} onChange={(v) => setF({ ...f, perWeek: v })} suffix="times" aria-label="Times a week" />}
         </div>
         {linked ? (
           <>

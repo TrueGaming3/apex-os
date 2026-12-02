@@ -5,7 +5,7 @@ export const STORAGE_KEY = 'apex_os_v1_master_data';
 export const SNAPSHOT_KEY = 'apex_os_v1_snapshots';
 export const SCHEMA_VERSION = 1;
 
-// The 12 switchboard modules. Keys come from the spec; labels are APEX OS's own.
+// The switchboard modules. The first 12 keys come from the spec; labels are APEX OS's own.
 export const MODULES = [
   { key: 'macrosAndMFP', label: 'Calories & macros', desc: 'Targets from your stats, goal phase, 1-tap favorites, meal templates' },
   { key: 'aiVisionScanner', label: 'AI food scanner', desc: 'Meal photos, nutrition labels, ingredient grades, menus' },
@@ -19,6 +19,14 @@ export const MODULES = [
   { key: 'tickTickTimeline', label: 'Timeline & top 3', desc: 'Today on a timeline, plus 3 non-negotiables' },
   { key: 'daylioAndBearable', label: 'Mood & journal', desc: '5-second mood and energy check-in, factors, journal' },
   { key: 'existAndGamification', label: 'Insights & XP', desc: 'Patterns in your data, XP and levels' },
+  { key: 'inboxCapture', label: 'Inbox & quick add', desc: 'Type it in plain words, sort it later' },
+  { key: 'homeUpkeep', label: 'Upkeep', desc: 'Home, car, plant and pet chores with a how-due bar' },
+  { key: 'medsTracker', label: 'Meds & supplements', desc: 'Doses by time of day, refills, as-needed log' },
+  { key: 'peopleDates', label: 'People & dates', desc: 'Birthdays, keeping in touch, countdowns, renewals' },
+  { key: 'listsNotes', label: 'Lists & notes', desc: 'Notes plus checklists you can reuse' },
+  { key: 'readingLog', label: 'Books', desc: 'Reading list, pages, pace and yearly goal' },
+  { key: 'calmTools', label: 'Calm & sleep', desc: 'Breathing, grounding, meditation, sounds, bedtime' },
+  { key: 'fastingTimer', label: 'Fasting timer', desc: 'Start and end a fast, see your history' },
 ];
 
 export const FACTORS = ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy'];
@@ -110,6 +118,9 @@ export const emptyDay = () => ({
   urges: 0,
   phase: null,
   synced: null,
+  meds: {},
+  skips: {},
+  prompts: {},
 });
 
 export const defaultState = () => {
@@ -129,9 +140,13 @@ export const defaultState = () => {
       proteinPerLb: 1,
       phase: 'recomp',
       sleepGoal: 7.5,
+      wakeTime: '07:00',
+      dayMinutes: 360,
+      readingGoal: 12,
     },
     settings: {
       apiKey: '',
+      usdaKey: '',
       model: 'claude-haiku-5-5',
       pinEnabled: false,
       pin: '',
@@ -169,5 +184,18 @@ export const defaultState = () => {
     customExercises: [],
     templates: [],
     videoCache: {},
+    inbox: [],
+    upkeep: [],
+    meds: [],
+    medLog: [],
+    people: [],
+    dates: [],
+    notes: [],
+    lists: [],
+    books: [],
+    fasting: { active: null, goalHours: 16, log: [] },
+    customFactors: [],
+    thoughts: [],
+    reviews: {},
   };
 };

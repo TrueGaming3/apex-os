@@ -204,6 +204,10 @@ export function Select({ value, onChange, options, className = '', ...rest }) {
   );
 }
 
+export function DateInput({ value, onChange, type = 'date', className = '', ...rest }) {
+  return <input type={type} value={value || ''} onChange={(e) => onChange(e.target.value || null)} className={cx(inputCls, 'min-w-0 appearance-none [color-scheme:dark]', className)} {...rest} />;
+}
+
 // ---------- data display ----------
 
 export function ProgressBar({ value, max = 100, color = '#0A84FF', height = 8, label, over }) {

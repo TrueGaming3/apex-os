@@ -22,8 +22,15 @@ export function finishFocus(draft, now, partial = false) {
   const f = draft.activeFocus;
   if (!f) return;
   const minutes = partial ? focusElapsedMin(f, now) : f.minutes;
-  if (minutes >= 1) {
+  if (minutes >= 1 && !f.onBreak) {
     draft.focus.push({ id: uid(), date: dateKey(new Date(f.startedAt)), category: f.category, minutes, label: f.label || '', taskId: f.taskId || null, at: new Date().toISOString() });
+  }
+  // Rounds: focus, break, focus, until the last round is done.
+  const p = f.pomodoro;
+  if (!partial && p && (f.onBreak || p.round < p.of)) {
+    const base = { ...f, startedAt: now, pausedAt: null, pausedTotal: 0 };
+    draft.activeFocus = f.onBreak ? { ...base, onBreak: false, minutes: f.workMin, pomodoro: { ...p, round: p.round + 1 } } : { ...base, onBreak: true, workMin: f.minutes, minutes: p.breakMin };
+    return;
   }
   draft.activeFocus = null;
 }
@@ -93,7 +100,7 @@ export function FloatingTimers() {
         <Capsule label="Focus timer">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: cat?.color }} aria-hidden />
           <button type="button" onClick={() => setTab('today')} className="min-h-[44px] text-left">
-            <span className="block text-cap text-label2">{focus.label || cat?.label}</span>
+            <span className="block text-cap text-label2">{focus.onBreak ? 'Break' : focus.label || cat?.label}</span>
             <span className="font-round text-[20px] font-bold leading-6 tabular-nums">{fmtClock(focusLeft)}</span>
           </button>
           <button
