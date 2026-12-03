@@ -18,7 +18,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
   - Readiness steps: `stepsFinal(day)` (whole day known) and `stepsIssue(state)` (synced steps look wrong: `settings.stepsCheck` from a typed real total, or `day.stepsLog` from `applyHealth`). While there's an issue, synced yesterday steps are left out of readiness unless `day.stepsManual`.
 
 ## Layout of `src/`
-- `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`).
+- `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`). The `plan` and `life` folders both feed the one **Life** tab (see Navigation).
 - `components/`: shared UI (`ui.jsx`: cards, sheets, toasts), the dock, timers, `QuickAdd.jsx` and `TellApex.jsx`.
 - `lib/`: logic without UI. `claude.js` holds every Claude API call. `tell.js` is Tell APEX. Also `quickadd.js` (offline plain-words parser), `workout.js`, `kitchen.js`, `pantry.js`, `tasks.js`, `recur.js`, `health.js` (Apple Health links) and `util.js`.
 - `data/`: built-in content: exercises, starter recipes (`meals.js`, with `visibleMeals(state)` to hide removed ones and eating-out guides), the recipe library (`data/library/`), gyms, poses and demo data.
@@ -188,3 +188,18 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - The transcript plus caption go to `rewriteRecipe`; the recipe gets `source.kind = 'video'` and shows "Written from the video by Google Gemini".
 - `settings.geminiKey`: Settings › API keys (`GeminiCard`, `testGemini`). Left out of backups like the other keys.
 - Script version is 4 (`GOOGLE_SCRIPT_VERSION`); Settings › Calendar shows the update guide for older ones.
+
+## Navigation (`lib/nav.js`, `state/ui.jsx`)
+- `CATEGORIES` lists the bottom-bar categories and their screens. Plan and Life were merged into one category, key `life`: `agenda`, `goals`, `people`, `upkeep`, `meds`, `lists`.
+- `go(cat, sub, view)`: `view` opens a screen on one of its segments (`Views` in `Screens.jsx` picks it up through `nav.view` and `nav.stamp`).
+- `resolveNav` maps old addresses (`plan.today`, `plan.upcoming`, `plan.inbox`, `plan.goals`, `plan.review`, `life.books`) to the new ones. `go` and the saved "last screen" memory both run through it, so old Autopilot tips and links still land somewhere real.
+
+## Agenda (`tabs/life/Agenda.jsx`, `tabs/life/agendaParts.jsx`, `tabs/today/PlanCard.jsx`)
+- `AgendaView` = `PlanCard` (titled Today) + `ComingUpCard` (next `AGENDA_DAYS` = 14 days, then later dated tasks, then Someday).
+- `useAgendaExtras()` gives `{ events, dates }`: `calendarEvents()` (duplicates already marked) and `upcomingDates()` for the same 14 days. Calendar rows (`EventLine`) are read-only; date rows (`DateLine`) open People › Birthdays or Dates.
+- The timeline puts timed events in their hour rows (before 6 AM goes in the first row); all-day events stay in "On your calendar".
+
+## Birthdays from calendars (`lib/birthdays.js`)
+- `birthdayFromEvent(ev)` reads a name, day and optional age from an all-day event with a birthday word, a Google `type: 'BIRTHDAY'`, or a calendar named like "Birthdays". Parties, dinners, "call", "buy" and "My birthday" are skipped.
+- `importBirthdays(draft, events)` runs inside `storeEvents` (every Google sync and iPhone paste) and on the weekly 12-month scan. It only adds people or fills an empty `birthday`; it never changes a typed one. `calendar.bdaySeen["name|MM-DD"]` remembers every birthday seen so a deleted person isn't re-added. New people get `birthdayFrom: 'google' | 'apple' | 'demo'`. Sample events never change real people. Off when `calendar.birthdays === false` or People is switched off.
+- Script v5 answers `?birthdays=1` with birthday events for the next 367 days (cached 1 h). `birthdayScanDue` runs it once every 7 days after a sync (`calendar.bdayScanAt`), only for v5 scripts. Older scripts still get birthdays through the normal 45-day sync.

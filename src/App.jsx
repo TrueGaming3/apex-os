@@ -190,7 +190,7 @@ function Shell() {
       const k = n.kind === 'dose' || n.kind === 'refill' ? 'meds' : n.kind === 'upkeep' ? 'upkeep' : 'people';
       b.life = b[`life.${k}`] = true;
     }
-    if (state.inbox.length) b['plan.inbox'] = true;
+    if (state.inbox.length && mods.inboxCapture) b.life = b['life.agenda'] = true;
     return b;
   }, [state]);
 

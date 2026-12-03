@@ -144,7 +144,7 @@ export default function Home() {
               const [I, color, sub] = NEED[n.kind];
               return (
                 <li key={n.kind + n.id} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
-                  <button type="button" onClick={() => go('life', sub)} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-1.5 pl-3.5 text-left">
+                  <button type="button" onClick={() => go('life', sub, n.kind === 'date' ? (n.birthday ? 'birthdays' : 'dates') : null)} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-1.5 pl-3.5 text-left">
                     <I size={18} className="shrink-0" style={{ color }} aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-body">{n.title}</span>
@@ -170,7 +170,7 @@ export default function Home() {
 
       {listOn && (
         <Card>
-          <button type="button" onClick={() => go('plan', 'today')} className="mb-2 flex min-h-[44px] w-full items-center px-1 text-left">
+          <button type="button" onClick={() => go('life', 'agenda', 'agenda')} className="mb-2 flex min-h-[44px] w-full items-center px-1 text-left">
             <span className="flex-1 text-headline">Today&rsquo;s plan</span>
             <span className="text-foot text-label2">{tasks.length ? `${tasks.length - open.length} of ${tasks.length} done` : ''}</span>
             <ChevronRight size={18} className="text-label3" aria-hidden />
@@ -187,9 +187,9 @@ export default function Home() {
               {tasks.length ? 'Everything for today is done.' : 'Nothing planned. Try “walk 20 min today” above.'}
             </p>
           )}
-          {open.length > 4 && <p className="mt-2 px-1 text-foot text-label2">{open.length - 4} more under Plan</p>}
+          {open.length > 4 && <p className="mt-2 px-1 text-foot text-label2">{open.length - 4} more in Life › Agenda</p>}
           {(late > 0 || inbox > 0) && (
-            <button type="button" onClick={() => go('plan', late ? 'today' : 'inbox')} className="mt-2 flex min-h-[44px] w-full items-center gap-2 px-1 text-left text-foot text-ember">
+            <button type="button" onClick={() => go('life', 'agenda', late ? 'agenda' : 'inbox')} className="mt-2 flex min-h-[44px] w-full items-center gap-2 px-1 text-left text-foot text-ember">
               <Inbox size={15} aria-hidden />
               {[late && `${late} unfinished from before`, inbox && `${inbox} in your inbox`].filter(Boolean).join(', ')}
             </button>

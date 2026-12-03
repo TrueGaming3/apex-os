@@ -5,7 +5,8 @@ import { Card, CardHeader, Button, Sheet, Toggle, TextInput, Field, toast, confi
 import { CopyChip, T } from '../tabs/insights/Settings.jsx';
 import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, GOOGLE_SCRIPT_VERSION, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
 import { addDays, daysBetween, fmtDay, fmtTime, todayKey } from '../lib/util.js';
-import { googleProblem } from '../lib/calendar.js';
+import { googleProblem, birthdayScanDue, fetchGoogleBirthdays } from '../lib/calendar.js';
+import { importBirthdays } from '../lib/birthdays.js';
 
 const AWAIT_KEY = 'apex_await_calendar';
 const dayLabel = (k, today = todayKey()) => {
@@ -41,6 +42,7 @@ export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
         d.calendar.sources.google.version = events.version;
       });
       if (!quiet) toast(`✅ Google Calendar: ${n} ${n === 1 ? 'event' : 'events'} synced`);
+      await scanBirthdays(getState, updateMasterState, { quiet });
       return true;
     } catch (e) {
       const msg = e?.message || 'Couldn’t sync Google Calendar.';
@@ -62,6 +64,23 @@ export function syncGoogle(getState, updateMasterState, { quiet = true } = {}) {
     }
   })();
   return running;
+}
+
+// Once a week (script v5 and up): every birthday in the next 12 months goes to People.
+async function scanBirthdays(getState, updateMasterState, { quiet = true, force = false } = {}) {
+  const st = getState();
+  if (!force && !birthdayScanDue(st)) return;
+  try {
+    const events = await fetchGoogleBirthdays(st.calendar.googleUrl);
+    let added = [];
+    updateMasterState((d) => {
+      added = importBirthdays(d, events);
+      d.calendar.bdayScanAt = new Date().toISOString();
+    });
+    if (added.length && !quiet) toast(`🎂 Added ${added.length} ${added.length === 1 ? 'birthday' : 'birthdays'} from your calendar`);
+  } catch {
+    // Not important enough to bother you: the normal sync still brings birthdays in 6 weeks ahead.
+  }
 }
 
 // Mounted in App.jsx: syncs Google on open, on return after 15 minutes, and every 15 minutes.
@@ -403,6 +422,7 @@ export function CalendarSettings() {
         d.calendar.sources.google.version = events.version;
       });
       setSteps(false);
+      if (events.version >= 5) scanBirthdays(() => ({ ...latest.current, calendar: { ...latest.current.calendar, googleUrl: url.trim() } }), updateMasterState, { quiet: false, force: true });
       toast(`✅ Connected. ${n} ${n === 1 ? 'event' : 'events'} from Google Calendar.`);
     } catch (e) {
       toast(e?.message || 'Couldn’t reach the script.');
@@ -446,7 +466,7 @@ export function CalendarSettings() {
             <p className="text-foot text-label2">
               {g?.count ?? 0} events from today to the next 6 weeks. New and changed events come in on their own each time you open APEX.
             </p>
-            {(g?.version || 1) < GOOGLE_SCRIPT_VERSION && <UpdateScript />}
+            {(g?.version || 1) < GOOGLE_SCRIPT_VERSION && ((g?.version || 1) >= 4 ? <UpdateScript title="Optional: update your Google script" body="Version 5 brings in every birthday for the next 12 months at once. Without it, birthdays still come in on their own, about 6 weeks before each one. About 2 minutes on your computer. Your link stays the same." /> : <UpdateScript />)}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" icon={RefreshCw} disabled={busy} onClick={() => syncGoogle(() => latest.current, updateMasterState, { quiet: false })}>
                 Sync now
@@ -531,13 +551,26 @@ export function CalendarSettings() {
       </Card>
 
       <Card>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-body">Add birthdays to People</p>
+            <p className="text-cap text-label2">
+              Birthdays in your calendars show up in Life › People › Birthdays on their own. Ones you already have are skipped, a birthday you typed is never changed, and one you delete stays deleted.
+              {cal.bdayLast ? ` Last added: ${cal.bdayLast.names.slice(0, 3).join(', ')}${cal.bdayLast.count > 3 ? ` and ${cal.bdayLast.count - 3} more` : ''}.` : ''}
+            </p>
+          </div>
+          <Toggle checked={cal.birthdays !== false} label="Add birthdays to People" onChange={(v) => updateMasterState((d) => void (d.calendar.birthdays = v))} />
+        </div>
+      </Card>
+
+      <Card>
         <CardHeader icon={EyeOff} tone="text-ember" title="Duplicates" sub="Worked out fresh every time, nothing is deleted" />
         <p className="text-foot text-label2">An event is hidden from Home when APEX already has it:</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-foot text-label2">
           <li>the same event in Google and iPhone Calendar, or in two calendars (same day, same time, same name);</li>
           <li>a birthday you have under People (Google&rsquo;s &ldquo;Sam&rsquo;s birthday&rdquo; matches Sam&rsquo;s birthday in APEX);</li>
           <li>a countdown, anniversary or renewal under People › Dates on the same day;</li>
-          <li>a task in Plan on the same day with the same name (and time, if both have one);</li>
+          <li>a task in your Agenda on the same day with the same name (and time, if both have one);</li>
           <li>a chore in Upkeep that&rsquo;s due that day.</li>
         </ul>
         <p className="mt-2 text-foot text-label2">

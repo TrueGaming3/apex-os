@@ -148,7 +148,7 @@ export function todayNeeds(state, today = todayKey()) {
   }
   if (m.homeUpkeep) for (const u of state.upkeep) if (!u.paused) { const s = upkeepStatus(u, today); if (s.left <= 0) out.push({ kind: 'upkeep', id: u.id, title: u.title, sub: s.text, urgency: s.pct }); }
   if (m.peopleDates) {
-    for (const d of upcomingDates(state, 7, today)) out.push({ kind: 'date', id: d.id, title: d.title, sub: daysText(d.days) });
+    for (const d of upcomingDates(state, 7, today)) out.push({ kind: 'date', id: d.id, title: d.title, sub: daysText(d.days), birthday: d.kind === 'birthday' });
     for (const p of state.people) { const r = reachOut(p, today); if (r && r.days <= 0) out.push({ kind: 'reach', id: p.id, title: `Reach out to ${p.name}`, sub: r.days < 0 ? `${-r.days} days past your plan` : 'Due today' }); }
   }
   return out;
