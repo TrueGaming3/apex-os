@@ -211,7 +211,7 @@ export function loadDemo(d) {
 // Recipe library and meal prep: a few saved library recipes, a Sunday-style
 // prep session (2 recipes, 9 portions) and two library dinners on the week
 // plan, so Kitchen › My recipes, Meal prep and This week all show the new parts.
-const DEMO_SAVED = ['lib-butter-basted-cast-iron-ribeye', 'lib-keto-egg-roll-in-a-bowl', 'lib-carnivore-smash-patties-with-butter', 'lib-meal-prep-breakfast-burritos'];
+const DEMO_SAVED = ['lib-butter-basted-cast-iron-ribeye', 'lib-keto-egg-roll-in-a-bowl', 'lib-carnivore-smash-patties-with-butter', 'lib-meal-prep-breakfast-burritos', 'lib-sheet-pan-salmon-with-asparagus-and-potatoes'];
 function addKitchenDemo(d, today, tag) {
   const already = new Set(d.savedLibrary || []);
   tag.savedLibrary = DEMO_SAVED.filter((id) => !already.has(id));
@@ -224,13 +224,16 @@ function addKitchenDemo(d, today, tag) {
     const k = addDays(today, n);
     if (!(d.mealPlan[k] || []).length) d.mealPlan[k] = [{ id: `demo-mp-${k}`, recipeId, servings }];
   });
-  // A small pantry that shows the matching: chicken thighs, rice, soy sauce and
+  // A small pantry that shows the matching and amounts: chicken thighs, rice, soy sauce and
   // broccoli cover most of the teriyaki prep bowls (salt, oil and water are
   // basics), eggs don't count as egg roll wrappers, and the leftover bowls
   // don't count as chicken for a new recipe.
   d.pantry = d.pantry || [];
   const items = [
-    ['demo-pan-1', { name: 'Chicken thighs', item: 'chicken thighs', aisle: 'meat', expires: addDays(today, 2) }],
+    ['demo-pan-1', { name: 'Chicken thighs', item: 'chicken thighs', aisle: 'meat', qty: 2, unit: 'lb', expires: addDays(today, 2) }],
+    // By weight, like a store pack: shows as about 4 to 5 fillets, and covers
+    // 4 servings of the saved sheet-pan salmon (6 servings asks to buy more).
+    ['demo-pan-8', { name: 'Salmon', item: 'salmon fillets', aisle: 'meat', location: 'fridge', qty: 1.67, unit: 'lb', expires: addDays(today, 2) }],
     ['demo-pan-2', { name: 'Long-grain white rice', aisle: 'pantry' }],
     ['demo-pan-3', { name: 'Soy sauce', aisle: 'pantry' }],
     ['demo-pan-4', { name: 'Broccoli', aisle: 'produce' }],

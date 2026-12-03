@@ -13,10 +13,11 @@ import { addFoodItems } from '../../components/food.jsx';
 import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { LIB_DIETS, TAG_LABELS, fmtMinutes, findRecipe, isSaved, savedLibrary, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
 import { BatchChips, LibrarySection, PrepSection, StorageCard, addToPrep, inPrep, openPrep, toggleSaved } from './RecipeLibrary.jsx';
-import { AISLES, addIngredientsToGrocery, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
+import { AISLES, addIngredientsToGrocery, fmtAmount, frac, groceryAmount, groceryKey, guessAisle, isOut, keepAwake, ovenTemp, pluralize, scaleIngredient } from '../../lib/kitchen.js';
 import { compressImage } from '../../lib/image.js';
+import { fmtHave, niceWeight, pieceOf, portionNote } from '../../lib/portions.js';
 import { AfterCookSheet } from './AfterCook.jsx';
-import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, stretch, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
 import { SITE_NAME, postMaterial, readPost, socialSite } from '../../lib/social.js';
 import { fmtClock, uid } from '../../lib/util.js';
@@ -308,7 +309,8 @@ function IngredientRows({ items, checked, onToggle }) {
                   <span className={cx(on && 'line-through')}>{ing.name}</span>
                 </span>
                 {ing.note && <span className="block text-cap text-label2">{ing.note}</span>}
-                {ing.inPantry && <span className="block text-cap font-semibold text-[#64D2FF]">In your pantry</span>}
+                {ing.pieces && <span className="block text-cap text-label2">{ing.pieces.charAt(0).toUpperCase() + ing.pieces.slice(1)}</span>}
+                {ing.inPantry && <span className={cx('block text-cap font-semibold', ing.short ? 'text-ember' : 'text-[#64D2FF]')}>In your pantry{ing.pantryText ? `: ${ing.pantryText}` : ''}</span>}
                 {ing.basic && <span className="block text-cap text-label2">Basic, you always have this</span>}
               </span>
             </button>
@@ -367,9 +369,50 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
   const out = isOut(r);
   const basics = basicsOf(state);
   // Basics (salt, butter, oil...) are assumed; everything else checks the pantry.
-  const pantryState = (ing) => (ing.have ? {} : isBasic(basics, ing.item) ? { basic: true } : { inPantry: !!findInPantry(pantry, ing.item) });
   const factor = servings / (r.servings || 1);
-  const items = r.ingredients.map((ing) => (out ? { ...ing, amount: '', name: ing.item } : { ...scaleIngredient(ing, factor), ...pantryState(ing) }));
+  // For pantry items with an amount: what you have, in pieces too, and how
+  // many servings it covers ("1.67 lb, about 4 to 5 fillets. Enough for 4").
+  const pantryState = (ing) => {
+    if (ing.have) return {};
+    if (isBasic(basics, ing.item)) return { basic: true };
+    const p = findInPantry(pantry, ing.item);
+    if (!p) return {};
+    const st = stretch(p, ing, r.servings || 1);
+    const hasText = fmtHave(p.qty, p.unit);
+    const pcs = portionNote(p.qty, p.unit, p.item || p.name, { each: false });
+    let fit = '';
+    let short = false;
+    if (st) {
+      const n = Math.floor(st.servings + 0.05);
+      if (st.servings >= servings - 0.05) fit = `Enough for ${n >= 24 ? 'all' : n} ${n === 1 ? 'serving' : 'servings'}`;
+      else {
+        short = true;
+        const need = ing.qty * factor - st.have;
+        const pc = pieceOf(ing.item);
+        if (pc && !ing.unit) {
+          // Pieces: round up, you can't buy half a fillet.
+          const k = Math.ceil(need - 0.05);
+          fit = `Enough for ${n} of ${servings}. Buy ${k} more ${k === 1 ? pc.piece : pluralize(pc.piece, 2)} (about ${niceWeight(k * pc.oz)})`;
+        } else {
+          const morePcs = portionNote(need, ing.unit, ing.item, { each: false });
+          fit = `Enough for ${n} of ${servings}. Buy ${fmtAmount(need, ing.unit, { tidyUp: true }) || 'some'} more${morePcs ? ` (${morePcs})` : ''}`;
+        }
+      }
+    }
+    return { inPantry: true, pantryText: [hasText && `You have ${hasText}${pcs ? `, ${pcs}` : ''}`, fit].filter(Boolean).join('. '), short, fit: st ? st.servings : null, pantryName: (p.name || p.item || '').toLowerCase() };
+  };
+  const items = r.ingredients.map((ing) => {
+    if (out) return { ...ing, amount: '', name: ing.item };
+    const sc = scaleIngredient(ing, factor);
+    // "2 lb chicken thighs" also says "about 8 thighs".
+    const pieces = portionNote(sc.qty, ing.unit, ing.item);
+    const note = pieces ? (sc.note || '').split(/;\s*|,\s*/).filter((c) => c && !/\babout\b/i.test(c)).join(', ') : sc.note;
+    return { ...sc, note, pieces, ...pantryState(ing) };
+  });
+  // The most servings your pantry covers for the ingredients it has amounts for.
+  const fits = items.filter((i) => i.fit != null && i.fit < 100);
+  const pantryServings = fits.length ? Math.min(24, Math.floor(Math.min(...fits.map((i) => i.fit)) + 0.05)) : 0;
+  const limiting = fits.length ? fits.reduce((a, b) => (b.fit < a.fit ? b : a)) : null;
   const toggle = (i) =>
     setChecked((s) => {
       const n = new Set(s);
@@ -380,7 +423,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
   const oven = ovenTemp(r);
   const toGrocery = () => {
     const skip = shopSkip(pantry, basics);
-    const skipped = r.ingredients.filter((i) => !i.have && skip(i)).length;
+    const skipped = r.ingredients.filter((i) => !i.have && skip(i, i.qty == null ? null : i.qty * factor) === true).length;
     updateMasterState((d) => {
       addIngredientsToGrocery(d, r.ingredients, r.name, factor, skip);
     });
@@ -484,6 +527,15 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
           <div>
             <ServingsStepper value={servings} onChange={setServings} base={r.servings || 1} />
             <BatchChips value={servings} onChange={setServings} />
+            {pantryServings >= 1 && pantryServings !== servings && (
+              <button type="button" onClick={() => setServings(pantryServings)} className="mt-2 flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-[#64D2FF]/30 bg-[#64D2FF]/10 px-3.5 text-left active:opacity-80">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sub font-semibold">Cook what I have: {pantryServings} {pantryServings === 1 ? 'serving' : 'servings'}</span>
+                  <span className="block truncate text-cap text-label2">Your {limiting.pantryName} covers {pantryServings === 1 ? '1 serving' : `${pantryServings} servings`}</span>
+                </span>
+                <span className="shrink-0 text-foot font-semibold text-[#64D2FF]">Use</span>
+              </button>
+            )}
           </div>
         )}
 
