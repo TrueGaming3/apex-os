@@ -212,7 +212,7 @@ export function loadDemo(d) {
 // Recipe library and meal prep: a few saved library recipes, a Sunday-style
 // prep session (2 recipes, 9 portions) and two library dinners on the week
 // plan, so Kitchen › My recipes, Meal prep and This week all show the new parts.
-const DEMO_SAVED = ['lib-butter-basted-cast-iron-ribeye', 'lib-keto-egg-roll-in-a-bowl', 'lib-carnivore-smash-patties-with-butter', 'lib-meal-prep-breakfast-burritos', 'lib-sheet-pan-salmon-with-asparagus-and-potatoes'];
+const DEMO_SAVED = ['lib-butter-basted-cast-iron-ribeye', 'lib-keto-egg-roll-in-a-bowl', 'lib-carnivore-smash-patties-with-butter', 'lib-meal-prep-breakfast-burritos', 'lib-sheet-pan-salmon-with-asparagus-and-potatoes', 'lib-pan-seared-salmon-in-butter'];
 function addKitchenDemo(d, today, tag) {
   const already = new Set(d.savedLibrary || []);
   tag.savedLibrary = DEMO_SAVED.filter((id) => !already.has(id));
@@ -225,6 +225,12 @@ function addKitchenDemo(d, today, tag) {
     const k = addDays(today, n);
     if (!(d.mealPlan[k] || []).length) d.mealPlan[k] = [{ id: `demo-mp-${k}`, recipeId, servings }];
   });
+  // Dinner logged with changed amounts: pan-seared salmon with two big 10 oz
+  // fillets instead of 6 oz, 1½ servings, so the log shows the adjusted macros.
+  const day = d.days[today];
+  if (day?.demo && !day.food.some((f) => f.id === 'demo-recipe-log')) {
+    day.food.push({ id: 'demo-recipe-log', time: '19:15', name: 'Pan-seared salmon in butter', portion: '1½ servings, your amounts', qty: 1.5, kcal: 691, p: 56.8, c: 0, f: 48.8, grade: { score: 90, color: 'green' }, source: 'recipe', recipeId: 'lib-pan-seared-salmon-in-butter' });
+  }
   // A small pantry that shows the matching and amounts: chicken thighs, rice, soy sauce and
   // broccoli cover most of the teriyaki prep bowls (salt, oil and water are
   // basics), eggs don't count as egg roll wrappers, and the leftover bowls

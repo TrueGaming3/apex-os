@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Log a recipe portion, with your real amounts
+**Added**
+- Log on a recipe opens a portion sheet: pick how much you're eating (stepper, or ½, 1, 1½, 2) and the calories, protein, carbs and fat update live before you add it.
+- "What went in": change what you actually used for the batch, like two big 10 oz salmon fillets instead of the recipe's 6 oz ones. Type pieces, oz, lb, g or cups and spoons. Each change shows its calories (+472 kcal) and the per-serving numbers follow. Works for fish, steaks, chicken, pork, lamb, ground meat, eggs, bacon, rice, pasta, potatoes, butter, oils, cheese and cream.
+- Logging from a recipe you scaled (say 4 servings) treats that as the batch.
+- Edit food shows the total for the servings you set, live, and a recipe's portion text follows the servings.
+- Demo data: pan-seared salmon saved, and tonight's log has 1½ servings made with big fillets.
+
+**Data (backward compatible)**
+- Recipe log entries add `recipeId` and use the existing `qty` for servings. Older entries unchanged.
+
 ## 2026-12-03: Strava runs and a better run log
 **Added**
 - Settings › Strava: connect Strava once, and every run, walk and ride from the Apple Watch comes in on its own with distance, time, pace, average and max heart rate, climb and a route map. APEX checks every 15 minutes while it's open, and the first sync brings in the last 30 days. Lifting, yoga and other kinds are skipped, because lifts are logged in APEX.
