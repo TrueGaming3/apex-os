@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { unlockAudio } from '../lib/sound.js';
+import { resolveNav } from '../lib/nav.js';
 
 // UI-only state (current tab, rest timer). Nothing here is saved.
 const UICtx = createContext(null);
@@ -16,12 +17,21 @@ export function UIProvider({ children }) {
     } catch {
       /* ignore */
     }
-    return { cat: here?.cat || 'home', sub: here?.sub || null, last };
+    // Screens that moved when Plan and Life were merged: point the memory at their new home.
+    const fixed = {};
+    for (const [c, sb] of Object.entries(last || {})) {
+      const r = resolveNav(c, sb);
+      if (!fixed[r.cat] || c === r.cat) fixed[r.cat] = r.sub;
+    }
+    const h = here?.cat ? resolveNav(here.cat, here.sub) : null;
+    return { cat: h?.cat || 'home', sub: h?.sub || null, view: h?.view || null, stamp: 0, last: fixed };
   });
   const [rest, setRest] = useState(null);
   const [trainView, setTrainView] = useState(null);
 
-  const go = useCallback((cat, sub = null) => {
+  // view: open a screen on one of its segments (e.g. Agenda › Inbox).
+  const go = useCallback((rawCat, rawSub = null, rawView = null) => {
+    const { cat, sub, view } = resolveNav(rawCat, rawSub, rawView);
     setNav((n) => {
       const next = sub || n.last[cat] || null;
       const last = next && cat !== 'more' ? { ...n.last, [cat]: next } : n.last;
@@ -31,7 +41,7 @@ export function UIProvider({ children }) {
       } catch {
         /* ignore */
       }
-      return { cat, sub: next, last };
+      return { cat, sub: next, view, stamp: n.stamp + 1, last };
     });
     window.scrollTo({ top: 0 });
   }, []);

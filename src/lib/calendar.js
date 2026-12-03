@@ -14,6 +14,7 @@
 // is ever deleted to remove a duplicate.
 import { addDays, dateKey, daysBetween, todayKey } from './util.js';
 import { nextYearly, upkeepStatus } from './life.js';
+import { importBirthdays } from './birthdays.js';
 
 export const CAL_SHORTCUT_NAME = 'APEX Calendar Sync';
 export const CAL_PREFIX = 'APEX-CAL:';
@@ -22,12 +23,13 @@ const KEEP_BEFORE = 1; // days of past events kept
 const KEEP_AFTER = 45; // days ahead kept
 const MAX_EVENTS = 600;
 
-export const SOURCES = { google: 'Google', apple: 'iPhone' };
+export const SOURCES = { google: 'Google', apple: 'iPhone', demo: 'Sample' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT_VERSION = 4;
-export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 4. Read-only: it never changes your calendars or Strava.
-// 1. Calendar feed for APEX's Home screen.
+export const GOOGLE_SCRIPT_VERSION = 5;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 5. Read-only: it never changes your calendars or Strava.
+// 1. Calendar feed for APEX's Home screen and Agenda, plus everyone's birthday
+//    for the next 12 months so APEX can fill in People › Birthdays.
 // 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
 //    so APEX can import a recipe from a link (those sites block apps from doing it).
 // 3. Strava: your runs and rides with pace, heart rate and map. Your Strava keys
@@ -41,6 +43,7 @@ function doGet(e) {
   if (p.code && p.scope) return stravaConnected(p);
   if (p.strava) return json(strava(p));
   if (e && e.parameter && e.parameter.post) return json(readPost(String(e.parameter.post)));
+  if (p.birthdays) return json(birthdays());
   var days = Math.min(60, Number((e && e.parameter && e.parameter.days) || 30));
   // A copy from the last 5 minutes comes back right away (a quick retry after a slow run).
   var cache = CacheService.getScriptCache();
@@ -58,6 +61,7 @@ function doGet(e) {
     cal.getEvents(start, end).forEach(function (ev) {
       var all = ev.isAllDayEvent();
       out.push({
+        type: kind(ev),
         id: ev.getId(),
         cal: cal.getName(),
         title: ev.getTitle(),
@@ -68,9 +72,41 @@ function doGet(e) {
       });
     });
   });
-  var text = JSON.stringify({ apex: 4, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 5, tz: tz, events: out.slice(0, 800) });
   if (text.length < 100000) cache.put(key, text, 300);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+function kind(ev) {
+  try { return ev.getEventType ? String(ev.getEventType()) : ''; } catch (err) { return ''; }
+}
+
+// Birthdays for the next 12 months: whole "Birthdays" calendars, Google's
+// contact birthdays, and all-day events with "birthday" in the name.
+function birthdays() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('apex-bdays');
+  if (hit) return JSON.parse(hit);
+  var start = new Date();
+  start.setHours(0, 0, 0, 0);
+  var end = new Date(start.getTime() + 367 * 864e5);
+  var tz = Session.getScriptTimeZone();
+  var re = /birthday|bday|b-day|cumplea|cumple|geburtstag|anniversaire/i;
+  var out = [];
+  CalendarApp.getAllCalendars().forEach(function (cal) {
+    if (cal.isHidden()) return;
+    var whole = re.test(cal.getName());
+    cal.getEvents(start, end).forEach(function (ev) {
+      if (!ev.isAllDayEvent()) return;
+      var t = kind(ev);
+      if (!whole && t !== 'BIRTHDAY' && !re.test(ev.getTitle())) return;
+      out.push({ id: ev.getId(), cal: cal.getName(), title: ev.getTitle(), allDay: true, type: t, start: Utilities.formatDate(ev.getAllDayStartDate(), tz, 'yyyy-MM-dd'), end: Utilities.formatDate(ev.getAllDayEndDate(), tz, 'yyyy-MM-dd') });
+    });
+  });
+  var res = { apex: 5, events: out.slice(0, 1500) };
+  var text = JSON.stringify(res);
+  if (text.length < 100000) cache.put('apex-bdays', text, 3600);
+  return res;
 }
 
 function doPost(e) {
@@ -386,6 +422,8 @@ export function normalizeEvent(raw, source) {
     endDate: endDate && endDate !== date ? endDate : null,
     allDay: !!allDay,
     where: String(raw.where || '').trim(),
+    ...(raw.type ? { type: String(raw.type) } : {}),
+    ...(raw.demo ? { demo: true } : {}),
   };
 }
 
@@ -430,6 +468,31 @@ export async function fetchGoogle(url, { timeout = GOOGLE_TIMEOUT_MS } = {}) {
   list.version = Number(data.apex) || 1;
   return list;
 }
+
+// Script v5: every birthday in the next 12 months (People › Birthdays fills in
+// ahead of time, not only 6 weeks out). Older scripts don't have it.
+export const BDAY_SCAN_DAYS = 7;
+export async function fetchGoogleBirthdays(url, { timeout = GOOGLE_TIMEOUT_MS } = {}) {
+  const bad = checkGoogleUrl(url);
+  if (bad) throw new Error(bad);
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl && setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const u = new URL(url.trim());
+    u.searchParams.set('birthdays', '1');
+    const res = await fetch(u.toString(), { method: 'GET', credentials: 'omit', cache: 'no-store', signal: ctrl?.signal });
+    const data = JSON.parse(await res.text());
+    if (!data || !Array.isArray(data.events)) return [];
+    return data.events.map((x) => normalizeEvent(x, 'google')).filter(Boolean);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+export const birthdayScanDue = (state, now = Date.now()) => {
+  const c = state.calendar || {};
+  if (!c.googleUrl || c.birthdays === false || (c.sources?.google?.version || 1) < 5) return false;
+  return !c.bdayScanAt || now - new Date(c.bdayScanAt).getTime() >= BDAY_SCAN_DAYS * 864e5;
+};
 
 // iPhone Calendar via the shortcut: "APEX-CAL:" then one event per line,
 // Title|Start (ISO 8601)|End (ISO 8601)|All day|Calendar. Returns null when the
@@ -478,6 +541,8 @@ export function storeEvents(draft, source, events, today = todayKey()) {
   // Forget "not a duplicate" choices for events that are long gone.
   const keys = new Set(cal.events.map((e) => e.key));
   for (const k of Object.keys(cal.keep || {})) if (!keys.has(k) && cal.keep[k] < from) delete cal.keep[k];
+  // Birthdays in these events go to People › Birthdays (lib/birthdays.js).
+  importBirthdays(draft, fresh, today);
   return fresh.length;
 }
 
@@ -539,7 +604,7 @@ function taskMatch(state, ev) {
   for (const t of state.tasks || []) {
     if (t.date !== ev.date) continue;
     if (t.time && ev.time && t.time !== ev.time) continue;
-    if (sameTitle(t.title, ev.title)) return { kind: 'task', id: t.id, title: t.title, where: 'Plan' };
+    if (sameTitle(t.title, ev.title)) return { kind: 'task', id: t.id, title: t.title, where: 'Agenda' };
   }
   return null;
 }
