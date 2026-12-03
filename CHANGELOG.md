@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Steps that come in too high, and Library moved into Workout
+**Fixed**
+- Readiness could show far more steps than you walked. The number arrives from the Health shortcut already too high, usually because it adds up steps from both the iPhone and the Apple Watch, so APEX now spots it and keeps those steps out of readiness until it's fixed.
+- Two ways it notices: you type the real total from the Health app in Readiness › edit and it's well under the synced one, or a sync before 5 AM already has thousands of steps / a later sync comes in lower (the shortcut is grabbing the last 24 hours).
+- Readiness then shows "Your steps are coming in too high" with the one change to make, an "Open the shortcut" button that opens APEX Health Sync for editing, and "I fixed it".
+- Days whose steps you typed in by hand still count.
+
+**Changed**
+- The Library tab in Train is gone. The exercise library is now at the bottom of Workout; saved workouts were already there.
+- Demo data: synced step logs on demo days and the steps fix card on Readiness (removed with the demo).
+
 ## 2026-12-03: Gemini keys in any format
 **Fixed**
 - APEX only accepted Gemini keys starting with "AIza", but Google also hands out keys in other formats. Any whole key now works, in the app and in the Google script (still version 4). The key is now sent in a header instead of the web address.

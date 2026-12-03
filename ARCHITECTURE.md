@@ -15,6 +15,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 - **Backups** (`src/lib/backup.js`): `shareBackup(state, updateMasterState)` shares the JSON backup and sets `meta.lastBackup`. Backups never contain `settings.apiKey`, `usdaKey`, the PIN or `calendar.googleUrl`; importing keeps the keys already on the phone (`keepLocalSecrets`). CSV export is unchanged.
 - `eraseAllData()` in the store clears IndexedDB and localStorage and reloads.
 - `src/state/derive.js` computes everything that isn't stored, such as targets, streaks, readiness, PRs, XP and CSV export.
+  - Readiness steps: `stepsFinal(day)` (whole day known) and `stepsIssue(state)` (synced steps look wrong: `settings.stepsCheck` from a typed real total, or `day.stepsLog` from `applyHealth`). While there's an issue, synced yesterday steps are left out of readiness unless `day.stepsManual`.
 
 ## Layout of `src/`
 - `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`).

@@ -65,6 +65,10 @@ export function loadDemo(d) {
       day.weight = Math.round((w0 + r(-0.6, 0.6)) * 10) / 10;
       day.sleep = sleep;
       day.steps = ri(5200, 13800);
+      // Synced like the Health shortcut does, with the log APEX checks for wrong counts.
+      day.stepsAt = `${k}T21:00:00`;
+      day.stepsFinal = i > 0;
+      day.stepsLog = [{ at: `${k}T12:00:00`, v: Math.round(day.steps * 0.45) }, { at: `${k}T21:00:00`, v: day.steps }];
       // Watch active calories: lower on rest days, higher on workout days.
       day.activeCal = anyWork ? ri(560, 860) : ri(300, 420);
       day.waterOz = pick([48, 64, 72, 80, 88, 96]);
@@ -208,6 +212,9 @@ export function loadDemo(d) {
   }
   addKitchenDemo(d, today, tag);
   addSavedDemo(d, tag);
+  // Shows the "steps coming in too high" fix on Readiness, as if a real total
+  // of 7,900 was typed against a synced 15,200 (removed with the demo).
+  if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   d.meta.demo = tag;
   return d;
 }
@@ -337,6 +344,7 @@ export function removeDemo(d) {
     const own = (d.prepSession.items || []).filter((i) => !demoIds.includes(i.id));
     d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
   }
+  if (d.settings.stepsCheck?.demo) d.settings.stepsCheck = null;
   d.pantry = (d.pantry || []).filter(notDemo);
   d.recipes = (d.recipes || []).filter(notDemo);
   for (const k of Object.keys(d.mealPlan || {})) {

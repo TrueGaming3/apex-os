@@ -44,6 +44,8 @@ export function WorkoutScreen() {
           {state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
           <BuilderCard />
           {!state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
+          {/* The exercise library used to be its own Train tab; it lives here now. */}
+          <LibraryCard />
         </>
       )}
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
