@@ -34,10 +34,12 @@ export function parseHealth(input) {
   };
   const values = {};
   const steps = n('steps');
+  const stepsY = n('steps_y') ?? n('stepsYesterday');
   const weight = n('weight');
   let sleep = n('sleep');
   const activeCal = n('active_cal') ?? n('activeCal') ?? n('active');
   if (steps !== undefined) values.steps = Math.round(steps);
+  if (stepsY !== undefined) values.stepsYesterday = Math.round(stepsY);
   if (weight !== undefined && weight > 0) values.weight = Math.round(weight * 10) / 10;
   if (sleep !== undefined) {
     if (sleep > 1440) sleep = sleep / 3600; // seconds from Shortcuts -> hours
@@ -51,10 +53,25 @@ export function parseHealth(input) {
 }
 
 export function applyHealth(draft, values, key = todayKey(), workouts = []) {
-  if (Object.keys(values || {}).length) {
+  const { stepsYesterday, ...today } = values || {};
+  if (Object.keys(today).length) {
     const d = ensureDay(draft, key);
-    Object.assign(d, values);
-    d.synced = { source: 'Apple Health', at: new Date().toISOString(), fields: Object.keys(values) };
+    Object.assign(d, today);
+    const at = new Date().toISOString();
+    if (today.steps != null) {
+      d.stepsAt = at;
+      d.stepsFinal = key < todayKey();
+    }
+    d.synced = { source: 'Apple Health', at, fields: Object.keys(today) };
+  }
+  // Yesterday's full-day total, so readiness sees the whole day.
+  if (stepsYesterday != null) {
+    const [y, m, dd] = key.split('-').map(Number);
+    const prev = new Date(y, m - 1, dd - 1);
+    const pk = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prev.getDate()).padStart(2, '0')}`;
+    const p = ensureDay(draft, pk);
+    p.steps = stepsYesterday;
+    p.stepsFinal = true;
   }
   if (workouts?.length) importWorkouts(draft, workouts);
   return draft;

@@ -23,6 +23,7 @@ export function ReadinessCard() {
   const saveEdit = () => {
     updateMasterState((d) => {
       const x = ensureDay(d, today);
+      if (draft.steps !== x.steps) x.stepsFinal = true;
       Object.assign(x, draft);
     });
     setSheet(null);
@@ -53,7 +54,7 @@ export function ReadinessCard() {
           <p className="text-headline" style={{ color: ringColor(r.score) }}>
             {r.label}
           </p>
-          <p className="mt-1 text-foot text-label2">{r.parts.some((p) => p.missing) ? 'Add sleep and a check-in for a sharper score.' : 'Based on sleep, recovery, how you feel and yesterday’s load.'}</p>
+          <p className="mt-1 text-foot text-label2">{r.parts.some((p) => p.missing) ? `Based on ${r.parts.filter((p) => !p.missing).map((p) => p.label.toLowerCase()).join(', ')}. Missing numbers are left out, not guessed.` : 'Based on sleep, recovery, how you feel and yesterday’s load.'}</p>
           <Button size="sm" variant="glass" icon={RefreshCw} className="mt-2" onClick={runHealthShortcut}>
             Sync from Health
           </Button>
@@ -62,7 +63,7 @@ export function ReadinessCard() {
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Stat label="Morning weight" value={day.weight != null ? fmt(day.weight, 1) : '–'} unit={day.weight != null ? 'lbs' : ''} onClick={openEdit} />
         <Stat label="Sleep" value={day.sleep != null ? fmt(day.sleep, 1) : '–'} unit={day.sleep != null ? 'hrs' : ''} onClick={openEdit} />
-        <Stat label="Steps" value={day.steps != null ? fmt(day.steps) : '–'} sub={day.steps != null ? `${Math.round((day.steps / state.profile.stepGoal) * 100)}% of ${fmt(state.profile.stepGoal)}` : null} onClick={openEdit} />
+        <Stat label="Steps" value={day.steps != null ? fmt(day.steps) : '–'} sub={day.steps != null ? `${Math.round((day.steps / (state.profile.stepGoal || 10000)) * 100)}% of ${fmt(state.profile.stepGoal || 10000)}` : null} onClick={openEdit} />
         <Stat label="Active calories" value={day.activeCal != null ? fmt(day.activeCal) : '–'} unit={day.activeCal != null ? 'kcal' : ''} onClick={openEdit} />
       </div>
 
@@ -90,15 +91,13 @@ export function ReadinessCard() {
             <div key={p.label} className="rounded-2xl bg-pill p-3">
               <div className="mb-1.5 flex justify-between text-sub">
                 <span className="font-semibold">{p.label}</span>
-                <span className="font-round tabular-nums">
-                  {p.pts} / {p.max}
-                </span>
+                <span className="font-round tabular-nums">{p.missing ? 'Not counted' : `${p.pts} / ${p.max}`}</span>
               </div>
               <ProgressBar value={p.pts} max={p.max} color={p.missing ? 'rgba(235,235,245,0.4)' : '#0A84FF'} height={6} label={p.label} />
               <p className="mt-1.5 text-foot text-label2">{p.note}</p>
             </div>
           ))}
-          <p className="pt-2 text-foot text-label3">80+ ready to push, 60–79 good to train, 40–59 go moderate, under 40 prioritize recovery. This is a training guide, not medical advice.</p>
+          <p className="pt-2 text-foot text-label3">Parts you haven&rsquo;t logged are left out and the rest is scaled to 100. 80+ ready to push, 60–79 good to train, 40–59 go moderate, under 40 prioritize recovery. This is a training guide, not medical advice.</p>
         </div>
       </Sheet>
     </Card>

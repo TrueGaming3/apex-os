@@ -571,29 +571,54 @@ export function groupRecovery(rec) {
 
 // ---------- readiness ----------
 
+// Yesterday's steps count only when they're the whole day: typed in by hand,
+// sent as yesterday's total (steps_y), or synced at 8 PM or later. A morning
+// sync leaves a part-day number that would look like a lazy day.
+export function stepsFinal(day) {
+  if (day?.steps == null) return false;
+  if (day.stepsFinal) return true;
+  const at = day.stepsAt || (day.synced?.fields?.includes('steps') ? day.synced.at : null);
+  if (!at) return true;
+  return new Date(at).getHours() >= 20;
+}
+
+// Readiness only scores what it knows. Anything missing (no sleep, no
+// check-in, no full step count for yesterday) is left out and the rest is
+// scaled up to 100, so a missing number never drags the score down or props it up.
 export function readiness(state, key = todayKey()) {
   const day = getDayRaw(state, key);
   const prev = getDayRaw(state, addDays(key, -1));
   const parts = [];
   const goal = state.profile.sleepGoal || 7.5;
-  if (day.sleep != null) parts.push({ label: 'Sleep', pts: Math.round(clamp(day.sleep / goal, 0, 1) * 40), max: 40, note: `${day.sleep} of ${goal} hrs` });
-  else parts.push({ label: 'Sleep', pts: 26, max: 40, note: 'Not logged yet, counted as average', missing: true });
+  if (day.sleep != null && day.sleep > 0) parts.push({ label: 'Sleep', pts: Math.round(clamp(day.sleep / goal, 0, 1) * 40), max: 40, note: `${day.sleep} of ${goal} hrs` });
+  else parts.push({ label: 'Sleep', pts: 0, max: 40, note: 'No sleep logged, so it isn’t counted', missing: true });
   const rec = recovery(state);
   const recAvg = avg(Object.values(rec).map((r) => r.pct));
   parts.push({ label: 'Muscle recovery', pts: Math.round((recAvg / 100) * 30), max: 30, note: `${Math.round(recAvg)}% recovered on average` });
   if (day.mood || day.energy) {
     const m = ((day.mood || 3) + (day.energy || 3)) / 10;
     parts.push({ label: 'How you feel', pts: Math.round(m * 20), max: 20, note: `Mood ${day.mood ?? '–'}/5, energy ${day.energy ?? '–'}/5` });
-  } else parts.push({ label: 'How you feel', pts: 12, max: 20, note: 'No check-in yet, counted as average', missing: true });
+  } else parts.push({ label: 'How you feel', pts: 0, max: 20, note: 'No check-in yet, so it isn’t counted', missing: true });
   const goalSteps = state.profile.stepGoal || 10000;
-  if (prev.steps != null) {
+  if (prev.steps != null && stepsFinal(prev)) {
+    // A normal or quiet day is full marks; only a much bigger day than your
+    // goal costs a little, down to 4 at twice the goal.
     const r = prev.steps / goalSteps;
-    const pts = r > 1.6 ? 6 : r < 0.3 ? 7 : 10;
-    parts.push({ label: 'Yesterday’s load', pts, max: 10, note: `${prev.steps.toLocaleString()} steps yesterday` });
-  } else parts.push({ label: 'Yesterday’s load', pts: 8, max: 10, note: 'No step data for yesterday', missing: true });
-  const score = clamp(Math.round(sum(parts.map((p) => p.pts))), 0, 100);
+    const pts = r <= 1.3 ? 10 : Math.max(4, Math.round(10 - ((r - 1.3) / 0.7) * 6));
+    parts.push({ label: 'Yesterday’s load', pts, max: 10, note: `${prev.steps.toLocaleString()} steps yesterday${pts < 10 ? ', a big day' : ''}` });
+  } else
+    parts.push({
+      label: 'Yesterday’s load',
+      pts: 0,
+      max: 10,
+      note: prev.steps != null ? `Only part of yesterday was synced (${prev.steps.toLocaleString()} steps), so it isn’t counted` : 'No step data for yesterday, so it isn’t counted',
+      missing: true,
+    });
+  const counted = parts.filter((p) => !p.missing);
+  const max = sum(counted.map((p) => p.max));
+  const score = clamp(Math.round((sum(counted.map((p) => p.pts)) / (max || 1)) * 100), 0, 100);
   const label = score >= 80 ? 'Ready to push' : score >= 60 ? 'Good to train' : score >= 40 ? 'Go moderate' : 'Prioritize recovery';
-  return { score, label, parts };
+  return { score, label, parts, counted: counted.length };
 }
 
 // ---------- strength ----------
