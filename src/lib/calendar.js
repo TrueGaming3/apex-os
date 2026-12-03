@@ -150,7 +150,7 @@ var WATCH_PROMPT = 'This is a cooking video from social media. Watch it and list
 function watchVideo(url, key) {
   var out = { apex: 4, transcript: '', caption: '', author: '' };
   if (!POST_SITES.test(url)) { out.error = 'unsupported'; return out; }
-  if (!/^AIza[\w-]{30,}$/.test(key)) { out.error = 'nokey'; return out; }
+  if (!/^[\w.-]{20,200}$/.test(key)) { out.error = 'nokey'; return out; }
   var file = null;
   try {
     var part;
@@ -174,7 +174,7 @@ function watchVideo(url, key) {
     out.error = out.error || String(err).slice(0, 200);
   }
   if (file) {
-    try { UrlFetchApp.fetch(GEMINI + '/v1beta/' + file.name + '?key=' + key, { method: 'delete', muteHttpExceptions: true }); } catch (x) {}
+    try { UrlFetchApp.fetch(GEMINI + '/v1beta/' + file.name, { method: 'delete', muteHttpExceptions: true, headers: { 'x-goog-api-key': key } }); } catch (x) {}
   }
   return out;
 }
@@ -214,10 +214,10 @@ function findVideo(url, out) {
 }
 
 function upload(bytes, key, out) {
-  var start = UrlFetchApp.fetch(GEMINI + '/upload/v1beta/files?key=' + key, {
+  var start = UrlFetchApp.fetch(GEMINI + '/upload/v1beta/files', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify({ file: { display_name: 'apex-recipe-video' } }),
-    headers: { 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'video/mp4' }
+    headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'video/mp4' }
   });
   if (geminiError(start, out)) return null;
   var h = start.getAllHeaders(), up = '';
@@ -228,7 +228,7 @@ function upload(bytes, key, out) {
   var f = JSON.parse(done.getContentText()).file;
   for (var i = 0; i < 45 && f && f.state === 'PROCESSING'; i++) {
     Utilities.sleep(2000);
-    f = JSON.parse(UrlFetchApp.fetch(GEMINI + '/v1beta/' + f.name + '?key=' + key, { muteHttpExceptions: true }).getContentText());
+    f = JSON.parse(UrlFetchApp.fetch(GEMINI + '/v1beta/' + f.name, { muteHttpExceptions: true, headers: { 'x-goog-api-key': key } }).getContentText());
   }
   return f && f.state === 'ACTIVE' ? f : null;
 }
@@ -246,8 +246,8 @@ function askGemini(part, key, out) {
   var prompt = WATCH_PROMPT + (out.caption ? '\n\nThe post caption, for context:\n' + out.caption : '');
   var models = ['gemini-flash-latest', 'gemini-2.5-flash'];
   for (var i = 0; i < models.length; i++) {
-    var res = UrlFetchApp.fetch(GEMINI + '/v1beta/models/' + models[i] + ':generateContent?key=' + key, {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    var res = UrlFetchApp.fetch(GEMINI + '/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
       payload: JSON.stringify({ contents: [{ parts: [part, { text: prompt }] }] })
     });
     if (res.getResponseCode() === 404) continue;

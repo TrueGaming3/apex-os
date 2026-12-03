@@ -221,7 +221,7 @@ export function GeminiCard() {
         <li>Tap Create API key, then copy it.</li>
         <li>Paste it below and tap Test.</li>
       </ol>
-      <Field label="Gemini key" hint="Starts with AIza. Stored only on this phone, and sent only to your own Google script and Google.">
+      <Field label="Gemini key" hint="Copy the whole key from AI Studio. Stored only on this phone, and sent only to your own Google script and Google.">
         <TextInput
           type="password"
           autoComplete="off"
@@ -238,7 +238,7 @@ export function GeminiCard() {
           className="font-mono"
         />
       </Field>
-      {key && !isGeminiKey(key) && <p className="mt-2 text-cap text-ember">That doesn&rsquo;t look like a Gemini key. It should start with AIza.</p>}
+      {key && !isGeminiKey(key) && <p className="mt-2 text-cap text-ember">That doesn&rsquo;t look like a whole key. Copy it again from AI Studio, with no spaces.</p>}
       <Button full className="mt-3" onClick={run} disabled={!key || test?.busy}>
         {test?.busy ? 'Testing…' : 'Test Gemini key'}
       </Button>

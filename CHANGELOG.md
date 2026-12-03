@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Gemini keys in any format
+**Fixed**
+- APEX only accepted Gemini keys starting with "AIza", but Google also hands out keys in other formats. Any whole key now works, in the app and in the Google script (still version 4). The key is now sent in a header instead of the web address.
+
 ## 2026-12-03: Recipes from Instagram videos
 **Added**
 - APEX can watch the video. When a reel's caption doesn't have the recipe, your Google helper script sends the video to Google's Gemini AI, which watches and listens and writes the recipe down (ingredients said out loud or shown on screen, steps, times). Claude then turns it into APEX steps. Works for Instagram, YouTube, Facebook and TikTok links. No screenshots.
