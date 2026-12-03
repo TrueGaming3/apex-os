@@ -146,7 +146,7 @@ Exercise library & control
 - [x] F13 Exclude an exercise, favorite it, or ask for it more or less often
 - [x] F14 Create custom exercises
 - [x] F15 Edit a generated workout: add, remove, reorder, add or remove sets, supersets and circuits
-- [x] F16 Save any workout as a template; build your own from scratch
+- [x] F16 Save any workout as a template; build your own from scratch *(now My workouts: favorites, editor, save from builder/finish/history, done count)*
 Logging
 - [x] F17 Log weight × reps, bodyweight reps, timed holds, distance
 - [x] F18 Set types: warm-up, working, drop set, to failure

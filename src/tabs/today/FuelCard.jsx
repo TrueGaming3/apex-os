@@ -115,8 +115,8 @@ export function FuelCard() {
 
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between px-1">
-          <p className="text-foot font-semibold text-label2">Autopilot favorites</p>
-          {state.favorites.length > 0 && <IconBtn icon={Settings2} label="Manage favorites" filled={false} size={16} onClick={() => setSheet('favs')} />}
+          <p className="text-foot font-semibold text-label2">Favorites</p>
+          {(state.favorites.length > 0 || state.favRecipes?.length > 0) && <IconBtn icon={Settings2} label="Manage favorites" filled={false} size={16} onClick={() => setSheet('favs')} />}
         </div>
         <FavoriteChips />
       </div>

@@ -2,14 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChefHat, Clock3, Plus, Minus, ChevronRight, ChevronLeft, ClipboardPaste, Images, Type, Link2, ShoppingBasket, Utensils, Flame, Thermometer, Timer,
-  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus, RotateCcw, BookmarkCheck, Bookmark, Boxes, Gauge, Globe,
+  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus, RotateCcw, BookmarkCheck, Bookmark, Boxes, Gauge, Globe, Star,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { markBought } from '../../lib/autopilot.js';
-import { addFoodItems } from '../../components/food.jsx';
+import { logRecipeServing } from '../../components/food.jsx';
+import { favRecipes, isFavRecipe, setFavRecipe } from '../../lib/saved.js';
 import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { LIB_DIETS, TAG_LABELS, fmtMinutes, findRecipe, isSaved, savedLibrary, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
 import { BatchChips, LibrarySection, PrepSection, StorageCard, addToPrep, inPrep, openPrep, toggleSaved } from './RecipeLibrary.jsx';
@@ -28,9 +29,13 @@ const timerText = (min) => (min < 1 ? `${Math.round(min * 60)}-sec` : min >= 60 
 const AMOUNT_RE = /[\d½¼¾⅓⅔⅛]\s*(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|ml|cloves?|cans?|scoops?)\b/i;
 const extractUrl = (text = '') => (text.match(/https?:\/\/[^\s<>"']+/i) || [])[0] || '';
 
-function logServing(updateMasterState, r) {
-  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe' }]));
-  toast(`Logged a serving of ${r.name}`);
+const logServing = logRecipeServing;
+
+// Star a recipe: it shows under Favorite meals here and as a 1-tap chip in Fuel.
+export function toggleFavRecipe(updateMasterState, state, r) {
+  const on = !isFavRecipe(state, r.id);
+  updateMasterState((d) => setFavRecipe(d, r, on));
+  toast(on ? `⭐ ${r.name} is a favorite meal` : `${r.name} removed from favorites`, on ? {} : { action: { label: 'Undo', onClick: () => updateMasterState((d) => setFavRecipe(d, r, true)) } });
 }
 
 // ---------- kitchen card ----------
@@ -77,6 +82,7 @@ export function KitchenCard() {
       </div>
       <p className="mt-2 px-1 text-cap text-label3">In Instagram, TikTok or Safari, tap Share › Copy link, then come back and tap Paste link.</p>
 
+      <FavMealsSection />
       <LibrarySection />
       <PrepSection />
 
@@ -127,6 +133,30 @@ export function KitchenCard() {
         }}
       />
     </Card>
+  );
+}
+
+// Favorite meals sit at the top of the Kitchen. Hidden until you star one.
+function FavMealsSection() {
+  const { state, updateMasterState } = useStore();
+  const [all, setAll] = useState(false);
+  const list = favRecipes(state);
+  if (!list.length) return <p className="mt-4 flex items-center gap-1.5 px-1 text-cap text-label3"><Star size={12} aria-hidden /> Star any recipe to pin it here as a favorite meal.</p>;
+  return (
+    <section className="mt-5">
+      <div className="mb-2 flex items-baseline justify-between px-1">
+        <h4 className="flex items-center gap-1.5 text-headline">
+          <Star size={17} className="text-ember" fill="#FF9F0A" aria-hidden /> Favorite meals
+        </h4>
+        <span className="font-round text-cap tabular-nums text-label2">{list.length}</span>
+      </div>
+      <RecipeList list={all ? list : list.slice(0, 4)} onOpen={showRecipe} onLog={(r) => logServing(updateMasterState, r)} />
+      {list.length > 4 && (
+        <button type="button" onClick={() => setAll((x) => !x)} className="mt-1 min-h-[44px] w-full text-foot font-semibold text-signal">
+          {all ? 'Show fewer' : `Show all ${list.length}`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -217,11 +247,11 @@ export function RecipeHost() {
 }
 
 function RecipeList({ list, onOpen, onLog }) {
-  const { updateMasterState } = useStore();
+  const { state, updateMasterState } = useStore();
   return (
     <ul className="space-y-2">
       {list.map((r) => (
-        <SwipeRow key={r.id} title={r.name} innerClassName="flex items-center rounded-[20px] bg-pill pr-1" onDelete={() => withUndo(updateMasterState, r.builtIn ? `Removed ${r.name}` : `Deleted “${r.name}”`, (d) => { if (r.library) unsaveLibraryRecipe(d, r.id); else if (r.builtIn) hideMeal(d, r.id); else d.recipes = (d.recipes || []).filter((x) => x.id !== r.id); })} deleteLabel={r.builtIn ? 'Remove' : 'Delete'} onEdit={() => onOpen(r.id)} editLabel="Open recipe" actions={[{ label: 'Log it', icon: Plus, color: '#30D158', onClick: () => onLog(r) }]}>
+        <SwipeRow key={r.id} title={r.name} innerClassName="flex items-center rounded-[20px] bg-pill pr-1" onDelete={() => withUndo(updateMasterState, r.builtIn ? `Removed ${r.name}` : `Deleted “${r.name}”`, (d) => { if (r.library) unsaveLibraryRecipe(d, r.id); else if (r.builtIn) hideMeal(d, r.id); else d.recipes = (d.recipes || []).filter((x) => x.id !== r.id); d.favRecipes = (d.favRecipes || []).filter((x) => x !== r.id); })} deleteLabel={r.builtIn ? 'Remove' : 'Delete'} onEdit={() => onOpen(r.id)} editLabel="Open recipe" actions={[{ label: 'Log it', icon: Plus, color: '#30D158', onClick: () => onLog(r) }]}>
           <button type="button" onClick={() => onOpen(r.id)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 pl-3.5 text-left active:opacity-70">
             <div className="min-w-0 flex-1">
               <p className="text-sub font-semibold">{r.name}</p>
@@ -238,10 +268,21 @@ function RecipeList({ list, onOpen, onLog }) {
             </div>
             <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
           </button>
+          <FavStar r={r} />
           <IconBtn icon={Plus} label={`Log a serving of ${r.name}`} tone="text-vital" filled={false} onClick={() => onLog(r)} />
         </SwipeRow>
       ))}
     </ul>
+  );
+}
+
+function FavStar({ r }) {
+  const { state, updateMasterState } = useStore();
+  const on = isFavRecipe(state, r.id);
+  return (
+    <button type="button" aria-pressed={on} aria-label={on ? `Unfavorite ${r.name}` : `Favorite ${r.name}`} onClick={() => toggleFavRecipe(updateMasterState, state, r)} className="grid h-11 w-9 shrink-0 place-items-center">
+      <Star size={18} className={on ? 'text-ember' : 'text-label3'} fill={on ? '#FF9F0A' : 'none'} aria-hidden />
+    </button>
   );
 }
 
@@ -440,11 +481,13 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
     toast(`Added ${n} portions of ${r.name} to your prep session`, { action: { label: 'Open', onClick: openPrep } });
   };
   const saved = r.library && isSaved(state, r.id);
+  const fav = isFavRecipe(state, r.id);
   const remove = async () => {
     const ok = await confirmAsk({ title: `Delete “${r.name}”?`, message: 'It comes off your recipes. Meals you already logged stay in your history.', confirm: 'Delete recipe', danger: true });
     if (!ok) return;
     updateMasterState((d) => {
       d.recipes = (d.recipes || []).filter((x) => x.id !== r.id);
+      d.favRecipes = (d.favRecipes || []).filter((x) => x !== r.id);
     });
     onClose();
   };
@@ -517,11 +560,17 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
 
         <MacroStrip r={r} />
 
-        {r.library && (
-          <Button full icon={saved ? BookmarkCheck : Bookmark} className={saved ? 'text-vital' : ''} onClick={() => toggleSaved(updateMasterState, state, r)}>
-            {saved ? 'Saved in my recipes' : 'Save to my recipes'}
+        <div className={cx('grid gap-2', r.library && 'grid-cols-2')}>
+          {r.library && (
+            <Button full icon={saved ? BookmarkCheck : Bookmark} className={saved ? 'text-vital' : ''} onClick={() => toggleSaved(updateMasterState, state, r)}>
+              {saved ? 'Saved' : 'Save'}
+            </Button>
+          )}
+          <Button full className={fav ? '!border-ember/40 !bg-ember/15' : ''} aria-pressed={fav} onClick={() => toggleFavRecipe(updateMasterState, state, r)}>
+            <Star size={18} className={fav ? 'text-ember' : ''} fill={fav ? '#FF9F0A' : 'none'} aria-hidden />
+            {fav ? 'Favorite meal' : 'Add to favorites'}
           </Button>
-        )}
+        </div>
 
         {!out && (
           <div>

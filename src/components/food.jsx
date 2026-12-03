@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ImageUp, ScanLine, Utensils, Store, FlaskConical, Minus, Plus, ShoppingBasket, Check, Star, Trash2, KeyRound, Wine } from 'lucide-react';
+import { Camera, ImageUp, ScanLine, Utensils, Store, FlaskConical, Minus, Plus, ShoppingBasket, Check, Star, Trash2, KeyRound, Wine, ChefHat } from 'lucide-react';
 import { useStore, ensureDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Sheet, Button, Field, TextInput, NumInput, Toggle, IconBtn, Ring, toast, cx } from './ui.jsx';
@@ -8,6 +8,8 @@ import { scanImage, SCAN_MODES } from '../lib/claude.js';
 import { fmt, timeNow, todayKey, uid } from '../lib/util.js';
 import { endFastOnFood } from '../lib/autopilot.js';
 import { makeDrink, stdDrinks, estimateKcal, fmtDrinks } from '../lib/alcohol.js';
+import { favRecipes, setFavRecipe } from '../lib/saved.js';
+import { useLibrary } from '../lib/recipes.js';
 
 // React may run an update twice; only announce an ended fast once.
 let fastToastFor = null;
@@ -444,12 +446,36 @@ function IngredientResult({ result, onClose, onAgain }) {
   );
 }
 
+// One serving of a recipe into today's log (Kitchen, favorites, recipe sheet).
+export function logRecipeServing(updateMasterState, r) {
+  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe' }]));
+  toast(`Logged a serving of ${r.name}`, { action: { label: 'Recipe', onClick: () => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id: r.id } })) } });
+}
+
+// Favorite meals (recipes) first, then favorite foods. One tap logs a serving.
 export function FavoriteChips({ onAdded }) {
   const { state, updateMasterState } = useStore();
+  useLibrary();
   const favs = state.favorites;
-  if (!favs.length) return <p className="px-1 text-cap text-label3">Save foods you eat often as favorites to log them in one tap.</p>;
+  const meals = favRecipes(state);
+  if (!favs.length && !meals.length) return <p className="px-1 text-cap text-label3">Star a recipe or a food you log often and it shows up here, one tap to log.</p>;
   return (
     <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      {meals.map((r) => (
+        <button
+          key={r.id}
+          type="button"
+          onClick={() => {
+            logRecipeServing(updateMasterState, r);
+            onAdded?.();
+          }}
+          className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-ember/30 bg-ember/10 px-3.5 text-foot font-semibold active:scale-[0.96]"
+        >
+          <ChefHat size={14} className="text-ember" aria-hidden />
+          <span className="max-w-[180px] truncate">{r.name}</span>
+          <span className="font-round tabular-nums text-label2">{fmt(r.kcal)}</span>
+        </button>
+      ))}
       {favs.map((fv) => (
         <button
           key={fv.id}
@@ -473,7 +499,9 @@ export function FavoriteChips({ onAdded }) {
 export function FavoritesManager({ open, onClose }) {
   const { state, updateMasterState } = useStore();
   return (
-    <Sheet open={open} onClose={onClose} title="Autopilot favorites">
+    <Sheet open={open} onClose={onClose} title="Favorites">
+      <FavMealsManage />
+      <p className="mb-2 mt-4 px-1 text-foot font-semibold text-label2">Foods</p>
       {state.favorites.length ? (
         <ul className="space-y-1.5">
           {state.favorites.map((fv) => (
@@ -489,8 +517,38 @@ export function FavoritesManager({ open, onClose }) {
           ))}
         </ul>
       ) : (
-        <p className="text-foot text-label2">No favorites yet. Turn on &ldquo;Save as a 1-tap favorite&rdquo; when you log a food, or star an item in today&rsquo;s log.</p>
+        <p className="text-foot text-label2">No favorite foods yet. Turn on &ldquo;Save as a 1-tap favorite&rdquo; when you log a food, or star an item in today&rsquo;s log.</p>
       )}
     </Sheet>
+  );
+}
+
+function FavMealsManage() {
+  const { state, updateMasterState } = useStore();
+  useLibrary();
+  const meals = favRecipes(state);
+  return (
+    <>
+      <p className="mb-2 px-1 text-foot font-semibold text-label2">Meals</p>
+      {meals.length ? (
+        <ul className="space-y-1.5">
+          {meals.map((r) => (
+            <li key={r.id} className="flex items-center gap-2 rounded-2xl bg-pill pl-3.5">
+              <button type="button" className="min-w-0 flex-1 py-2 text-left" onClick={() => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id: r.id } }))}>
+                <p className="truncate text-sub font-semibold">{r.name}</p>
+                <p className="font-round text-cap tabular-nums text-label2">
+                  {fmt(r.kcal)} kcal P {fmt(r.p)} C {fmt(r.c)} F {fmt(r.f)} per serving
+                </p>
+              </button>
+              <button type="button" aria-label={`Unfavorite ${r.name}`} className="grid h-11 w-11 shrink-0 place-items-center" onClick={() => { updateMasterState((d) => setFavRecipe(d, r, false)); toast(`${r.name} removed from favorites`, { action: { label: 'Undo', onClick: () => updateMasterState((d) => setFavRecipe(d, r, true)) } }); }}>
+                <Star size={19} className="text-ember" fill="#FF9F0A" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-1 text-foot text-label2">Tap the star on any recipe in the Kitchen to make it a favorite meal.</p>
+      )}
+    </>
   );
 }

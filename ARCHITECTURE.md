@@ -150,3 +150,12 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `fmtHave(qty, unit)` shows a typed amount as typed (1.67 lb, not 1¾ lb).
 - `stretch(pantryItem, ing, baseServings)` = what you have in the recipe's unit and how many servings it covers. RecipeSheet shows it on each pantry ingredient, plus "Cook what I have: N servings" (the smallest coverage among pantry ingredients with amounts).
 - `shopSkip(pantry, basics)(ing, need)` returns `{ qty }` when the pantry has some but not enough; `addIngredientsToGrocery` then adds only the shortfall (counted items round up).
+
+## Saved workouts and favorite meals (`lib/saved.js`, `tabs/train/SavedWorkouts.jsx`)
+- A saved workout lives in `state.templates`: `{ id, name, exercises: [{ exId, sets, minutes? }], fav, createdAt }`. Only exercises and set counts are stored. `workoutFromTemplate(state, t)` runs `buildItem` for each, so weights and reps come from `targetFor` (progression); warm-ups go on the first two compound weight lifts when `settings.warmups` is on. The started workout gets `templateId`.
+- `templateFrom(name, items, extra)` turns workout items (builder plan, history, active workout) into the saved shape, skipping warm-ups. `templateStats(state)` counts finished workouts per saved workout (by `templateId`, or by title for workouts without one), memoized per `workouts` array. `sortedTemplates` = favorites, then most recently done, then newest.
+- `startSaved(state, update, t)` is the only way to start one: it confirms before replacing an active workout and toasts any exercises `missingAtGym`.
+- `SavedWorkoutHost` (mounted in `App.jsx`) is the editor sheet. Open it with `openSaveWorkout(draft)` (event `apex-save-workout`); if the draft's id isn't in `templates`, Save adds it. `draftFrom(name, items)` builds a new draft. Used by the builder, `FinishSheet` (which instead updates the template a workout came from) and History.
+- Favorite meals are recipe ids in `state.favRecipes`, newest first. `setFavRecipe(d, r, on)` (also saves a library recipe to `savedLibrary`), `isFavRecipe`, and `favRecipes(state)` (resolved with `findRecipe`, dropping missing, eating-out and hidden starter recipes). Deleting or removing a recipe from the Kitchen list also unfavorites it.
+- `logRecipeServing(update, r)` in `components/food.jsx` logs one serving (Kitchen, recipe sheet and the Fuel chips all use it). `FavoriteChips` shows favorite meals first, then quick foods (`state.favorites`, unchanged).
+

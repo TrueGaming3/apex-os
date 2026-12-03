@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Plus, Minus, MoreHorizontal, ArrowLeftRight, Trash2, ArrowUp, ArrowDown, Link2, Timer, Trophy, Flag, X, TrendingUp } from 'lucide-react';
+import { Check, Plus, Minus, MoreHorizontal, ArrowLeftRight, Trash2, ArrowUp, ArrowDown, Link2, Timer, Trophy, Flag, X, TrendingUp, Star } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, Button, IconBtn, Sheet, NumInput, Chip, Toggle, Field, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
@@ -10,6 +10,7 @@ import { EFFORT_WORDS, FEELS, FEEL_KEYS } from '../../lib/muscles.js';
 import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, platesPerSide, swapCandidates } from '../../lib/workout.js';
 import { fmt, fmtClock, uid, vibrate } from '../../lib/util.js';
 import { unlockAudio } from '../../lib/sound.js';
+import { templateFrom } from '../../lib/saved.js';
 
 const TYPES = ['working', 'warmup', 'drop', 'failure'];
 const TYPE_LABEL = { warmup: 'W', drop: 'D', failure: 'F' };
@@ -446,9 +447,12 @@ function ItemMenu({ menu, onClose, gym }) {
 function FinishSheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
   const { stopRest, go } = useUI();
-  const [asTemplate, setAsTemplate] = useState(false);
-  const [name, setName] = useState('');
   const w = state.activeWorkout;
+  // Started from a saved workout: offer to update it instead of saving a copy.
+  const fromSaved = w?.templateId ? state.templates.find((t) => t.id === w.templateId) : null;
+  const [asTemplate, setAsTemplate] = useState(false);
+  const [fav, setFav] = useState(false);
+  const [name, setName] = useState('');
   if (!open || !w) return <Sheet open={false} onClose={onClose} title="" />;
 
   const ended = new Date();
@@ -471,7 +475,14 @@ function FinishSheet({ open, onClose }) {
     updateMasterState((d) => {
       const fin = { ...trimmed, prCount: prs.length, volume: vol, kcal, durationMin: mins, plannedSets };
       d.workouts.push(fin);
-      if (asTemplate) d.templates.push({ id: uid(), name: name.trim() || w.title, exercises: w.exercises.map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.type !== 'warmup').length || 3 })) });
+      if (asTemplate && fromSaved) {
+        const t = d.templates.find((x) => x.id === fromSaved.id);
+        if (t) t.exercises = templateFrom(t.name, w.exercises).exercises;
+      } else if (asTemplate) {
+        const t = templateFrom(name.trim() || w.title, w.exercises, { fav });
+        d.templates.push(t);
+        fin.templateId = t.id;
+      }
       d.activeWorkout = null;
     });
     stopRest();
@@ -539,13 +550,24 @@ function FinishSheet({ open, onClose }) {
           </div>
         )}
         <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
-          <span className="text-body">Save as a template</span>
-          <Toggle checked={asTemplate} onChange={setAsTemplate} label="Save as template" />
+          <div className="py-2 pr-2">
+            <p className="text-body">{fromSaved ? `Update ${fromSaved.name}` : 'Save to My workouts'}</p>
+            <p className="text-cap text-label2">{fromSaved ? 'Keep today’s exercises and set counts for next time' : 'Start it again in one tap'}</p>
+          </div>
+          <Toggle checked={asTemplate} onChange={setAsTemplate} label={fromSaved ? `Update ${fromSaved.name}` : 'Save to My workouts'} />
         </div>
-        {asTemplate && (
-          <Field label="Template name">
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={w.title} />
-          </Field>
+        {asTemplate && !fromSaved && (
+          <>
+            <Field label="Name">
+              <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={w.title} maxLength={40} />
+            </Field>
+            <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+              <span className="flex items-center gap-2 text-body">
+                <Star size={17} className={fav ? 'text-ember' : 'text-label2'} fill={fav ? '#FF9F0A' : 'none'} aria-hidden /> Favorite
+              </span>
+              <Toggle checked={fav} onChange={setFav} label="Favorite" />
+            </div>
+          </>
         )}
       </div>
     </Sheet>
