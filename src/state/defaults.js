@@ -242,6 +242,8 @@ export const defaultState = () => {
     calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
     // Strava (lib/strava.js): runs and rides come in through the Google script above.
     strava: { clientId: '', connected: false, athlete: '', lastSync: null, lastTry: null, error: null, count: 0 },
+    // Last Health app export import (components/HealthImport.jsx): { lastAt, found, newest }.
+    healthImport: null,
     game: gameDefaults(),
     // Fitness extras (Train). weeklyGoal: training days a week for the week streak;
     // mileGoal: running miles a week; measurements: [{ id, date, waist, chest, ... }];

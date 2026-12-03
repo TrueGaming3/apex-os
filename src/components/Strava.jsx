@@ -205,7 +205,18 @@ export function StravaSettings() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader icon={Activity} tone="text-ember" title="Strava" sub={s.connected ? `Connected${s.athlete ? ` as ${s.athlete}` : ''} · synced ${syncAge(s.lastSync)}` : 'Every run with pace, heart rate and map'} />
+        <CardHeader icon={Activity} tone="text-ember" title="Strava" sub={s.connected ? `Connected${s.athlete ? ` as ${s.athlete}` : ''} · synced ${syncAge(s.lastSync)}` : 'Needs a paid Strava subscription'} />
+        {!s.connected && (
+          <div className="mb-3 rounded-2xl bg-ember/15 p-3 text-foot">
+            <p className="font-semibold text-ember">Strava now needs a paid Strava subscription for this</p>
+            <p className="mt-0.5 text-label2">
+              Since 2026, Strava only lets subscribers make the key below. For free, import your Watch workouts from the Health app instead: same detail, heart rate and routes included.
+            </p>
+            <Button size="sm" variant="primary" className="mt-2" onClick={() => go('more', 'health')}>
+              Use the free Health import
+            </Button>
+          </div>
+        )}
         {s.connected ? (
           <>
             {s.error && <p className="mb-3 rounded-2xl bg-ember/15 px-3 py-2 text-foot text-ember">{s.error}</p>}

@@ -10,6 +10,7 @@ import { LineChart } from '../../components/charts.jsx';
 import { LibrarySheet } from './Library.jsx';
 import { RunLogSheet } from '../../components/RunLog.jsx';
 import { RouteMap } from '../../components/Strava.jsx';
+import { useHealthImport } from '../../components/HealthImport.jsx';
 import { getExercise } from '../../data/exercises.js';
 import { idbGetKey, idbSetKey, idbDeleteKey } from '../../state/persist.js';
 import { compressImage } from '../../lib/image.js';
@@ -293,6 +294,7 @@ export function RunsCard() {
   const miles = weekMiles(state);
   const [logging, setLogging] = useState(false);
   const [editId, setEditId] = useState(null);
+  const hk = useHealthImport();
   const [shoes, setShoes] = useState(false);
   const smiles = useMemo(() => shoeMiles(state), [state]);
   const worn = f.shoes.filter((s) => !s.retired && smiles[s.id] >= (s.limit || 400) * 0.9);
@@ -300,7 +302,7 @@ export function RunsCard() {
   return (
     <>
       <Card>
-        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Strava, plan runs and runs you log. Tap one to see or edit it" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
+        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Runs you log, Watch imports and plan runs. Tap one to see or edit it" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
         <div className="flex items-center gap-4">
           <Ring value={miles / (f.mileGoal || 1)} size={96} stroke={10} color="#30D158" label={`${miles.toFixed(1)} of ${f.mileGoal} miles this week`}>
             <div>
@@ -323,7 +325,7 @@ export function RunsCard() {
           </p>
         ))}
         {list.length === 0 ? (
-          <Empty icon={Footprints} title="No runs yet" text="Connect Strava (Settings › Strava) and your Watch runs come in with pace, heart rate and map. Or log one in a few taps." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
+          <Empty icon={Footprints} title="No runs yet" text="Log a run in a few taps, or bring in every Watch run with heart rate and route from the Health app (free)." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
         ) : (
           <ul className="mt-3 space-y-1.5">
             {list.slice(0, 6).map((r) => (
@@ -333,7 +335,7 @@ export function RunsCard() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sub font-semibold">
                       {r.w.planSession || r.w.stravaId ? r.w.title : r.name}
-                      {r.w.source === 'health' && <span className="ml-1.5 text-cap font-normal text-label3"> Watch</span>}
+                      {(r.w.source === 'health' || r.w.hkId) && !r.w.stravaId && <span className="ml-1.5 text-cap font-normal text-label3"> Watch</span>}
                       {r.w.stravaId && <span className="ml-1.5 text-cap font-semibold text-[#FC4C02]"> Strava</span>}
                     </p>
                     <p className="font-round text-cap tabular-nums text-label2">
@@ -355,6 +357,15 @@ export function RunsCard() {
             ))}
           </ul>
         )}
+        <div className="mt-3 flex gap-2">
+          <Button size="sm" className="flex-1" icon={Plus} onClick={() => setLogging(true)}>
+            Log a run
+          </Button>
+          <Button size="sm" className="flex-1" onClick={hk.pick} disabled={hk.progress != null}>
+            {hk.progress != null ? `Reading… ${Math.round(hk.progress * 100)}%` : 'Import from Health'}
+          </Button>
+        </div>
+        {hk.fileInput}
       </Card>
       {records.length > 0 && (
         <Card>

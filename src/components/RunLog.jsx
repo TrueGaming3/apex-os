@@ -218,7 +218,7 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
           <div className="flex items-center gap-3 rounded-2xl bg-pill p-3">
             {editing.polyline && <RouteMap polyline={editing.polyline} size={96} className="shrink-0 rounded-xl bg-black/30" />}
             <div className="min-w-0 flex-1 text-foot text-label2">
-              {editing.stravaId && <p className="font-semibold text-white">From Strava</p>}
+              {(editing.stravaId || editing.hkId) && <p className="font-semibold text-white">{editing.stravaId ? "From Strava" : "From Apple Watch"}</p>}
               {editing.maxHr && <p>Max heart rate {editing.maxHr} bpm</p>}
               {editing.climbFt != null && <p>Climb {editing.climbFt} ft</p>}
             </div>

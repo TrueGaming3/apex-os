@@ -395,7 +395,7 @@ export function HealthCard() {
           <p className="mt-0.5 text-foot text-label2">
             {state.settings.watchWorkouts
               ? 'On. Each day’s leftover Watch exercise becomes one workout. Shortcuts only sees day totals, so distance and type are guesses.'
-              : 'Off. For each run with pace, heart rate and map, connect Strava (Settings › Strava), or log runs under Train. Shortcuts can only see a day’s total, not each workout.'}
+              : 'Off. For each run with pace, heart rate and map, use the free Health import below, or log runs under Train. Shortcuts can only see a day’s total, not each workout.'}
           </p>
         </div>
         <Toggle checked={!!state.settings.watchWorkouts} onChange={(v) => updateMasterState((d) => void (d.settings.watchWorkouts = v))} label="Add Watch exercise as a workout" />
