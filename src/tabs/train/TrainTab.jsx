@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftRight, Trash2, Library, History, Trophy, Plus, Zap, LayoutList, Settings2, Share2, Footprints } from 'lucide-react';
+import { Building2, ChevronDown, Activity, Sparkles, Play, RefreshCw, ArrowLeftRight, Trash2, Library, History, Trophy, Plus, Zap, Settings2, Share2, Footprints, BookmarkPlus } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Row, Field, NumInput, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
@@ -7,6 +7,7 @@ import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { BodyMap, recoveryColor, weekColor } from '../../components/BodyMap.jsx';
 import { DETAIL } from '../../lib/muscles.js';
 import { ActiveWorkout } from './ActiveWorkout.jsx';
+import { SavedWorkoutsCard, draftFrom, openSaveWorkout } from './SavedWorkouts.jsx';
 import { openCardioLog } from '../../components/EffortPrompt.jsx';
 import { GymSheet, autoPickGym } from './GymSheet.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
@@ -40,7 +41,9 @@ export function WorkoutScreen() {
             <span className="truncate">Log run or ride</span>
             <span className="ml-auto shrink-0 text-cap font-normal text-label2">Apple Watch or by hand</span>
           </button>
+          {state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
           <BuilderCard />
+          {!state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
         </>
       )}
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
@@ -310,10 +313,11 @@ function BuilderCard() {
           ) : (
             <Empty icon={Building2} title="Nothing fits this gym" text="Add equipment to this gym or switch the equipment filter." />
           )}
-          <div className="mt-3 grid grid-cols-[auto_auto_1fr] gap-2">
+          <div className="mt-3 grid grid-cols-[auto_auto_auto_1fr] gap-2">
             <IconBtn icon={RefreshCw} label="Build a different workout" onClick={build} />
             <IconBtn icon={Plus} label="Add an exercise" onClick={() => setAdding(true)} />
-            <Button variant="primary" size="lg" icon={Play} onClick={start} disabled={!plan.items.length}>
+            <IconBtn icon={BookmarkPlus} label="Save this workout to My workouts" onClick={() => openSaveWorkout(draftFrom(plan.title, plan.items))} disabled={!plan.items.length} />
+            <Button variant="primary" size="lg" icon={Play} onClick={start} disabled={!plan.items.length} className="whitespace-nowrap !px-3">
               Start workout
             </Button>
           </div>
@@ -384,59 +388,6 @@ function BuilderCard() {
           </div>
         </div>
       </Sheet>
-    </Card>
-  );
-}
-
-// ---------- templates ----------
-
-export function TemplatesCard() {
-  const { state, updateMasterState } = useStore();
-  if (!state.templates.length) return null;
-  const gym = activeGym(state);
-  const start = (t) => {
-    const items = t.exercises
-      .map((x) => getExercise(x.exId, state.customExercises))
-      .filter(Boolean)
-      .map((ex, i) => buildItem(state, ex, { goal: state.settings.trainingGoal, gym, sets: t.exercises[i]?.sets, warmup: state.settings.warmups && i < 2 }));
-    updateMasterState((d) => {
-      d.activeWorkout = startWorkoutFromPlan(d, { title: t.name, items, gymId: d.activeGymId, splitDay: 'custom', goal: d.settings.trainingGoal });
-    });
-  };
-  return (
-    <Card>
-      <CardHeader icon={LayoutList} tone="text-[#BF5AF2]" title="Templates" sub="Your saved workouts" />
-      <ul className="space-y-1.5">
-        {state.templates.map((t) => (
-          <SwipeRow key={t.id} title={t.name} innerClassName="flex items-center gap-1 rounded-2xl bg-pill pr-1" onDelete={() => withUndo(updateMasterState, `Deleted ${t.name}`, (d) => { d.templates = d.templates.filter((x) => x.id !== t.id); })} actions={[{ label: 'Start', icon: Play, color: '#0A84FF', onClick: () => start(t) }]}>
-            <div className="min-w-0 flex-1 py-2 pl-3.5">
-              <p className="truncate text-sub font-semibold">{t.name}</p>
-              <p className="truncate text-cap text-label2">
-                {t.exercises
-                  .map((x) => getExercise(x.exId, state.customExercises)?.name)
-                  .filter(Boolean)
-                  .join(', ')}
-              </p>
-            </div>
-            <IconBtn
-              icon={Trash2}
-              label={`Delete ${t.name}`}
-              filled={false}
-              size={16}
-              tone="text-label3"
-              onClick={async () => {
-                if (await confirmAsk({ title: `Delete ${t.name}?`, confirm: 'Delete', danger: true }))
-                  updateMasterState((d) => {
-                    d.templates = d.templates.filter((x) => x.id !== t.id);
-                  });
-              }}
-            />
-            <Button size="sm" variant="primary" icon={Play} onClick={() => start(t)}>
-              Start
-            </Button>
-          </SwipeRow>
-        ))}
-      </ul>
     </Card>
   );
 }
@@ -676,6 +627,11 @@ function WorkoutDetail({ workout, onClose }) {
         <div className="flex gap-3">
           <IconBtn icon={Trash2} label="Delete workout" tone="text-flare" onClick={remove} />
           <IconBtn icon={Share2} label="Share workout summary" onClick={() => shareWorkout(draft, state)} />
+          <IconBtn icon={BookmarkPlus} label="Save as a workout to do again" onClick={() => {
+              const t = draft.templateId && state.templates.find((x) => x.id === draft.templateId);
+              if (t) toast(`Already in My workouts as ${t.name}`);
+              openSaveWorkout(t || draftFrom(draft.title, draft.exercises));
+            }} />
           <Button variant="primary" full onClick={save}>
             Save changes
           </Button>

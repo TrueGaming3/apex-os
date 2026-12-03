@@ -98,6 +98,7 @@ export function loadDemo(d) {
         splitDay: plan.title.toLowerCase(),
         goal: 'muscle',
         title: plan.title,
+        templateId: `demo-tpl-${plan.title.toLowerCase()}`,
         exercises: plan.items.map(([exId, wt, reps], j) => ({
           uid: `demo-i-${k}-${j}`,
           exId,
@@ -205,6 +206,7 @@ export function loadDemo(d) {
     d.favorites.push({ ...ultra, id: 'demo-fav2' });
   }
   addKitchenDemo(d, today, tag);
+  addSavedDemo(d, tag);
   d.meta.demo = tag;
   return d;
 }
@@ -251,6 +253,26 @@ function addKitchenDemo(d, today, tag) {
   for (const [id, f] of items) if (!d.pantry.some((p) => p.id === id)) d.pantry.push({ ...makePantryItem(f), id });
 }
 
+// Saved workouts and favorite meals: Push, Pull and Legs (the demo workouts
+// were started from them, so each shows "done N×"), Push and Legs starred so
+// they sit above the builder, a hotel-gym routine made by hand with a cardio
+// finisher, and three favorite meals (a library recipe, a starter recipe and
+// one more library dinner) so Fuel shows 1-tap meal chips.
+const DEMO_FAV_MEALS = ['lib-teriyaki-chicken-meal-prep-bowls', 'chicken-rice', 'lib-butter-basted-cast-iron-ribeye'];
+function addSavedDemo(d, tag) {
+  d.templates = d.templates || [];
+  const at = new Date().toISOString();
+  PLAN.forEach((p) => {
+    const id = `demo-tpl-${p.title.toLowerCase()}`;
+    if (!d.templates.some((t) => t.id === id)) d.templates.push({ id, name: p.title, exercises: p.items.map(([exId]) => ({ exId, sets: 3 })), fav: p.title !== 'Pull', createdAt: at });
+  });
+  if (!d.templates.some((t) => t.id === 'demo-tpl-hotel'))
+    d.templates.push({ id: 'demo-tpl-hotel', name: 'Hotel gym 30', exercises: [{ exId: 'goblet-squat', sets: 3 }, { exId: 'db-bench', sets: 3 }, { exId: 'db-row', sets: 3 }, { exId: 'treadmill-run', sets: 1, minutes: 10 }], fav: false, createdAt: at });
+  const have = new Set(d.favRecipes || []);
+  tag.favRecipes = DEMO_FAV_MEALS.filter((id) => !have.has(id));
+  d.favRecipes = [...tag.favRecipes, ...(d.favRecipes || [])];
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) if (d.days[k]?.demo) delete d.days[k];
@@ -262,6 +284,9 @@ export function removeDemo(d) {
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
+  d.templates = (d.templates || []).filter(notDemo);
+  const favByDemo = new Set(d.meta.demo?.favRecipes || []);
+  d.favRecipes = (d.favRecipes || []).filter((id) => !favByDemo.has(id));
   const tg = d.meta.demo?.game;
   if (d.game) {
     if (tg) {

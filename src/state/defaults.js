@@ -203,6 +203,7 @@ export const defaultState = () => {
     grocery: [],
     recipes: [],
     hiddenMeals: [],
+    favRecipes: [], // favorite meals: recipe ids (imports, starter or library recipes), newest first. Logged foods you favorite stay in favorites
     savedLibrary: [], // ids of recipe-library recipes saved to My recipes (the recipes themselves ship with the app)
     prepSession: null, // { id, items: [{ id, servings }], createdAt, shopped, done: {} } the meal-prep session being planned
     pantry: [],
@@ -215,7 +216,7 @@ export const defaultState = () => {
     activeWorkout: null,
     exPrefs: {},
     customExercises: [],
-    templates: [],
+    templates: [], // saved workouts: { id, name, exercises: [{ exId, sets, minutes? }], fav, createdAt } (lib/saved.js)
     videoCache: {},
     inbox: [],
     upkeep: [],

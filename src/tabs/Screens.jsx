@@ -15,7 +15,8 @@ import { PantryCard, openRecipe } from './horizons/Pantry.jsx';
 import { WeekCard } from './horizons/MealPlan.jsx';
 import { GoalBoard } from './horizons/HorizonsTab.jsx';
 import { WeekGoalCard, LiftGoalsCard, RecapCard, RunPlanCard, RunsCard, MeasureCard } from './train/Fitness.jsx';
-import { WorkoutScreen, RecoveryCard, ProgressCard, HistoryCard, TemplatesCard, LibraryCard } from './train/TrainTab.jsx';
+import { SavedWorkoutsCard } from './train/SavedWorkouts.jsx';
+import { WorkoutScreen, RecoveryCard, ProgressCard, HistoryCard, LibraryCard } from './train/TrainTab.jsx';
 import { UpcomingCard, InboxCard, ReviewCard } from './plan/Plan.jsx';
 import { CalmCard, SleepCard, SoundsCard } from './mind/Calm.jsx';
 import { OnThisDayCard, PromptsCard } from './mind/Journal.jsx';
@@ -104,7 +105,7 @@ export function Screen({ cat, sub }) {
       return (
         <>
           <LibraryCard />
-          <TemplatesCard />
+          <SavedWorkoutsCard />
         </>
       );
     case 'mind.habits':

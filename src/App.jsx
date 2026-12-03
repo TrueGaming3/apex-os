@@ -15,6 +15,7 @@ import Home from './tabs/Home.jsx';
 import More from './tabs/More.jsx';
 import { Screen } from './tabs/Screens.jsx';
 import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
+import { SavedWorkoutHost } from './tabs/train/SavedWorkouts.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
 import { loadLibrary } from './lib/recipes.js';
@@ -234,6 +235,7 @@ function Shell() {
       {unlocked && <StravaHost />}
       {unlocked && <GameHost />}
       {unlocked && <EffortHost />}
+      {unlocked && <SavedWorkoutHost />}
       <MenuHost />
       <SaveBanner />
       <ToastHost />

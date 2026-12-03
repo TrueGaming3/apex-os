@@ -30,6 +30,25 @@ Newest first. Dates are when the change was made.
 - New `state.strava` (clientId, connected, athlete, lastSync, lastTry, error, count) and `settings.watchWorkouts` (false), both filled in by the defaults merge.
 - Cardio workouts can carry `stravaId`, `avgHr`, `maxHr`, `climbFt`, `polyline` and `set.hr`. Strava imports use `source: 'strava'`. Old workouts are unchanged.
 
+## 2026-12-03: Saved workouts and favorite meals
+**Added**
+- My workouts (Train › Workout, also under Library): your saved workouts with a star to favorite them. Favorites sit above the workout builder; without favorites the card sits below it. Each one shows how many times you've done it and when you last did it.
+- Save a workout from anywhere: the save button next to Start on the builder, "Save to My workouts" when you finish, the save button on any past workout in History, or build one from scratch with the + on My workouts.
+- Saved workout editor: name, favorite, add exercises from the library, reorder, remove, set count per exercise and minutes for cardio. Hold or swipe a saved workout to start, edit, favorite, duplicate or delete it (with Undo).
+- Starting a saved workout picks today's weights and reps from your last sessions, so it keeps progressing. APEX tells you if the gym you're at is missing equipment for some of it.
+- Finishing a workout you started from a saved one offers "Update Push" to keep today's exercises for next time, instead of saving a copy.
+- Favorite meals: star any recipe (your imports, starter recipes, library recipes) from the Kitchen list or the recipe page. They show as Favorite meals at the top of the Kitchen and as one-tap chips in Food › Fuel that log a serving. Favoriting a library recipe also saves it to My recipes.
+- Fuel's favorites row is now "Favorites" (meals first, then foods), and the manage sheet lists both. Logged foods you star still save as quick foods like before.
+- Demo data: Push, Pull and Legs saved (Push and Legs starred, the demo lifts count as done from them), a hand-made "Hotel gym 30" with a treadmill finisher, and three favorite meals.
+
+**Fixed**
+- Starting a saved workout while one was already running replaced it without asking. It now asks first.
+
+**Data (backward compatible)**
+- `templates` items gain optional `fav`, `createdAt` and, per exercise, `minutes` (cardio). Older templates load unchanged.
+- Workouts started from a saved workout carry `templateId`. Older workouts are matched to a saved workout by title.
+- New `favRecipes` (recipe ids, default `[]`). `favorites` (quick foods) is unchanged.
+
 ## 2026-12-02: Pantry amounts in pieces and servings
 **Added**
 - Pantry amounts by weight or count turn into pieces: 1.67 lb of salmon shows "about 4 to 5 fillets (6 oz each)", 3 chicken breasts shows "about 1.5 lb". Works for fish fillets, steaks, chicken breasts, thighs, drumsticks and wings, chops, eggs, shrimp, bacon, sausages and common produce (potatoes, onions, peppers, avocados, lemons...). Shown on pantry rows and while typing the amount.
