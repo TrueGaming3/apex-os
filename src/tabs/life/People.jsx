@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Users, Plus, Cake, CalendarHeart, Trash2, CalendarPlus, RotateCw, Phone } from 'lucide-react';
+import { Users, Plus, Cake, CalendarHeart, Trash2, CalendarPlus, RotateCw, Phone, CalendarDays } from 'lucide-react';
+import { useUI } from '../../state/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, TextArea, Select, DateInput, Toggle, Segmented, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -53,13 +54,67 @@ export function PeopleCard() {
   );
 }
 
+// Everyone's birthday, next one first. Birthdays in your Google or iPhone
+// calendar are added here on their own (lib/birthdays.js).
+export function BirthdaysCard() {
+  const { state } = useStore();
+  const { go } = useUI();
+  const [edit, setEdit] = useState(null);
+  const list = upcomingDates(state, 366).filter((x) => x.kind === 'birthday');
+  const cal = state.calendar || {};
+  const connected = !!(cal.googleUrl || cal.apple || (cal.events || []).some((e) => e.source === 'demo'));
+  const fromCal = state.people.filter((p) => p.birthday && p.birthdayFrom).length;
+  const last = cal.bdayLast;
+  const fresh = last && Date.now() - new Date(last.at).getTime() < 3 * 864e5;
+  return (
+    <Card>
+      <CardHeader icon={Cake} tone="text-flare" title="Birthdays" sub={list.length ? `${list.length} ${list.length === 1 ? 'birthday' : 'birthdays'}${fromCal ? `, ${fromCal} from your calendar` : ''}` : 'Never miss one'} action={<IconBtn icon={Plus} label="Add a birthday" onClick={() => setEdit({ new: true })} />} />
+      {state.settings.enabledModules.calendarSync && cal.birthdays !== false && (
+        connected ? (
+          <p className="mb-3 flex items-center gap-2 rounded-2xl bg-pill px-3 py-2 text-cap text-label2">
+            <CalendarDays size={15} className="shrink-0 text-signal" aria-hidden />
+            {fresh ? `Just added from your calendar: ${last.names.slice(0, 3).join(', ')}${last.count > 3 ? ` and ${last.count - 3} more` : ''}.` : 'Birthdays in your calendars are added here on their own, without doubles.'}
+          </p>
+        ) : (
+          <button type="button" onClick={() => go('more', 'calendar')} className="mb-3 flex min-h-[44px] w-full items-center gap-2 rounded-2xl bg-signal/10 px-3 text-left text-foot text-signal active:scale-[0.98]">
+            <CalendarDays size={16} aria-hidden /> Connect your calendar to bring birthdays in
+          </button>
+        )
+      )}
+      {list.length ? (
+        <ul className="space-y-1.5">
+          {list.map((x) => (
+            <li key={x.id}>
+              <button type="button" onClick={() => setEdit(x.person)} className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-pill px-3.5 text-left">
+                <Cake size={18} className={cx('shrink-0', x.days <= 7 ? 'text-flare' : 'text-label2')} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-body">
+                    <span className="truncate">{x.person.name}</span>
+                    {x.person.birthdayFrom && <CalendarDays size={13} className="shrink-0 text-signal" aria-label="From your calendar" />}
+                  </span>
+                  <span className="block truncate text-cap text-label2">{[fmtDay(x.date), x.sub].filter(Boolean).join('. ')}</span>
+                </span>
+                <span className={cx('shrink-0 font-round text-sub font-bold tabular-nums', x.days <= 7 ? 'text-ember' : 'text-white')}>{daysText(x.days)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty icon={Cake} title="No birthdays yet" text="Add one with +, or connect your calendar and they come in on their own." />
+      )}
+      <PersonSheet person={edit} onClose={() => setEdit(null)} />
+    </Card>
+  );
+}
+
+// Countdowns, anniversaries and renewals. Birthdays have their own list.
 export function DatesCard() {
   const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
-  const list = upcomingDates(state, 3650);
+  const list = upcomingDates(state, 3650).filter((x) => x.kind !== 'birthday');
   return (
     <Card>
-      <CardHeader icon={CalendarHeart} tone="text-flare" title="Dates" sub="Birthdays, countdowns and renewals" action={<IconBtn icon={Plus} label="Add a date" onClick={() => setEdit({ new: true })} />} />
+      <CardHeader icon={CalendarHeart} tone="text-flare" title="Dates" sub="Countdowns, anniversaries and renewals" action={<IconBtn icon={Plus} label="Add a date" onClick={() => setEdit({ new: true })} />} />
       {list.length ? (
         <ul className="space-y-1.5">
           {list.map((x) => {
@@ -126,6 +181,7 @@ function PersonSheet({ person, onClose }) {
       <div className="space-y-4">
         <Field label="Name">
           <TextInput value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          {person.birthdayFrom && <p className="mt-1 px-1 text-cap text-label3">Birthday added from your {person.birthdayFrom === 'apple' ? 'iPhone' : person.birthdayFrom === 'demo' ? 'sample' : 'Google'} calendar.</p>}
         </Field>
         <Field label="Keep in touch">
           <Select value={f.everyDays} onChange={(v) => setF({ ...f, everyDays: v })} options={RHYTHM} />

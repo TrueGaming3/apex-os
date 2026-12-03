@@ -505,7 +505,7 @@ export function tips(state, now = new Date()) {
         weight: 40,
         actions: [
           { label: 'Someday', apply: (d) => setTask(d, t.id, { date: null, rolled: 0 }), done: 'Moved to Someday' },
-          { label: 'Break it down', go: ['plan', 'today'] },
+          { label: 'Break it down', go: ['life', 'agenda'] },
           { label: 'Let it go', apply: (d) => { d.tasks = d.tasks.filter((x) => x.id !== t.id); }, done: 'Removed' },
         ],
       });
@@ -530,7 +530,7 @@ export function tips(state, now = new Date()) {
         title: `${oldInbox.length} inbox ${oldInbox.length === 1 ? 'item is' : 'items are'} 3+ days old`,
         sub: 'A minute to sort them keeps the inbox useful.',
         weight: 20,
-        actions: [{ label: 'Sort now', go: ['plan', 'inbox'] }],
+        actions: [{ label: 'Sort now', go: ['life', 'agenda', 'inbox'] }],
       });
     }
     const budget = s.profile.dayMinutes || 360;
@@ -982,7 +982,7 @@ export function tips(state, now = new Date()) {
         title: `“${b.title}” hasn’t moved in ${daysBetween(last, today)} days`,
         sub: 'Ten pages before bed is enough to keep it going.',
         weight: 8,
-        actions: [{ label: 'Log pages', go: ['life', 'books'] }],
+        actions: [{ label: 'Log pages', go: ['life', 'lists', 'books'] }],
       });
       break;
     }

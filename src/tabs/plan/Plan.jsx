@@ -1,56 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarRange, Inbox, CloudMoon, Trash2, ClipboardCheck, ArrowRight, Check } from 'lucide-react';
+import { Inbox, CloudMoon, Trash2, ClipboardCheck, ArrowRight, Check } from 'lucide-react';
 import { useStore, getDay } from '../../state/store.jsx';
-import { Card, CardHeader, Button, IconBtn, Chip, TextArea, Empty, Field, toast } from '../../components/ui.jsx';
-import { QuickAdd } from '../../components/QuickAdd.jsx';
-import { TaskRow, TaskSheet, sortTasks } from '../today/PlanCard.jsx';
-import { MOVES, loadMinutes, makeTask, toggleTask } from '../../lib/tasks.js';
+import { Card, CardHeader, Button, IconBtn, Chip, TextArea, Field, toast } from '../../components/ui.jsx';
+import { TaskSheet } from '../today/PlanCard.jsx';
+import { MOVES, makeTask } from '../../lib/tasks.js';
 import { parseQuick, splitDump } from '../../lib/quickadd.js';
 import { dayTotals, focusMinutesOn, habitsDone, streak, workoutsOn } from '../../state/derive.js';
 import { addDays, avg, fmtDay, fmtMinutes, sum, todayKey, uid, weekStartKey } from '../../lib/util.js';
 
-export function UpcomingCard() {
-  const { state, updateMasterState } = useStore();
-  const [edit, setEdit] = useState(null);
-  const today = todayKey();
-  const toggle = (id) => updateMasterState((d) => toggleTask(d, id));
-  const open = state.tasks.filter((t) => !t.done);
-  const late = open.filter((t) => t.date && t.date < today).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const someday = open.filter((t) => !t.date);
-  const days = [...new Set(open.filter((t) => t.date && t.date > today).map((t) => t.date))].sort().slice(0, 14);
-  const empty = !late.length && !someday.length && !days.length;
-  const Group = ({ title, sub, tasks, showDate }) => (
-    <section className="mt-4">
-      <h4 className="mb-1.5 flex items-baseline justify-between px-1">
-        <span className="text-foot font-semibold text-label2">{title}</span>
-        <span className="font-round text-cap tabular-nums text-label3">{sub}</span>
-      </h4>
-      <ul className="space-y-1.5">
-        {tasks.map((t) => (
-          <TaskRow key={t.id} t={t} onToggle={toggle} onOpen={setEdit} showDate={showDate && t.date ? fmtDay(t.date) : null} />
-        ))}
-      </ul>
-    </section>
-  );
-  return (
-    <Card>
-      <CardHeader icon={CalendarRange} tone="text-signal" title="Coming up" sub="What’s planned after today" />
-      <QuickAdd plain="inbox" placeholder="“Dentist Dec 15 at 2pm”" />
-      {late.length > 0 && Group({ title: 'From before', tasks: late, showDate: true })}
-      {days.map((k) => {
-        const ts = open.filter((t) => t.date === k).sort(sortTasks);
-        return <React.Fragment key={k}>{Group({ title: k === addDays(today, 1) ? 'Tomorrow' : fmtDay(k), sub: fmtMinutes(loadMinutes(ts)), tasks: ts })}</React.Fragment>;
-      })}
-      {someday.length > 0 && Group({ title: 'Someday', sub: 'No date', tasks: someday })}
-      {empty && (
-        <div className="mt-3">
-          <Empty icon={CalendarRange} title="Nothing coming up" text="Add something with a day, like “pay rent every month on the 1st”." />
-        </div>
-      )}
-      <TaskSheet task={edit} onClose={() => setEdit(null)} />
-    </Card>
-  );
-}
+// "Coming up" (was Plan › Next) moved into Life › Agenda: see tabs/life/Agenda.jsx.
 
 export function InboxCard() {
   const { state, updateMasterState } = useStore();

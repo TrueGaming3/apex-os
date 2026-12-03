@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check, Repeat, CalendarPlus, ChevronDown } from 'lucide-react';
+import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check, Repeat, CalendarPlus, ChevronDown, CalendarDays } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, DateInput, NumInput, toast, cx } from '../../components/ui.jsx';
 import { tasksOn, goalProgress } from '../../state/derive.js';
-import { addDays, fmtMinutes, fmtTime, todayKey, uid } from '../../lib/util.js';
+import { addDays, fmtDay, fmtMinutes, fmtTime, todayKey, uid } from '../../lib/util.js';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { RepeatPicker } from '../../components/RepeatPicker.jsx';
 import { QuickAdd } from '../../components/QuickAdd.jsx';
@@ -12,6 +12,9 @@ import { describeRepeat } from '../../lib/recur.js';
 import { addToCalendar } from '../../lib/ics.js';
 import { breakDownTask } from '../../lib/claude.js';
 import { unlockAudio } from '../../lib/sound.js';
+import { eventsOn } from '../../lib/calendar.js';
+import { CalendarSheet } from '../../components/Calendar.jsx';
+import { ConnectCalendarRow, DateLine, EventLine, useAgendaExtras } from '../life/agendaParts.jsx';
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6 AM .. 11 PM
 
@@ -33,6 +36,15 @@ export function PlanCard() {
   const [view, setView] = useState('list');
   const [edit, setEdit] = useState(null);
   const [guide, setGuide] = useState(null);
+  const [calOpen, setCalOpen] = useState(false);
+  // Your calendar and birthdays for today sit with your tasks (Life › Agenda).
+  const { events, dates } = useAgendaExtras();
+  const cal = state.calendar || {};
+  const calLinked = !!(cal.googleUrl || cal.apple || (cal.events || []).length);
+  const todayEvents = eventsOn(events, today);
+  const todayDates = dates.filter((x) => x.date === today);
+  const timeline = m.tickTickTimeline && view === 'timeline';
+  const listEvents = timeline ? todayEvents.filter((e) => !e.time) : todayEvents;
 
   const toggle = (id) => updateMasterState((d) => toggleTask(d, id));
   const planned = loadMinutes(tasks);
@@ -54,14 +66,35 @@ export function PlanCard() {
       <CardHeader
         icon={ListTodo}
         tone="text-signal"
-        title="Plan"
-        sub={tasks.length ? `${tasks.filter((t) => t.done).length} of ${tasks.length} done` : 'Nothing planned yet'}
-        action={<IconBtn icon={Plus} label="Add task" onClick={() => setEdit({ new: true, date: today, priority: top3.length < 3 && m.tickTickTimeline })} />}
+        title="Today"
+        sub={[tasks.length ? `${tasks.filter((t) => t.done).length} of ${tasks.length} done` : 'No tasks yet', todayEvents.length && `${todayEvents.length} on your calendar`].filter(Boolean).join(' · ')}
+        action={
+          <div className="flex gap-1">
+            {m.calendarSync && calLinked && <IconBtn icon={CalendarDays} label="Calendar: sync and duplicates" onClick={() => setCalOpen(true)} />}
+            <IconBtn icon={Plus} label="Add task" onClick={() => setEdit({ new: true, date: today, priority: top3.length < 3 && m.tickTickTimeline })} />
+          </div>
+        }
       />
 
       <div className="mb-3">
-        <QuickAdd plain="today" placeholder="Add a task for today" />
+        <QuickAdd plain="today" placeholder="Add a task. Try “dentist Friday 2pm”" />
       </div>
+      {m.calendarSync && !calLinked && <ConnectCalendarRow />}
+      {(todayDates.length > 0 || listEvents.length > 0) && (
+        <div className="mb-3">
+          <p className="mb-1.5 flex items-center gap-1.5 px-1 text-foot font-semibold text-signal">
+            <CalendarDays size={14} aria-hidden /> On your calendar
+          </p>
+          <ul className="space-y-1.5">
+            {todayDates.map((x) => (
+              <DateLine key={x.id} x={x} />
+            ))}
+            {listEvents.map((e) => (
+              <EventLine key={e.key} e={e} />
+            ))}
+          </ul>
+        </div>
+      )}
       {tasks.some((t) => !t.done) && (
         <p className={cx('mb-3 px-1 text-foot', planned > limit ? 'text-ember' : 'text-label2')}>
           <span className="font-round font-semibold tabular-nums">{fmtMinutes(planned)}</span> left, done by <span className="font-round tabular-nums">{finishTime(planned)}</span> if you start now.{planned > limit ? ` That’s more than your ${fmtMinutes(limit)} a day. Move something to tomorrow.` : ''}
@@ -83,14 +116,22 @@ export function PlanCard() {
       )}
 
       {leftovers.length > 0 && (
-        <button type="button" onClick={carryOver} className="mb-3 flex min-h-[44px] w-full items-center justify-between rounded-2xl bg-ember/10 px-3 text-left text-foot text-ember active:scale-[0.98]">
-          <span>
-            {leftovers.length} unfinished from before
-          </span>
-          <span className="flex items-center gap-1 font-semibold">
-            Move to today <ArrowRight size={15} aria-hidden />
-          </span>
-        </button>
+        <div className="mb-3">
+          <button type="button" onClick={carryOver} className="flex min-h-[44px] w-full items-center justify-between rounded-2xl bg-ember/10 px-3 text-left text-foot text-ember active:scale-[0.98]">
+            <span>
+              {leftovers.length} unfinished from before
+            </span>
+            <span className="flex items-center gap-1 font-semibold">
+              Move all to today <ArrowRight size={15} aria-hidden />
+            </span>
+          </button>
+          <ul className="mt-1.5 space-y-1.5">
+            {[...leftovers].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5).map((t) => (
+              <TaskRow key={t.id} t={t} onToggle={toggle} onOpen={setEdit} showDate={fmtDay(t.date, { short: true })} />
+            ))}
+          </ul>
+          {leftovers.length > 5 && <p className="mt-1 px-1 text-cap text-label2">{leftovers.length - 5} more from before</p>}
+        </div>
       )}
 
       {view === 'list' || !m.tickTickTimeline ? (
@@ -110,10 +151,10 @@ export function PlanCard() {
             </div>
           )}
           {rest.length > 0 && <ul className="space-y-1.5">{rest.map(row)}</ul>}
-          {!tasks.length && !m.tickTickTimeline && <Empty icon={ListTodo} title="No tasks today" text="Add what you want to get done. Link tasks to goals so progress counts automatically." />}
+          {!tasks.length && !m.tickTickTimeline && !todayEvents.length && <Empty icon={ListTodo} title="No tasks today" text="Add what you want to get done. Link tasks to goals so progress counts automatically." />}
         </>
       ) : (
-        <Timeline tasks={tasks} onPick={setEdit} onToggle={toggle} onAddAt={(time) => setEdit({ new: true, date: today, time })} />
+        <Timeline tasks={tasks} events={todayEvents.filter((e) => e.time)} onPick={setEdit} onToggle={toggle} onAddAt={(time) => setEdit({ new: true, date: today, time })} />
       )}
 
       {m.lumasGentleGuide && (
@@ -124,6 +165,7 @@ export function PlanCard() {
 
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
       <GuideSheet task={guide} onClose={() => setGuide(null)} />
+      {m.calendarSync && calLinked && <CalendarSheet open={calOpen} onClose={() => setCalOpen(false)} />}
     </Card>
   );
 }
@@ -176,7 +218,7 @@ export function TaskRow({ t, onToggle, onOpen, onGuide, showDate }) {
   );
 }
 
-function Timeline({ tasks, onPick, onToggle, onAddAt }) {
+function Timeline({ tasks, events = [], onPick, onToggle, onAddAt }) {
   const nowH = new Date().getHours();
   const unscheduled = tasks.filter((t) => !t.time);
   return (
@@ -184,6 +226,8 @@ function Timeline({ tasks, onPick, onToggle, onAddAt }) {
       <ol className="relative">
         {HOURS.map((h) => {
           const at = tasks.filter((t) => t.time && Number(t.time.slice(0, 2)) === h);
+          // Calendar events before 6 AM show in the first row.
+          const evs = events.filter((e) => Math.max(HOURS[0], Number(e.time.slice(0, 2))) === h);
           const label = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
           return (
             <li key={h} className="flex min-h-[44px] gap-3 border-t border-white/[0.06]">
@@ -198,7 +242,17 @@ function Timeline({ tasks, onPick, onToggle, onAddAt }) {
                     </button>
                   </div>
                 ))}
-                {!at.length && (
+                {evs.map((e) => (
+                  <div key={e.key} className="flex min-h-[44px] items-center gap-2 rounded-xl border border-signal/25 bg-signal/[0.08] px-3">
+                    <CalendarDays size={14} className="shrink-0 text-signal" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-sub">{e.title}</span>
+                    <span className="shrink-0 text-cap tabular-nums text-label2">
+                      {fmtTime(e.time)}
+                      {e.endTime && !e.endDate ? `–${fmtTime(e.endTime)}` : ''}
+                    </span>
+                  </div>
+                ))}
+                {!at.length && !evs.length && (
                   <button type="button" aria-label={`Add task at ${label}`} onClick={() => onAddAt(`${String(h).padStart(2, '0')}:00`)} className="h-9 w-full rounded-xl text-left text-cap text-transparent transition hover:text-label3 focus:text-label3">
                     + Add at {label}
                   </button>
@@ -326,7 +380,7 @@ export function TaskSheet({ task, onClose }) {
           </>
         )}
         {more && m.horizonGoals && (
-          <Field label="Counts toward goal" hint={goals.length ? 'Finishing this task adds progress to the goal automatically.' : 'Create goals under Plan to link tasks to them.'}>
+          <Field label="Counts toward goal" hint={goals.length ? 'Finishing this task adds progress to the goal automatically.' : 'Create goals in Life › Goals to link tasks to them.'}>
             <Select value={f.goalId} onChange={(v) => setF({ ...f, goalId: v, milestoneId: '' })} options={[{ value: '', label: 'No goal' }, ...goals.map((g) => ({ value: g.id, label: g.title }))]} />
           </Field>
         )}
