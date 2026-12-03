@@ -51,6 +51,32 @@ export function fmtPace(minPerMile) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+// Reads a time typed the way people say it: "28:45", "1:02:30", "30" or
+// "30.5" (minutes). Returns minutes, or null when it can't.
+export function parseClock(text) {
+  const t = String(text ?? '').trim().replace(/[^\d:.,]/g, '').replace(',', '.');
+  if (!t) return null;
+  if (!t.includes(':')) {
+    const n = Number(t);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  const parts = t.split(':').map(Number);
+  if (parts.some((n) => !Number.isFinite(n)) || parts.length > 3) return null;
+  const [h, m, s] = parts.length === 3 ? parts : [0, ...parts];
+  const min = h * 60 + m + s / 60;
+  return min > 0 ? min : null;
+}
+
+// Any two of distance, time and pace give the third. Pace is minutes per mile.
+export function solveRun({ miles, minutes, pace }) {
+  const mi = Number(miles) > 0 ? Number(miles) : null;
+  let min = Number(minutes) > 0 ? Number(minutes) : null;
+  let p = Number(pace) > 0 ? Number(pace) : null;
+  if (!min && mi && p) min = mi * p;
+  if (!p && mi && min) p = min / mi;
+  return { miles: mi, minutes: min, pace: p };
+}
+
 export function fmtDuration(min) {
   if (!min) return '–';
   const s = Math.round(min * 60);

@@ -25,12 +25,17 @@ const MAX_EVENTS = 600;
 export const SOURCES = { google: 'Google', apple: 'iPhone' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT_VERSION = 2;
-export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 2. Read-only: it never changes your calendars.
+export const GOOGLE_SCRIPT_VERSION = 3;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 3. Read-only: it never changes your calendars or Strava.
 // 1. Calendar feed for APEX's Home screen.
 // 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
 //    so APEX can import a recipe from a link (those sites block apps from doing it).
+// 3. Strava: your runs and rides with pace, heart rate and map. Your Strava keys
+//    stay in this script's own storage in your Google account.
 function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.code && p.scope) return stravaConnected(p);
+  if (p.strava) return json(strava(p));
   if (e && e.parameter && e.parameter.post) return json(readPost(String(e.parameter.post)));
   var days = Math.min(60, Number((e && e.parameter && e.parameter.days) || 30));
   // A copy from the last 5 minutes comes back right away (a quick retry after a slow run).
@@ -59,7 +64,7 @@ function doGet(e) {
       });
     });
   });
-  var text = JSON.stringify({ apex: 2, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 3, tz: tz, events: out.slice(0, 800) });
   if (text.length < 100000) cache.put(key, text, 300);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
@@ -73,7 +78,7 @@ var POST_SITES = /^https:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|vm\.tiktok\
 var PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 function readPost(url) {
-  var out = { apex: 2, caption: '', author: '', title: '' };
+  var out = { apex: 3, caption: '', author: '', title: '' };
   if (!POST_SITES.test(url)) return out;
   try {
     var ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
@@ -120,6 +125,85 @@ function clean(s) {
     .replace(/&quot;/g, '"').replace(/&#039;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
     .slice(0, 8000);
+}
+
+// ---------- Strava ----------
+var STRAVA = 'https://www.strava.com';
+
+function strava(p) {
+  var props = PropertiesService.getScriptProperties();
+  try {
+    if (p.strava === 'setup') {
+      var id = String(p.id || '').replace(/\D/g, '');
+      var secret = String(p.secret || '').trim();
+      if (!id || !/^[0-9a-f]{20,64}$/i.test(secret)) return { apex: 3, strava: stravaStatus(props), error: 'That Client ID or Client Secret doesn’t look right.' };
+      // Once connected, the keys can only be changed by someone who knows the old secret.
+      if (props.getProperty('STRAVA_REFRESH') && props.getProperty('STRAVA_SECRET') !== secret) return { apex: 3, strava: stravaStatus(props), error: 'Disconnect Strava first, then save new keys.' };
+      props.setProperties({ STRAVA_ID: id, STRAVA_SECRET: secret });
+      return { apex: 3, strava: stravaStatus(props) };
+    }
+    if (p.strava === 'disconnect') {
+      var tok = props.getProperty('STRAVA_ACCESS');
+      if (tok) UrlFetchApp.fetch(STRAVA + '/oauth/deauthorize', { method: 'post', payload: { access_token: tok }, muteHttpExceptions: true });
+      ['STRAVA_ACCESS', 'STRAVA_REFRESH', 'STRAVA_EXP', 'STRAVA_ATHLETE'].forEach(function (k) { props.deleteProperty(k); });
+      return { apex: 3, strava: stravaStatus(props) };
+    }
+    if (p.strava === 'activities') {
+      var access = stravaToken(props);
+      if (!access) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava isn’t connected.' };
+      var after = Math.max(0, Number(p.after) || 0);
+      var res = UrlFetchApp.fetch(STRAVA + '/api/v3/athlete/activities?per_page=60&after=' + after, { headers: { Authorization: 'Bearer ' + access }, muteHttpExceptions: true });
+      var code = res.getResponseCode();
+      if (code === 401) {
+        props.deleteProperty('STRAVA_ACCESS');
+        props.deleteProperty('STRAVA_REFRESH');
+        return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava asked to connect again.' };
+      }
+      if (code === 429) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava is busy. APEX will try again soon.' };
+      if (code >= 400) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava said ' + code + '.' };
+      var list = JSON.parse(res.getContentText()).map(function (a) {
+        return {
+          id: String(a.id), name: a.name, type: a.sport_type || a.type, start: a.start_date, moving: a.moving_time, elapsed: a.elapsed_time,
+          meters: a.distance, climb: a.total_elevation_gain, hr: a.average_heartrate || null, maxHr: a.max_heartrate || null,
+          speed: a.average_speed, kj: a.kilojoules || null, trainer: !!a.trainer, map: (a.map && a.map.summary_polyline) || ''
+        };
+      });
+      return { apex: 3, strava: stravaStatus(props), activities: list };
+    }
+    return { apex: 3, strava: stravaStatus(props) };
+  } catch (err) {
+    return { apex: 3, strava: stravaStatus(props), activities: [], error: String(err).slice(0, 200) };
+  }
+}
+
+function stravaStatus(props) {
+  return { app: !!props.getProperty('STRAVA_ID'), id: props.getProperty('STRAVA_ID') || '', connected: !!props.getProperty('STRAVA_REFRESH'), athlete: props.getProperty('STRAVA_ATHLETE') || '' };
+}
+
+// A fresh access token, refreshed when it's within 2 minutes of running out.
+function stravaToken(props) {
+  var refresh = props.getProperty('STRAVA_REFRESH');
+  if (!refresh) return '';
+  if (Number(props.getProperty('STRAVA_EXP') || 0) - 120 > Date.now() / 1000) return props.getProperty('STRAVA_ACCESS');
+  var res = UrlFetchApp.fetch(STRAVA + '/oauth/token', { method: 'post', muteHttpExceptions: true, payload: { client_id: props.getProperty('STRAVA_ID'), client_secret: props.getProperty('STRAVA_SECRET'), grant_type: 'refresh_token', refresh_token: refresh } });
+  if (res.getResponseCode() >= 400) return '';
+  var t = JSON.parse(res.getContentText());
+  props.setProperties({ STRAVA_ACCESS: t.access_token, STRAVA_REFRESH: t.refresh_token, STRAVA_EXP: String(t.expires_at) });
+  return t.access_token;
+}
+
+// Strava sends you here after you tap Authorize.
+function stravaConnected(p) {
+  var props = PropertiesService.getScriptProperties();
+  var msg = 'Strava is connected. Go back to APEX: your runs come in on their own.';
+  var res = UrlFetchApp.fetch(STRAVA + '/oauth/token', { method: 'post', muteHttpExceptions: true, payload: { client_id: props.getProperty('STRAVA_ID'), client_secret: props.getProperty('STRAVA_SECRET'), code: String(p.code), grant_type: 'authorization_code' } });
+  if (res.getResponseCode() >= 400) msg = 'Strava didn’t accept the connection (' + res.getResponseCode() + '). Go back to APEX and check the Client ID and Secret.';
+  else if (!/activity:read/.test(String(p.scope))) msg = 'Strava connected, but without permission to see your activities. Go back to APEX, tap Connect again, and leave “View data about your activities” ticked.';
+  else {
+    var t = JSON.parse(res.getContentText());
+    props.setProperties({ STRAVA_ACCESS: t.access_token, STRAVA_REFRESH: t.refresh_token, STRAVA_EXP: String(t.expires_at), STRAVA_ATHLETE: (t.athlete && t.athlete.firstname) || '' });
+  }
+  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px -apple-system,sans-serif;padding:32px;line-height:1.4">' + msg + '</div>').setTitle('APEX + Strava');
 }
 `;
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles, Smartphone, CalendarDays, Gamepad2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChartLine, SlidersHorizontal, User, Bot, HeartPulse, Lock, Database, Info, NotebookPen, Mic, Sparkles, Smartphone, CalendarDays, Gamepad2, Activity } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
@@ -9,6 +9,7 @@ import { SiriCard } from './insights/Siri.jsx';
 import { IphoneGuideCard } from './insights/IphoneGuide.jsx';
 import { AutopilotSettings } from '../components/Autopilot.jsx';
 import { CalendarSettings } from '../components/Calendar.jsx';
+import { StravaSettings } from '../components/Strava.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
 import { GameSettings } from '../components/Game.jsx';
 
@@ -24,6 +25,7 @@ const PAGES = [
   ['iphone', 'iPhone setup guide', 'Siri, Health, alerts, backups and permissions explained', Smartphone, '#64D2FF'],
   ['siri', 'Siri', 'Say “Hey Siri, Tell APEX” to log anything', Mic, '#BF5AF2'],
   ['health', 'Apple Health', 'Set up the sync shortcut', HeartPulse, '#FF453A'],
+  ['strava', 'Strava', 'Every run with pace, heart rate and map', Activity, '#FC4C02'],
   ['privacy', 'Privacy PIN', 'Lock the app when it opens', Lock, '#30D158'],
   ['vault', 'Data vault', 'Export, back up, restore', Database, '#FF9F0A'],
   ['about', 'About', 'Version and fine print', Info, '#8E8E93'],
@@ -79,6 +81,7 @@ export default function More({ page }) {
       {page === 'iphone' && <IphoneGuideCard />}
       {page === 'siri' && <SiriCard />}
       {page === 'health' && <HealthCard />}
+      {page === 'strava' && <StravaSettings />}
       {page === 'privacy' && <PrivacyCard />}
       {page === 'vault' && <VaultCard />}
       {page === 'about' && <AboutCard />}
