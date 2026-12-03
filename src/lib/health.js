@@ -252,6 +252,7 @@ export function importWorkouts(draft, list, source = 'health') {
 // (distance includes everyday walking), so the effort card lets J fix it, and
 // calories are left out because a day's active energy isn't the workout's.
 function importWindow(draft, x, endMs) {
+  if (!draft.settings?.watchWorkouts) return null; // off unless turned on in Settings › Apple Health
   if (draft.activeWorkout) return null; // those minutes are the workout in progress
   const day = dateKey(new Date(endMs));
   const mine = draft.workouts.find((w) => w.healthWindow && w.date === day);
@@ -301,6 +302,25 @@ function importWindow(draft, x, endMs) {
     kindGuessed: true,
   });
   return id;
+}
+
+// A run, ride or walk logged by hand covers part of that day's Watch total:
+// take its minutes off the day's Watch workout, and drop it under 10 minutes.
+export function absorbWatchDay(draft, w) {
+  const watch = draft.workouts.find((x) => x.healthWindow && x.date === w.date && x.id !== w.id);
+  if (!watch) return;
+  const left = Math.round((watch.durationMin || 0) - (w.durationMin || 0));
+  if (left < WINDOW_MIN_MINUTES) {
+    draft.workouts = draft.workouts.filter((x) => x !== watch);
+    return;
+  }
+  watch.durationMin = left;
+  watch.startedAt = new Date(t(watch.endedAt) - left * 60000).toISOString();
+  const set = watch.exercises?.[0]?.sets?.[0];
+  if (set) {
+    set.minutes = left;
+    set.distance = null;
+  }
 }
 
 // How many workouts a paste would really add (day totals already logged, or

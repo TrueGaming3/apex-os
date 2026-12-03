@@ -8,6 +8,7 @@ import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empt
 import { SwipeRow, withUndo, haptic } from '../../components/gestures.jsx';
 import { LineChart } from '../../components/charts.jsx';
 import { LibrarySheet } from './Library.jsx';
+import { RunLogSheet } from '../../components/RunLog.jsx';
 import { getExercise } from '../../data/exercises.js';
 import { idbGetKey, idbSetKey, idbDeleteKey } from '../../state/persist.js';
 import { compressImage } from '../../lib/image.js';
@@ -290,6 +291,7 @@ export function RunsCard() {
   const f = fitnessData(state);
   const miles = weekMiles(state);
   const [logging, setLogging] = useState(false);
+  const [editId, setEditId] = useState(null);
   const [shoes, setShoes] = useState(false);
   const smiles = useMemo(() => shoeMiles(state), [state]);
   const worn = f.shoes.filter((s) => !s.retired && smiles[s.id] >= (s.limit || 400) * 0.9);
@@ -297,7 +299,7 @@ export function RunsCard() {
   return (
     <>
       <Card>
-        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Apple Watch runs, plan runs and runs you log" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
+        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Runs you log, plan runs and Apple Watch imports. Tap one to edit" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
         <div className="flex items-center gap-4">
           <Ring value={miles / (f.mileGoal || 1)} size={96} stroke={10} color="#30D158" label={`${miles.toFixed(1)} of ${f.mileGoal} miles this week`}>
             <div>
@@ -320,12 +322,12 @@ export function RunsCard() {
           </p>
         ))}
         {list.length === 0 ? (
-          <Empty icon={Footprints} title="No runs yet" text="Runs from your Apple Watch show up here after a Health sync. You can also log one, or start a plan run." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
+          <Empty icon={Footprints} title="No runs yet" text="Log a run in a few taps (distance and time, or pace), or start a plan run." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
         ) : (
           <ul className="mt-3 space-y-1.5">
             {list.slice(0, 6).map((r) => (
               <SwipeRow key={r.w.id + r.exId} title={r.name} onDelete={async () => (await confirmAsk({ title: 'Delete this run?', message: 'It comes out of your history, miles and records.', confirm: 'Delete run', danger: true })) && withUndo(updateMasterState, 'Run deleted', (d) => void (d.workouts = d.workouts.filter((x) => x.id !== r.w.id)))}>
-                <div className="flex items-center gap-3 rounded-2xl bg-pill px-3 py-2">
+                <button type="button" onClick={() => setEditId(r.w.id)} aria-label={`Edit ${r.name}, ${relDay(r.date)}`} className="flex w-full items-center gap-3 rounded-2xl bg-pill px-3 py-2 text-left active:scale-[0.99]">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sub font-semibold">
                       {r.w.planSession ? r.w.title : r.name}
@@ -335,14 +337,17 @@ export function RunsCard() {
                       {relDay(r.date)} · {r.miles ? `${r.miles.toFixed(2)} mi · ` : ''}
                       {fmtDuration(r.minutes)}
                       {r.miles ? ` · ${fmtPace(r.minutes / r.miles)}/mi` : ''}
+                      {r.w.avgHr ? ` · ♥ ${r.w.avgHr}` : ''}
                     </p>
                   </div>
-                  {r.effort != null && (
+                  {r.effort != null ? (
                     <span className="shrink-0 rounded-full px-2 py-0.5 font-round text-cap font-bold tabular-nums text-black" style={{ background: effortColor(r.effort) }} title="How hard it felt">
                       {r.effort}/10
                     </span>
+                  ) : (
+                    <span className="shrink-0 text-cap text-label3">Rate</span>
                   )}
-                </div>
+                </button>
               </SwipeRow>
             ))}
           </ul>
@@ -385,7 +390,10 @@ export function RunsCard() {
           </ul>
         )}
       </Card>
-      <LogRunSheet open={logging} onClose={() => setLogging(false)} />
+      <RunLogSheet open={logging || !!editId} editId={editId} onClose={() => {
+        setLogging(false);
+        setEditId(null);
+      }} />
       <ShoesSheet open={shoes} onClose={() => setShoes(false)} />
     </>
   );
@@ -399,44 +407,6 @@ function ShoeSelect({ value, onChange }) {
     <Field label="Shoes" className="mt-3">
       <Select value={value || ''} onChange={(v) => onChange(v || null)} options={[{ value: '', label: 'Default shoes' }, ...shoes.map((s) => ({ value: s.id, label: s.name }))]} />
     </Field>
-  );
-}
-
-function LogRunSheet({ open, onClose }) {
-  const { state, updateMasterState } = useStore();
-  const [form, setForm] = useState({});
-  useEffect(() => {
-    if (open) setForm({ exId: 'outdoor-run', date: todayKey(), minutes: null, miles: null, effort: null, shoeId: null });
-  }, [open]);
-  const set = (k) => (v) => setForm((x) => ({ ...x, [k]: v }));
-  const save = () => {
-    const end = form.date === todayKey() ? new Date() : new Date(`${form.date}T18:00:00`);
-    const w = makeRunWorkout(state, { ...form, endedAt: end.toISOString() });
-    updateMasterState((d) => void d.workouts.push(w));
-    const after = newRunRecords({ ...state, workouts: [...state.workouts, w] });
-    toast(after.length && after[0].workoutId === w.id ? `🏅 New record: ${after.map((r) => r.label.toLowerCase()).join(', ')}!` : `Run logged${form.miles ? `: ${form.miles} mi` : ''}. Nice work.`);
-    haptic('success');
-    onClose();
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="Log a run" footer={<Button variant="primary" full disabled={!form.minutes} onClick={save}>Save run</Button>}>
-      <Segmented label="Kind" value={form.exId} onChange={set('exId')} options={[{ value: 'outdoor-run', label: 'Outdoor' }, { value: 'treadmill-run', label: 'Treadmill' }, { value: 'walk', label: 'Walk' }]} />
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Field label="Distance">
-          <NumInput value={form.miles} onChange={set('miles')} suffix="mi" placeholder="3.1" />
-        </Field>
-        <Field label="Time">
-          <NumInput value={form.minutes} onChange={set('minutes')} suffix="min" placeholder="30" />
-        </Field>
-      </div>
-      {form.minutes > 0 && form.miles > 0 && <p className="mt-2 text-center font-round text-foot tabular-nums text-label2">{fmtPace(form.minutes / form.miles)} per mile</p>}
-      <Field label="Day" className="mt-3">
-        <DateInput value={form.date} onChange={(v) => set('date')(v || todayKey())} max={todayKey()} />
-      </Field>
-      <ShoeSelect value={form.shoeId} onChange={set('shoeId')} />
-      <p className="mb-2 mt-4 text-foot font-medium text-label2">How hard was it?</p>
-      <EffortPicker value={form.effort} onChange={set('effort')} />
-    </Sheet>
   );
 }
 
