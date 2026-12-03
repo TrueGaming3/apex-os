@@ -104,7 +104,7 @@ export function postMaterial(post, url) {
 export async function testGemini(key) {
   let res;
   try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(key.trim())}`, { credentials: 'omit', cache: 'no-store' });
+    res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key.trim() }, credentials: 'omit', cache: 'no-store' });
   } catch {
     throw new Error('No connection. Check your internet and try again.');
   }
@@ -114,8 +114,9 @@ export async function testGemini(key) {
   return true;
 }
 
-// A free Google AI Studio key looks like "AIza" + 35 characters.
-export const isGeminiKey = (k = '') => /^AIza[\w-]{30,}$/.test(String(k).trim());
+// A Google AI Studio key. Older ones start with "AIza"; Google has used other
+// formats too, so any long key without spaces is accepted.
+export const isGeminiKey = (k = '') => /^[\w.-]{20,200}$/.test(String(k).trim());
 
 // What went wrong, in plain words, by the script's error code.
 export const WATCH_ERRORS = {
