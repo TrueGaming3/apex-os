@@ -258,8 +258,8 @@ const healthBlocks = [
     ],
   },
   {
-    title: 'Apple Watch workout',
-    note: 'Adds your Watch exercise from the last day that isn’t already in APEX, as one workout per day. Lifts and runs you logged here are taken off first, syncing twice doesn’t double it, and under 10 minutes left over is ignored.',
+    title: 'Apple Watch workout (optional)',
+    note: 'Only used when “Add Watch exercise as a workout” is on. Adds the Watch exercise from the last day that isn’t already in APEX, as one workout per day. Skip this part if you log runs yourself.',
     steps: [
       { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Exercise Minutes</T>.</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 day</T>.</> },
@@ -353,7 +353,7 @@ function HealthInstall() {
 }
 
 export function HealthCard() {
-  const { state } = useStore();
+  const { state, updateMasterState } = useStore();
   const hasLink = !!healthInstallLink(state);
   const [open, setOpen] = useState(false);
   const standalone = isStandalone();
@@ -388,6 +388,17 @@ export function HealthCard() {
         <p className="mt-0.5 text-foot text-label2">
           Under Train &rsaquo; Body &rsaquo; Readiness, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top.
         </p>
+      </div>
+      <div className="mt-3 flex items-start gap-3 rounded-2xl bg-pill p-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sub font-semibold">Add Watch exercise as a workout</p>
+          <p className="mt-0.5 text-foot text-label2">
+            {state.settings.watchWorkouts
+              ? 'On. Each day’s leftover Watch exercise becomes one workout. Shortcuts only sees day totals, so distance and type are guesses.'
+              : 'Off. For each run with pace, heart rate and map, connect Strava (Settings › Strava), or log runs under Train. Shortcuts can only see a day’s total, not each workout.'}
+          </p>
+        </div>
+        <Toggle checked={!!state.settings.watchWorkouts} onChange={(v) => updateMasterState((d) => void (d.settings.watchWorkouts = v))} label="Add Watch exercise as a workout" />
       </div>
       <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
         {open ? 'Hide the setup steps' : hasLink ? 'Build it by hand instead' : 'Show the setup steps'}

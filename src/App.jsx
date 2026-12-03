@@ -21,6 +21,7 @@ import { loadLibrary } from './lib/recipes.js';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
 import { CalendarHost } from './components/Calendar.jsx';
+import { StravaHost } from './components/Strava.jsx';
 import { GameHost } from './components/Game.jsx';
 import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
@@ -230,6 +231,7 @@ function Shell() {
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
       {unlocked && <CalendarHost />}
+      {unlocked && <StravaHost />}
       {unlocked && <GameHost />}
       {unlocked && <EffortHost />}
       <MenuHost />
