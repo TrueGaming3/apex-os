@@ -188,6 +188,7 @@ export const defaultState = () => {
       siriShortcut: false,
       adaptiveCalories: true, // calorie target follows the day's training: lower on rest days (derive.js targets)
       shortcutLinks: { health: '' }, // iCloud install links for APEX's iPhone shortcuts (lib/health.js)
+      watchWorkouts: false, // turn the Health shortcut's day of Watch exercise into a workout (lib/health.js importWindow)
     },
     days: {},
     habits: defaultHabits(),
@@ -239,6 +240,8 @@ export const defaultState = () => {
     // sources: { google|apple: { lastSync, lastTry, count, error } }; keep: event keys marked
     // "not a duplicate" (value: the event's date); apple: iPhone Calendar shortcut set up.
     calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
+    // Strava (lib/strava.js): runs and rides come in through the Google script above.
+    strava: { clientId: '', connected: false, athlete: '', lastSync: null, lastTry: null, error: null, count: 0 },
     game: gameDefaults(),
     // Fitness extras (Train). weeklyGoal: training days a week for the week streak;
     // mileGoal: running miles a week; measurements: [{ id, date, waist, chest, ... }];

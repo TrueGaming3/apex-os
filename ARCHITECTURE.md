@@ -107,6 +107,15 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `workoutScore(state, w)` → `{ score, label, parts }` (4 × 25 points), memoized per `state.workouts` array. `dayXP` adds `round(score / 5)` per workout as the "Workout score" part; the levels game reads that part instead of re-deriving effort.
 - `targetFor` (lib/workout.js) reads the top sets' `feel` from last time.
 
+## Strava (`lib/strava.js`, `components/Strava.jsx`)
+- APEX → the Google script (`calendar.googleUrl`, `GOOGLE_SCRIPT` v3 in `lib/calendar.js`) → Strava. Script params: `strava=status|setup|activities|disconnect`. A request with `code` and `scope` is Strava's OAuth redirect (the redirect URI is the script's /exec URL, and the callback domain is script.google.com). Keys and tokens live in the script's Script Properties, and the secret never stays in APEX.
+- `callScript` throws `.old` when the script is older than v3. `StravaHost` (App.jsx) syncs on open and every 15 minutes (`stravaDue`). `syncAfter` starts at the newest Strava start minus 1 day, or 30 days back the first time.
+- `importStrava(draft, activities)` maps sport types (`kindFor`), skips ones it has already seen (`stravaId`), and links to a hand-logged twin of the same family ending within 30 minutes. A twin keeps its numbers and gains hr, climb and map. Anything else is added as `source: 'strava'`, then `absorbWatchDay` runs.
+- `RouteMap` draws `polyline` (Google-encoded, from `decodePolyline`).
+
+## Run log (`components/RunLog.jsx`)
+- `RunLogSheet({ open, onClose, editId })` is the only manual cardio entry and edit sheet (Train, Runs card, the apex-log-cardio event). `parseClock` and `solveRun` in `lib/fitness.js` work out distance, time and pace from each other. Saving uses `makeRunWorkout` plus `avgHr`, `set.hr` and `notes`. An edit keeps the old fields (`...old`), turns it into `source: 'manual'` and clears `healthWindow`. `EffortScale` and `afterEffortToast` live here too.
+
 ## Health shortcut install link (`lib/health.js`, `HealthInstall` in `tabs/insights/Settings.jsx`)
 - `healthInstallLink(state)` = `settings.shortcutLinks.health` if set, else the built-in `HEALTH_SHORTCUT_LINK`. `cleanShortcutLink(text)` extracts and normalizes an `https://www.icloud.com/shortcuts/<32 hex>` link. `installShortcut(link)` opens it.
 - Unsigned `.shortcut` files can't be imported on iOS, and signing needs a Mac signed into iCloud, so APEX can't generate the shortcut file itself.

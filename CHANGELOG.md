@@ -2,6 +2,23 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Strava runs and a better run log
+**Added**
+- Settings › Strava: connect Strava once, and every run, walk and ride from the Apple Watch comes in on its own with distance, time, pace, average and max heart rate, climb and a route map. APEX checks every 15 minutes while it's open, and the first sync brings in the last 30 days. Lifting, yoga and other kinds are skipped, because lifts are logged in APEX.
+- It goes through the same Google script as the calendar (now version 3). The script keeps the Strava keys, handles the sign-in and refreshes the token, so there's still no server. Setup is make a Strava API key, paste the Client ID and Secret, then tap Connect Strava.
+- A run you also logged by hand isn't doubled: it keeps your numbers and gains the heart rate, climb and map.
+- One run log (Train › Log run or ride, Runs › +, or tap any run to edit or delete it). Pick the kind, or tap "Same as last time" or a 1 mi, 5K or 10K chip. Type the time like 28:45 or type the pace instead, and it works out the other. It also takes average heart rate, calories, when (now, this morning, yesterday or a picked time), effort, shoes and a note. The Save button shows distance, time and pace.
+- Runs list: route thumbnails, the Strava name ("Morning Run"), heart rate, and "Rate" on runs still waiting for effort.
+- Demo data: this morning's demo run is a Strava run with a route, heart rate and climb.
+
+**Changed**
+- Turning the Health shortcut's day of Watch exercise into a workout is now a setting ("Add Watch exercise as a workout", Settings › Apple Health), off by default. A run logged by hand or from Strava takes its minutes off that day's Watch entry.
+- The Google script's update note now covers Strava as well as recipe imports.
+
+**Data (backward compatible)**
+- New `state.strava` (clientId, connected, athlete, lastSync, lastTry, error, count) and `settings.watchWorkouts` (false), both filled in by the defaults merge.
+- Cardio workouts can carry `stravaId`, `avgHr`, `maxHr`, `climbFt`, `polyline` and `set.hr`. Strava imports use `source: 'strava'`. Old workouts are unchanged.
+
 ## 2026-12-03: Saved workouts and favorite meals
 **Added**
 - My workouts (Train › Workout, also under Library): your saved workouts with a star to favorite them. Favorites sit above the workout builder; without favorites the card sits below it. Each one shows how many times you've done it and when you last did it.

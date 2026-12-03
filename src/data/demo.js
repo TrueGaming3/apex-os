@@ -140,10 +140,10 @@ export function loadDemo(d) {
     ['demo-rw-3', 'New running shoes', 1500],
   ];
   for (const [id, name, cost] of rewards) if (!d.game.rewards.some((r) => r.id === id)) d.game.rewards.push({ id, name, cost });
-  // An Apple Watch run from this morning waiting for
-  // "how hard was it?" (prompt + leg recovery) and an older ride.
+  // A Strava run from this morning (route map, heart rate, climb) waiting for
+  // "how hard was it?" (prompt + leg recovery) and an older Watch ride.
   const runs = [
-    { id: 'demo-run-2', daysAgo: 0, hour: 7, exId: 'outdoor-run', minutes: 28, miles: 3.1, kcal: 350, effort: null },
+    { id: 'demo-run-2', daysAgo: 0, hour: 7, exId: 'outdoor-run', minutes: 28, miles: 3.1, kcal: 350, effort: null, strava: { stravaId: 'demo-strava-1', title: 'Morning Run', avgHr: 156, maxHr: 178, climbFt: 112, polyline: 'oa|wFvikbMuJb@yIfB_HjD{EbFoCrGmAvH[nI@zIH|IDpIE|HIbHAbGZ`FlAzDnCxCzErB~GpAxIn@tJNtJOxIo@~GqAzEsBnCyClA{DZaFAcGIcHE}HDqIH}I@{I[oImAwHoCsG{EcF_HkDyIgBuJc@' } },
     { id: 'demo-run-3', daysAgo: 5, hour: 9, exId: 'bike', minutes: 45, miles: 12.4, kcal: 520, effort: 5 },
   ];
   for (const x of runs) {
@@ -167,8 +167,9 @@ export function loadDemo(d) {
       prCount: 0,
       durationMin: x.minutes,
       kcal: x.kcal,
-      source: 'health',
-      healthId: `${x.exId}:demo-${x.daysAgo}`,
+      source: x.strava ? 'strava' : 'health',
+      healthId: x.strava ? null : `${x.exId}:demo-${x.daysAgo}`,
+      ...(x.strava ? { stravaId: x.strava.stravaId, title: x.strava.title, avgHr: x.strava.avgHr, maxHr: x.strava.maxHr, climbFt: x.strava.climbFt, polyline: x.strava.polyline } : {}),
       effort: x.effort,
       demo: true,
     });
