@@ -171,6 +171,7 @@ export const defaultState = () => {
     settings: {
       apiKey: '',
       usdaKey: '',
+      geminiKey: '', // free Google AI Studio key: lets the Google script watch recipe videos
       model: 'claude-haiku-5-5',
       pinEnabled: false,
       pin: '',

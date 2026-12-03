@@ -179,3 +179,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Logged as one food entry: per-serving macros, `qty` = servings eaten, `portion` "1½ servings" (+ ", your amounts" when changed), `source: 'recipe'`, `recipeId`.
 - Edit food (`FoodEntrySheet` in `components/food.jsx`) shows the total for the servings live, and a recipe's portion text follows the servings.
 - `servingText(q)` lives in `lib/kitchen.js`.
+
+## Recipe videos (Gemini, `watchPost` in `lib/social.js`, `watchVideo` in the Google script v4)
+- Import order for a social link: caption (oEmbed or script `?post=`) → if no recipe and `settings.geminiKey` is set, `watchPost` → Claude web search (`findRecipeText`) → `SocialHelp`.
+- `watchPost` POSTs `{ watch: url, gk: key }` as text/plain to J's Apps Script (`doPost`). The script finds the video file (Instagram embed pages: `video_url`, `<video src>`, `og:video`; TikTok `playAddr`; Facebook `playable_url`), only from `VIDEO_HOSTS`, downloads it (≤45 MB), uploads it to the Gemini Files API, asks `gemini-flash-latest` (fallback `gemini-2.5-flash`) to write the recipe from what's said and shown, then deletes the file. YouTube links go to Gemini directly.
+- Errors come back as codes (`nokey`, `badkey`, `busy`, `novideo`, `toolarge`, `upload`, `gemini`, `update`, `offline`); `WATCH_ERRORS` has the plain words. An old script (no `doPost`) → `update`.
+- The transcript plus caption go to `rewriteRecipe`; the recipe gets `source.kind = 'video'` and shows "Written from the video by Google Gemini".
+- `settings.geminiKey`: Settings › API keys (`GeminiCard`, `testGemini`). Left out of backups like the other keys.
+- Script version is 4 (`GOOGLE_SCRIPT_VERSION`); Settings › Calendar shows the update guide for older ones.

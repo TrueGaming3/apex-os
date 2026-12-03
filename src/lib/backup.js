@@ -8,6 +8,7 @@ export function backupData(state) {
   if (copy.settings) {
     copy.settings.apiKey = '';
     copy.settings.usdaKey = '';
+    copy.settings.geminiKey = '';
     copy.settings.pin = '';
     copy.settings.pinEnabled = false;
   }
@@ -37,6 +38,7 @@ export function keepLocalSecrets(imported, current) {
   const c = current.settings || {};
   if (!s.apiKey && c.apiKey) s.apiKey = c.apiKey;
   if (!s.usdaKey && c.usdaKey) s.usdaKey = c.usdaKey;
+  if (!s.geminiKey && c.geminiKey) s.geminiKey = c.geminiKey;
   if (!s.pin && c.pin) {
     s.pin = c.pin;
     s.pinEnabled = !!c.pinEnabled;

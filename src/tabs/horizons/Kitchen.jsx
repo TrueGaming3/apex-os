@@ -20,7 +20,7 @@ import { AfterCookSheet } from './AfterCook.jsx';
 import { RecipeLogSheet, openRecipeLog } from '../../components/RecipeLog.jsx';
 import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, stretch, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
-import { SITE_NAME, postMaterial, readPost, socialSite } from '../../lib/social.js';
+import { SITE_NAME, WATCH_ERRORS, postMaterial, readPost, socialSite, watchPost } from '../../lib/social.js';
 import { fmtClock, uid } from '../../lib/util.js';
 
 const DIET_LABEL = { ...TAG_LABELS, ...Object.fromEntries([...DIET_FILTERS, ...LIB_DIETS].map((d) => [d.key, d.label])) };
@@ -450,7 +450,8 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
     if (out) return { ...ing, amount: '', name: ing.item };
     const sc = scaleIngredient(ing, factor);
     // "2 lb chicken thighs" also says "about 8 thighs".
-    const pieces = portionNote(sc.qty, ing.unit, ing.item);
+    // (Skipped when the recipe already gives a size, like "about 8 oz each".)
+    const pieces = /\d\s*(oz|lb|g)\b/i.test(ing.note || '') ? '' : portionNote(sc.qty, ing.unit, ing.item);
     const note = pieces ? (sc.note || '').split(/;\s*|,\s*/).filter((c) => c && !/\babout\b/i.test(c)).join(', ') : sc.note;
     return { ...sc, note, pieces, ...pantryState(ing) };
   });
@@ -693,6 +694,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
             <IconBtn icon={Trash2} label="Delete recipe" tone="text-flare" onClick={remove} />
           </div>
         )}
+        {r.source?.kind === 'video' && <p className="-mt-2 px-1 text-cap text-label3">Written from the video by Google Gemini. Amounts the creator didn&rsquo;t say are estimates, so check them.</p>}
       </div>
     </Sheet>
   );
@@ -884,33 +886,42 @@ export const toRecipe = (x, source) => ({
 
 // Shown when a social post couldn't be read. Plain words, the two ways that
 // always work, and (for Instagram) how to make links work every time.
-function SocialHelp({ err, onMode, onSetup }) {
+function SocialHelp({ err, hasGemini, onMode, onSetup, onGemini }) {
   const name = SITE_NAME[err.site] || 'That site';
   const read = !!err.post?.caption;
-  const ig = err.site === 'instagram' || err.site === 'facebook';
+  const we = err.post?.watchError;
+  const needUpdate = we === 'update' || err.post?.needsUpdate;
+  const needScript = we === 'noscript' || err.post?.needsScript;
+  let title = read ? 'The recipe isn’t in the caption' : `${name} didn’t let APEX open this post`;
+  let body = read ? 'APEX read the caption, but it doesn’t list the ingredients and steps.' : `${name} blocks apps from reading posts.`;
+  if (!hasGemini) body += ' APEX can watch the video and write the recipe down instead, with a free Google AI key.';
+  else if (we === 'notrecipe') body = 'Gemini watched the video and says it doesn’t show a recipe.';
+  else if (we === 'novideo') body = `Gemini is ready, but ${name} didn’t let Google’s servers open the video. Try again in a few minutes, or try the same recipe from another link.`;
+  else if (we && WATCH_ERRORS[we] && !needUpdate && !needScript) body = WATCH_ERRORS[we];
   return (
     <div className="rounded-2xl bg-ember/10 p-3 text-foot">
-      <p className="font-semibold text-ember">{read ? 'The recipe isn’t in this post' : `${name} didn’t let APEX open this post`}</p>
-      <p className="mt-0.5 text-label2">
-        {read
-          ? 'APEX read the caption, but it doesn’t list the ingredients and steps, and Claude couldn’t find the creator’s written recipe online.'
-          : `${name} blocks apps from reading posts, so Claude couldn’t see the recipe.`}
-      </p>
-      <p className="mt-1.5 text-white">{read ? 'If the recipe is in the video, screenshot the parts that show it.' : `In ${name}, tap “more” under the post so the whole caption shows, take a screenshot, and send it here. Or copy the caption and paste it.`}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <Button size="sm" icon={ImagePlus} onClick={() => onMode('photos')}>
-          Screenshots
+      <p className="font-semibold text-ember">{title}</p>
+      <p className="mt-0.5 text-label2">{body}</p>
+      {!hasGemini && (
+        <Button variant="primary" size="sm" full className="mt-2" onClick={onGemini}>
+          Let APEX watch videos (free, 2 minutes once)
         </Button>
-        <Button size="sm" icon={Type} onClick={() => onMode('text')}>
-          Paste caption
-        </Button>
-      </div>
-      {ig && (err.post?.needsScript || err.post?.needsUpdate) && (
+      )}
+      {(needUpdate || needScript || (hasGemini && we === 'noscript')) && (
         <button type="button" onClick={onSetup} className="mt-2 flex min-h-[44px] w-full items-center gap-2 text-left text-foot font-semibold text-[#64B5FF]">
-          <span className="flex-1">{err.post.needsUpdate ? `Update your Google script so ${name} links work every time (2 minutes, once)` : `Make ${name} links work every time with your free Google helper (5 minutes, once)`}</span>
+          <span className="flex-1">{needUpdate ? 'Update your Google script to version 4 so APEX can watch videos (2 minutes, once)' : 'Set up your free Google helper so APEX can open these links (5 minutes, once)'}</span>
           <ChevronRight size={16} className="shrink-0" aria-hidden />
         </button>
       )}
+      <p className="mt-2 text-cap text-label3">Other ways in:</p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <Button size="sm" icon={Type} onClick={() => onMode('text')}>
+          Paste caption
+        </Button>
+        <Button size="sm" icon={ImagePlus} onClick={() => onMode('photos')}>
+          Screenshots
+        </Button>
+      </div>
     </div>
   );
 }
@@ -955,6 +966,7 @@ function ImportSheet({ req, onClose, onSaved }) {
     const key = state.settings.apiKey;
     const site = kind === 'link' ? socialSite(input.url) : null;
     let post = null;
+    let viaVideo = false;
     try {
       let material = input.text || '';
       let x = null;
@@ -969,12 +981,31 @@ function ImportSheet({ req, onClose, onSaved }) {
           if (fromCaption.found && fromCaption.steps?.length && fromCaption.ingredients?.length) x = fromCaption;
           else setPhase('finding');
         }
+        // Most reels only show or say the recipe: Gemini watches and listens
+        // to the video (through the Google script) and writes it down.
+        if (!x && site && state.settings.geminiKey) {
+          setPhase('watching');
+          const w = await watchPost(input.url, { googleUrl: state.calendar?.googleUrl || '', geminiKey: state.settings.geminiKey, signal: ctrl.signal });
+          const notRecipe = /^\s*NOT A RECIPE/i.test(w.transcript || '');
+          if (w.transcript && !notRecipe) {
+            setPhase('writing');
+            const p2 = { ...(post || {}), caption: post?.caption || w.caption, author: post?.author || w.author };
+            const fromVideo = await rewriteRecipe({ apiKey: key, text: `${postMaterial(p2, input.url)}\n\nWhat the video shows and says (watched by Gemini):\n${w.transcript}`, images: [], sourceUrl: input.url, signal: ctrl.signal });
+            if (fromVideo.found && fromVideo.steps?.length && fromVideo.ingredients?.length) {
+              x = fromVideo;
+              viaVideo = true;
+            }
+          }
+          if (!x) post = { ...(post || {}), watchError: notRecipe ? 'notrecipe' : w.error || 'gemini' };
+          if (!x) setPhase('finding');
+        }
         if (!x) {
           try {
             material = await findRecipeText({ apiKey: key, url: input.url, post: post && (post.caption || post.title) ? postMaterial(post, input.url) : '', signal: ctrl.signal });
           } catch (e) {
             // A blocked social post: explain it plainly and offer the other ways in.
-            if (site && !['aborted', 'nokey', 'auth', 'rate', 'network', 'server'].includes(e.kind)) throw Object.assign(new Error(e.message), { kind: 'social', site, post });
+            // When Gemini already tried the video, say why that failed instead.
+            if (site && (post?.watchError ? !['aborted', 'nokey', 'auth'].includes(e.kind) : !['aborted', 'nokey', 'auth', 'rate', 'network', 'server'].includes(e.kind))) throw Object.assign(new Error(e.message), { kind: 'social', site, post });
             throw e;
           }
         }
@@ -993,7 +1024,7 @@ function ImportSheet({ req, onClose, onSaved }) {
         setPhase(null);
         return;
       }
-      const recipe = toRecipe(x, { url: input.url || '', kind });
+      const recipe = toRecipe(x, { url: input.url || '', kind: viaVideo ? 'video' : kind });
       updateMasterState((d) => {
         d.recipes = [recipe, ...(d.recipes || [])];
       });
@@ -1052,13 +1083,15 @@ function ImportSheet({ req, onClose, onSaved }) {
         <div className="space-y-4 py-2">
           <ol className="space-y-2">
             {[
-              mode === 'link' && ['finding', 'Reading the link', 'Social posts can take a minute: Claude looks for the creator’s written recipe.'],
+              mode === 'link' && ['finding', 'Reading the link', 'Checking the caption for the recipe.'],
+              mode === 'link' && socialSite(url) && state.settings.geminiKey && ['watching', 'Watching the video', 'Gemini watches and listens to the video. Usually 30 to 90 seconds.'],
               ['writing', 'Writing beginner steps', 'Exact heat, times and what done looks like.'],
             ]
               .filter(Boolean)
               .map(([k, title, sub]) => {
                 const active = phase === k;
-                const doneStep = phase === 'writing' && k === 'finding';
+                const order = ['finding', 'watching', 'writing'];
+                const doneStep = order.indexOf(k) < order.indexOf(phase);
                 return (
                   <li key={k} className={cx('flex gap-3 rounded-2xl p-3', active ? 'bg-pill' : 'opacity-50')}>
                     <span className="grid h-7 w-7 shrink-0 place-items-center">
@@ -1082,7 +1115,7 @@ function ImportSheet({ req, onClose, onSaved }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {err?.kind === 'social' && <SocialHelp err={err} onMode={(m) => { setMode(m); setErr(null); }} onSetup={() => { onClose(); go('more', 'calendar'); }} />}
+          {err?.kind === 'social' && <SocialHelp err={err} hasGemini={!!state.settings.geminiKey} onMode={(m) => { setMode(m); setErr(null); }} onSetup={() => { onClose(); go('more', 'calendar'); }} onGemini={() => { onClose(); go('more', 'ai'); }} />}
           {err && err.kind !== 'social' && (
             <div className={cx('rounded-2xl p-3 text-foot', err.kind === 'notfound' ? 'bg-ember/10' : 'bg-flare/10 text-flare')}>
               {err.kind === 'notfound' ? (
