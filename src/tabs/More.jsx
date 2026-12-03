@@ -4,7 +4,7 @@ import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { IconBtn } from '../components/ui.jsx';
 import { Switchboard, PatternsCard, TrendsCard, YearCard, JournalCard } from './insights/InsightsTab.jsx';
-import { ProfileCard, AICard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
+import { ProfileCard, AICard, GeminiCard, UsdaCard, HealthCard, PrivacyCard, VaultCard, AboutCard } from './insights/Settings.jsx';
 import { SiriCard } from './insights/Siri.jsx';
 import { IphoneGuideCard } from './insights/IphoneGuide.jsx';
 import { AutopilotSettings } from '../components/Autopilot.jsx';
@@ -20,7 +20,7 @@ const PAGES = [
   ['autopilot', 'Autopilot', 'What APEX handles for you, and its log', Sparkles, '#BF5AF2'],
   ['modules', 'Switchboard', 'Turn parts of the app on or off', SlidersHorizontal, '#30D158'],
   ['profile', 'Profile and targets', 'Stats, goals, calories', User, '#0A84FF'],
-  ['ai', 'API keys', 'Claude and the USDA food database', Bot, '#BF5AF2'],
+  ['ai', 'API keys', 'Claude, Gemini (recipe videos) and the USDA food database', Bot, '#BF5AF2'],
   ['calendar', 'Calendar', 'Google and iPhone Calendar on Home, without duplicates', CalendarDays, '#0A84FF'],
   ['iphone', 'iPhone setup guide', 'Siri, Health, alerts, backups and permissions explained', Smartphone, '#64D2FF'],
   ['siri', 'Siri', 'Say “Hey Siri, Tell APEX” to log anything', Mic, '#BF5AF2'],
@@ -74,6 +74,7 @@ export default function More({ page }) {
       {page === 'ai' && (
         <>
           <AICard />
+          <GeminiCard />
           <UsdaCard />
         </>
       )}

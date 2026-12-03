@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete, Wheat } from 'lucide-react';
+import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete, Wheat, Clapperboard } from 'lucide-react';
 import { useStore, normalize, readSnapshots, eraseAllData } from '../../state/store.jsx';
 import { putSnapshot, storageInfo, SNAPSHOT_DAYS } from '../../state/persist.js';
 import { shareBackup, keepLocalSecrets } from '../../lib/backup.js';
 import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, Segmented, Toggle, Sheet, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
+import { isGeminiKey, testGemini } from '../../lib/social.js';
 import { MODELS, testConnection } from '../../lib/claude.js';
 import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut } from '../../lib/health.js';
 import { buildCSV } from '../../state/derive.js';
@@ -184,6 +185,69 @@ export function UsdaCard() {
         {test?.busy ? 'Testing…' : 'Test USDA key'}
       </Button>
       {test && !test.busy && <p className={cx('mt-3 rounded-2xl p-3 text-foot', test.ok ? 'bg-vital/10 text-vital' : 'bg-flare/10 text-flare')}>{test.msg}</p>}
+    </Card>
+  );
+}
+
+// Free Google AI Studio key: lets your Google script watch recipe videos
+// (Instagram reels and the like) and write the recipe down.
+export function GeminiCard() {
+  const { state, updateMasterState } = useStore();
+  const [test, setTest] = useState(null);
+  const key = state.settings.geminiKey || '';
+  const v4 = (state.calendar?.sources?.google?.version || 0) >= 4;
+  const hasScript = !!state.calendar?.googleUrl;
+  const run = async () => {
+    setTest({ busy: true });
+    try {
+      await testGemini(key);
+      setTest({ ok: true, msg: 'Gemini key works. Recipe videos can be watched now.' });
+    } catch (e) {
+      setTest({ ok: false, msg: e.message });
+    }
+  };
+  return (
+    <Card>
+      <CardHeader icon={Clapperboard} tone="text-ember" title="Watch recipe videos" sub="Free Google Gemini key" />
+      <p className="mb-3 text-foot text-label2">Most Instagram reels only show or say the recipe. With this key, your Google helper script sends the video to Google&rsquo;s Gemini AI, which watches and listens and writes the recipe down. Then Claude turns it into APEX steps. Free for personal use.</p>
+      <ol className="mb-3 list-decimal space-y-1 pl-5 text-foot text-label2">
+        <li>
+          Open{' '}
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="font-semibold text-[#64B5FF]">
+            aistudio.google.com/apikey
+          </a>{' '}
+          and sign in with Google.
+        </li>
+        <li>Tap Create API key, then copy it.</li>
+        <li>Paste it below and tap Test.</li>
+      </ol>
+      <Field label="Gemini key" hint="Starts with AIza. Stored only on this phone, and sent only to your own Google script and Google.">
+        <TextInput
+          type="password"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={key}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            updateMasterState((d) => {
+              d.settings.geminiKey = v;
+            });
+            setTest(null);
+          }}
+          className="font-mono"
+        />
+      </Field>
+      {key && !isGeminiKey(key) && <p className="mt-2 text-cap text-ember">That doesn&rsquo;t look like a Gemini key. It should start with AIza.</p>}
+      <Button full className="mt-3" onClick={run} disabled={!key || test?.busy}>
+        {test?.busy ? 'Testing…' : 'Test Gemini key'}
+      </Button>
+      {test && !test.busy && <p className={cx('mt-3 rounded-2xl p-3 text-foot', test.ok ? 'bg-vital/10 text-vital' : 'bg-flare/10 text-flare')}>{test.msg}</p>}
+      {key && (!hasScript || !v4) && (
+        <p className="mt-3 rounded-2xl bg-ember/10 p-3 text-foot text-label2">
+          {hasScript ? 'One more step: update your Google script to version 4 in Settings › Calendar (copy, paste, deploy).' : 'One more step: set up the free Google helper script in Settings › Calendar. It opens the video for Gemini.'}
+        </p>
+      )}
     </Card>
   );
 }

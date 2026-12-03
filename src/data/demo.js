@@ -233,6 +233,28 @@ function addKitchenDemo(d, today, tag) {
   if (day?.demo && !day.food.some((f) => f.id === 'demo-recipe-log')) {
     day.food.push({ id: 'demo-recipe-log', time: '19:15', name: 'Pan-seared salmon in butter', portion: '1½ servings, your amounts', qty: 1.5, kcal: 691, p: 56.8, c: 0, f: 48.8, grade: { score: 90, color: 'green' }, source: 'recipe', recipeId: 'lib-pan-seared-salmon-in-butter' });
   }
+  // A recipe imported from an Instagram reel that only said the recipe out
+  // loud, so the "Written from the video" note shows in My recipes.
+  d.recipes = d.recipes || [];
+  if (!d.recipes.some((x) => x.id === 'demo-video-recipe')) {
+    d.recipes.unshift({
+      id: 'demo-video-recipe', builtIn: false, name: 'Hot honey salmon bites (sample)', prep: 'quick', minutes: 20, servings: 2, kcal: 520, p: 38, c: 22, f: 30, tags: ['high-protein', 'gluten-free'], equipment: ['Air fryer'],
+      ingredients: [
+        { qty: 1, unit: 'lb', item: 'salmon fillet', note: 'skin off, cut into 1-inch cubes', aisle: 'meat' },
+        { qty: 1, unit: 'tbsp', item: 'olive oil', note: '', aisle: 'spices' },
+        { qty: 1, unit: 'tsp', item: 'smoked paprika', note: '', aisle: 'spices' },
+        { qty: 0.5, unit: 'tsp', item: 'garlic powder', note: '', aisle: 'spices' },
+        { qty: 2, unit: 'tbsp', item: 'honey', note: '', aisle: 'pantry' },
+        { qty: 1, unit: 'tsp', item: 'hot sauce', note: 'amount not said in the video, start here', aisle: 'pantry' },
+      ],
+      steps: [
+        { text: 'Toss the salmon cubes with the oil, smoked paprika, garlic powder and a pinch of salt.', min: 0, label: 'Timer', heat: '', temp: '', done: '', tip: '', learn: null },
+        { text: 'Air fry in one layer.', min: 8, label: 'Air fry', heat: '', temp: '400°F', done: 'Edges are browned and the centers flake.', tip: '', learn: null },
+        { text: 'Stir the honey and hot sauce together, toss the hot bites in it and serve.', min: 0, label: 'Timer', heat: '', temp: '', done: '', tip: '', learn: null },
+      ],
+      order: [], keeps: '', source: { url: 'https://www.instagram.com/reel/sample/', kind: 'video', author: 'sample.kitchen' }, importedAt: new Date().toISOString(),
+    });
+  }
   // A small pantry that shows the matching and amounts: chicken thighs, rice, soy sauce and
   // broccoli cover most of the teriyaki prep bowls (salt, oil and water are
   // basics), eggs don't count as egg roll wrappers, and the leftover bowls
@@ -315,6 +337,7 @@ export function removeDemo(d) {
     d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
   }
   d.pantry = (d.pantry || []).filter(notDemo);
+  d.recipes = (d.recipes || []).filter(notDemo);
   for (const k of Object.keys(d.mealPlan || {})) {
     d.mealPlan[k] = d.mealPlan[k].filter(notDemo);
     if (!d.mealPlan[k].length) delete d.mealPlan[k];

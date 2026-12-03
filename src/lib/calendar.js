@@ -25,13 +25,17 @@ const MAX_EVENTS = 600;
 export const SOURCES = { google: 'Google', apple: 'iPhone' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT_VERSION = 3;
-export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 3. Read-only: it never changes your calendars or Strava.
+export const GOOGLE_SCRIPT_VERSION = 4;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 4. Read-only: it never changes your calendars or Strava.
 // 1. Calendar feed for APEX's Home screen.
 // 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
 //    so APEX can import a recipe from a link (those sites block apps from doing it).
 // 3. Strava: your runs and rides with pace, heart rate and map. Your Strava keys
 //    stay in this script's own storage in your Google account.
+// 4. Watches a recipe video (Instagram, YouTube, Facebook, TikTok) with Google's
+//    free Gemini AI, using the Gemini key you added in APEX, so recipes that are
+//    only shown or said in the video can be imported. The video is deleted from
+//    Gemini right after.
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.code && p.scope) return stravaConnected(p);
@@ -64,9 +68,16 @@ function doGet(e) {
       });
     });
   });
-  var text = JSON.stringify({ apex: 3, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 4, tz: tz, events: out.slice(0, 800) });
   if (text.length < 100000) cache.put(key, text, 300);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
+  if (body.watch) return json(watchVideo(String(body.watch), String(body.gk || '')));
+  return json({ apex: 4, error: 'unknown' });
 }
 
 function json(o) {
@@ -78,7 +89,7 @@ var POST_SITES = /^https:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|vm\.tiktok\
 var PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 function readPost(url) {
-  var out = { apex: 3, caption: '', author: '', title: '' };
+  var out = { apex: 4, caption: '', author: '', title: '' };
   if (!POST_SITES.test(url)) return out;
   try {
     var ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
@@ -127,6 +138,128 @@ function clean(s) {
     .slice(0, 8000);
 }
 
+// ---------- watching a recipe video (Gemini) ----------
+var GEMINI = 'https://generativelanguage.googleapis.com';
+// Video files only come from these sites' own video servers.
+var VIDEO_HOSTS = /^https:\/\/[\w.-]*(cdninstagram\.com|fbcdn\.net|tiktokcdn[\w-]*\.com|tiktokv\.com|tiktok\.com|akamaized\.net|byteoversea\.com|ibyteimg\.com)\//i;
+var WATCH_PROMPT = 'This is a cooking video from social media. Watch it and listen to it, and write down the full recipe as plain text. ' +
+  'Include: the dish name; servings if shown or said; every ingredient with the amount shown on screen or said out loud (write "amount not given" when there is none); ' +
+  'every step in order with times, temperatures, heat levels and what done looks like; and any tips. Use what is said, what is shown as text on screen and what you can see. ' +
+  'Do not invent amounts. If this is not a recipe, reply only: NOT A RECIPE';
+
+function watchVideo(url, key) {
+  var out = { apex: 4, transcript: '', caption: '', author: '' };
+  if (!POST_SITES.test(url)) { out.error = 'unsupported'; return out; }
+  if (!/^AIza[\w-]{30,}$/.test(key)) { out.error = 'nokey'; return out; }
+  var file = null;
+  try {
+    var part;
+    if (/youtube\.com|youtu\.be/i.test(url)) {
+      // Gemini can watch YouTube links itself.
+      part = { file_data: { file_uri: url } };
+    } else {
+      var v = findVideo(url, out);
+      if (!v) { out.error = 'novideo'; return out; }
+      var res = UrlFetchApp.fetch(v, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': PHONE, Referer: 'https://www.instagram.com/' } });
+      if (res.getResponseCode() >= 400) { out.error = 'novideo'; return out; }
+      var bytes = res.getBlob().getBytes();
+      if (bytes.length < 1000) { out.error = 'novideo'; return out; }
+      if (bytes.length > 45000000) { out.error = 'toolarge'; return out; }
+      file = upload(bytes, key, out);
+      if (!file) { out.error = out.error || 'upload'; return out; }
+      part = { file_data: { mime_type: 'video/mp4', file_uri: file.uri } };
+    }
+    out.transcript = askGemini(part, key, out);
+  } catch (err) {
+    out.error = out.error || String(err).slice(0, 200);
+  }
+  if (file) {
+    try { UrlFetchApp.fetch(GEMINI + '/v1beta/' + file.name + '?key=' + key, { method: 'delete', muteHttpExceptions: true }); } catch (x) {}
+  }
+  return out;
+}
+
+function unescapeUrl(u) {
+  for (var i = 0; i < 3; i++) u = u.replace(/\\u0026/g, '&').replace(/\\\//g, '/').replace(/\\\\/g, '\\').replace(/&amp;/g, '&');
+  return u.replace(/\\/g, '');
+}
+
+// The post's video file, plus its caption while we're there.
+function findVideo(url, out) {
+  var pages = [];
+  var ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
+  if (ig) {
+    var post = readPost(url);
+    out.caption = post.caption;
+    out.author = post.author;
+    pages.push('https://www.instagram.com/p/' + ig[1] + '/embed/captioned/', 'https://www.instagram.com/p/' + ig[1] + '/embed/', 'https://www.instagram.com/reel/' + ig[1] + '/');
+  } else {
+    var p0 = readPost(url);
+    out.caption = p0.caption;
+    pages.push(url);
+  }
+  var pats = [/video_url\\*"\s*:\s*\\*"([^"]+?)\\*"/, /<video[^>]+src="([^"]+)"/i, /property="og:video(?::secure_url)?"[^>]+content="([^"]+)"/i, /content="([^"]+)"[^>]+property="og:video/i, /playAddr\\*"\s*:\s*\\*"([^"]+?)\\*"/, /"playable_url(?:_quality_hd)?"\s*:\s*"([^"]+?)"/];
+  for (var i = 0; i < pages.length; i++) {
+    var html = get(pages[i]);
+    if (!html) continue;
+    for (var j = 0; j < pats.length; j++) {
+      var m = html.match(pats[j]);
+      if (m) {
+        var v = unescapeUrl(m[1]);
+        if (VIDEO_HOSTS.test(v)) return v;
+      }
+    }
+  }
+  return '';
+}
+
+function upload(bytes, key, out) {
+  var start = UrlFetchApp.fetch(GEMINI + '/upload/v1beta/files?key=' + key, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ file: { display_name: 'apex-recipe-video' } }),
+    headers: { 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'video/mp4' }
+  });
+  if (geminiError(start, out)) return null;
+  var h = start.getAllHeaders(), up = '';
+  for (var k in h) if (k.toLowerCase() === 'x-goog-upload-url') up = h[k];
+  if (!up) return null;
+  var done = UrlFetchApp.fetch(up, { method: 'post', contentType: 'video/mp4', payload: bytes, muteHttpExceptions: true, headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' } });
+  if (geminiError(done, out)) return null;
+  var f = JSON.parse(done.getContentText()).file;
+  for (var i = 0; i < 45 && f && f.state === 'PROCESSING'; i++) {
+    Utilities.sleep(2000);
+    f = JSON.parse(UrlFetchApp.fetch(GEMINI + '/v1beta/' + f.name + '?key=' + key, { muteHttpExceptions: true }).getContentText());
+  }
+  return f && f.state === 'ACTIVE' ? f : null;
+}
+
+function geminiError(res, out) {
+  var c = res.getResponseCode();
+  if (c < 400) return false;
+  var t = res.getContentText();
+  out.error = c === 429 ? 'busy' : /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(t) ? 'badkey' : 'gemini';
+  out.detail = t.slice(0, 300);
+  return true;
+}
+
+function askGemini(part, key, out) {
+  var prompt = WATCH_PROMPT + (out.caption ? '\n\nThe post caption, for context:\n' + out.caption : '');
+  var models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+  for (var i = 0; i < models.length; i++) {
+    var res = UrlFetchApp.fetch(GEMINI + '/v1beta/models/' + models[i] + ':generateContent?key=' + key, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ contents: [{ parts: [part, { text: prompt }] }] })
+    });
+    if (res.getResponseCode() === 404) continue;
+    if (geminiError(res, out)) return '';
+    var j = JSON.parse(res.getContentText());
+    var parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+    return parts.map(function (p) { return p.text || ''; }).join('\n').trim().slice(0, 12000);
+  }
+  out.error = 'gemini';
+  return '';
+}
+
 // ---------- Strava ----------
 var STRAVA = 'https://www.strava.com';
 
@@ -136,31 +269,31 @@ function strava(p) {
     if (p.strava === 'setup') {
       var id = String(p.id || '').replace(/\D/g, '');
       var secret = String(p.secret || '').trim();
-      if (!id || !/^[0-9a-f]{20,64}$/i.test(secret)) return { apex: 3, strava: stravaStatus(props), error: 'That Client ID or Client Secret doesn’t look right.' };
+      if (!id || !/^[0-9a-f]{20,64}$/i.test(secret)) return { apex: 4, strava: stravaStatus(props), error: 'That Client ID or Client Secret doesn’t look right.' };
       // Once connected, the keys can only be changed by someone who knows the old secret.
-      if (props.getProperty('STRAVA_REFRESH') && props.getProperty('STRAVA_SECRET') !== secret) return { apex: 3, strava: stravaStatus(props), error: 'Disconnect Strava first, then save new keys.' };
+      if (props.getProperty('STRAVA_REFRESH') && props.getProperty('STRAVA_SECRET') !== secret) return { apex: 4, strava: stravaStatus(props), error: 'Disconnect Strava first, then save new keys.' };
       props.setProperties({ STRAVA_ID: id, STRAVA_SECRET: secret });
-      return { apex: 3, strava: stravaStatus(props) };
+      return { apex: 4, strava: stravaStatus(props) };
     }
     if (p.strava === 'disconnect') {
       var tok = props.getProperty('STRAVA_ACCESS');
       if (tok) UrlFetchApp.fetch(STRAVA + '/oauth/deauthorize', { method: 'post', payload: { access_token: tok }, muteHttpExceptions: true });
       ['STRAVA_ACCESS', 'STRAVA_REFRESH', 'STRAVA_EXP', 'STRAVA_ATHLETE'].forEach(function (k) { props.deleteProperty(k); });
-      return { apex: 3, strava: stravaStatus(props) };
+      return { apex: 4, strava: stravaStatus(props) };
     }
     if (p.strava === 'activities') {
       var access = stravaToken(props);
-      if (!access) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava isn’t connected.' };
+      if (!access) return { apex: 4, strava: stravaStatus(props), activities: [], error: 'Strava isn’t connected.' };
       var after = Math.max(0, Number(p.after) || 0);
       var res = UrlFetchApp.fetch(STRAVA + '/api/v3/athlete/activities?per_page=60&after=' + after, { headers: { Authorization: 'Bearer ' + access }, muteHttpExceptions: true });
       var code = res.getResponseCode();
       if (code === 401) {
         props.deleteProperty('STRAVA_ACCESS');
         props.deleteProperty('STRAVA_REFRESH');
-        return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava asked to connect again.' };
+        return { apex: 4, strava: stravaStatus(props), activities: [], error: 'Strava asked to connect again.' };
       }
-      if (code === 429) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava is busy. APEX will try again soon.' };
-      if (code >= 400) return { apex: 3, strava: stravaStatus(props), activities: [], error: 'Strava said ' + code + '.' };
+      if (code === 429) return { apex: 4, strava: stravaStatus(props), activities: [], error: 'Strava is busy. APEX will try again soon.' };
+      if (code >= 400) return { apex: 4, strava: stravaStatus(props), activities: [], error: 'Strava said ' + code + '.' };
       var list = JSON.parse(res.getContentText()).map(function (a) {
         return {
           id: String(a.id), name: a.name, type: a.sport_type || a.type, start: a.start_date, moving: a.moving_time, elapsed: a.elapsed_time,
@@ -168,11 +301,11 @@ function strava(p) {
           speed: a.average_speed, kj: a.kilojoules || null, trainer: !!a.trainer, map: (a.map && a.map.summary_polyline) || ''
         };
       });
-      return { apex: 3, strava: stravaStatus(props), activities: list };
+      return { apex: 4, strava: stravaStatus(props), activities: list };
     }
-    return { apex: 3, strava: stravaStatus(props) };
+    return { apex: 4, strava: stravaStatus(props) };
   } catch (err) {
-    return { apex: 3, strava: stravaStatus(props), activities: [], error: String(err).slice(0, 200) };
+    return { apex: 4, strava: stravaStatus(props), activities: [], error: String(err).slice(0, 200) };
   }
 }
 

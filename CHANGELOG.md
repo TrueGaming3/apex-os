@@ -2,6 +2,22 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Recipes from Instagram videos
+**Added**
+- APEX can watch the video. When a reel's caption doesn't have the recipe, your Google helper script sends the video to Google's Gemini AI, which watches and listens and writes the recipe down (ingredients said out loud or shown on screen, steps, times). Claude then turns it into APEX steps. Works for Instagram, YouTube, Facebook and TikTok links. No screenshots.
+- Settings › API keys › Watch recipe videos: paste a free Gemini key (aistudio.google.com/apikey), with a Test button.
+- Recipes written from a video say so, and note that amounts the creator didn't say are estimates.
+- The import screen shows a "Watching the video" step (usually 30 to 90 seconds).
+- When it can't work, it says why: no Gemini key yet (with a button to set it up), the script needs updating, Instagram blocked Google's servers, Gemini busy, or the video isn't a recipe.
+- Demo data: a sample recipe imported from a reel.
+
+**Changed**
+- Google helper script is now version 4 (adds video watching). Settings › Calendar shows "Update your script". Your link stays the same.
+- A recipe's own size note ("about 8 oz each") wins over APEX's typical piece size.
+
+**Data (backward compatible)**
+- New `settings.geminiKey` (empty by default, left out of backups). Recipes may have `source.kind: 'video'`.
+
 ## 2026-12-03: Log a recipe portion, with your real amounts
 **Added**
 - Log on a recipe opens a portion sheet: pick how much you're eating (stepper, or ½, 1, 1½, 2) and the calories, protein, carbs and fat update live before you add it.
