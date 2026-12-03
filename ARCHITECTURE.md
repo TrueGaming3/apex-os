@@ -159,3 +159,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `fmtHave(qty, unit)` shows a typed amount as typed (1.67 lb, not 1¾ lb).
 - `stretch(pantryItem, ing, baseServings)` = what you have in the recipe's unit and how many servings it covers. RecipeSheet shows it on each pantry ingredient, plus "Cook what I have: N servings" (the smallest coverage among pantry ingredients with amounts).
 - `shopSkip(pantry, basics)(ing, need)` returns `{ qty }` when the pantry has some but not enough; `addIngredientsToGrocery` then adds only the shortfall (counted items round up).
+
+## Logging a recipe with a portion (`components/RecipeLog.jsx`)
+- Every Kitchen "Log" (recipe list +, swipe "Log it", recipe sheet Log) calls `openRecipeLog(recipe, made)`; `<RecipeLogSheet />` (mounted in `KitchenCard`) shows it. `made` = the recipe sheet's servings (the batch size).
+- "I'm eating" stepper and ½/1/1½/2 chips; `MacroTiles` show the portion's totals live.
+- "What went in": ingredients that move the macros (`nutritionOf` in `lib/portions.js`, per-ounce USDA averages for fish, meat, eggs, rice, pasta, potatoes, butter, oil, cheese, cream). Each takes the amount you actually used, in pieces, oz, lb, g or the recipe's own unit (`ingredientOz`, with `cupOz` for cups and spoons). `amountDelta` changes the batch macros; per serving = recipe + delta / made.
+- Logged as one food entry: per-serving macros, `qty` = servings eaten, `portion` "1½ servings" (+ ", your amounts" when changed), `source: 'recipe'`, `recipeId`.
+- Edit food (`FoodEntrySheet` in `components/food.jsx`) shows the total for the servings live, and a recipe's portion text follows the servings.
+- `servingText(q)` lives in `lib/kitchen.js`.
