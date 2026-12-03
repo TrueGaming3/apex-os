@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useUI } from '../state/ui.jsx';
 import { Dices } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { Button, Segmented, toast } from '../components/ui.jsx';
@@ -8,7 +9,6 @@ import { QuitCard } from './today/QuitCard.jsx';
 import { RoutinesCard } from './today/RoutinesCard.jsx';
 import { CheckinCard } from './today/CheckinCard.jsx';
 import { ReadinessCard } from './today/ReadinessCard.jsx';
-import { PlanCard } from './today/PlanCard.jsx';
 import { FastingCard } from './food/Fasting.jsx';
 import { KitchenCard, GroceryCard } from './horizons/Kitchen.jsx';
 import { PantryCard, openRecipe } from './horizons/Pantry.jsx';
@@ -17,12 +17,13 @@ import { GoalBoard } from './horizons/HorizonsTab.jsx';
 import { WeekGoalCard, LiftGoalsCard, RecapCard, RunPlanCard, RunsCard, MeasureCard } from './train/Fitness.jsx';
 import { SavedWorkoutsCard } from './train/SavedWorkouts.jsx';
 import { WorkoutScreen, RecoveryCard, ProgressCard, HistoryCard, LibraryCard } from './train/TrainTab.jsx';
-import { UpcomingCard, InboxCard, ReviewCard } from './plan/Plan.jsx';
+import { InboxCard, ReviewCard } from './plan/Plan.jsx';
+import { AgendaView } from './life/Agenda.jsx';
 import { CalmCard, SleepCard, SoundsCard } from './mind/Calm.jsx';
 import { OnThisDayCard, PromptsCard } from './mind/Journal.jsx';
 import { UpkeepCard } from './life/Upkeep.jsx';
 import { MedsCard } from './life/Meds.jsx';
-import { DatesCard, PeopleCard } from './life/People.jsx';
+import { BirthdaysCard, DatesCard, PeopleCard } from './life/People.jsx';
 import { ListsCard, NotesCard } from './life/Lists.jsx';
 import { BooksCard } from './life/Books.jsx';
 import { myRecipes } from '../lib/recipes.js';
@@ -30,9 +31,14 @@ import { basicsOf, recipeCoverage, usablePantry } from '../lib/pantry.js';
 
 // Two or three short views on one screen instead of one long scroll.
 // Each view is [key, label, Card, on].
+// A link can open a screen on one of its views (go(cat, sub, view)).
 function Views({ label, views }) {
   const on = views.filter((v) => v[3] !== false);
-  const [v, setV] = useState(null);
+  const { nav } = useUI();
+  const [v, setV] = useState(nav.view);
+  useEffect(() => {
+    if (nav.view && on.some((x) => x[0] === nav.view)) setV(nav.view);
+  }, [nav.stamp]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = on.find((x) => x[0] === v) || on[0];
   if (!cur) return null;
   const Body = cur[2];
@@ -123,26 +129,20 @@ export function Screen({ cat, sub }) {
       );
     case 'mind.sleep':
       return <SleepCard />;
-    case 'plan.today':
-      return <PlanCard />;
-    case 'plan.upcoming':
-      return <UpcomingCard />;
-    case 'plan.inbox':
-      return <InboxCard />;
-    case 'plan.goals':
-      return <GoalBoard />;
-    case 'plan.review':
-      return <ReviewCard />;
+    // Plan and Life are one tab. Agenda = what used to be Today and Next, plus
+    // your calendar and birthdays; Inbox sits beside it.
+    case 'life.agenda':
+      return <Views label="Agenda" views={[['agenda', 'Agenda', AgendaView], ['inbox', `Inbox${state.inbox.length ? ` (${state.inbox.length})` : ''}`, InboxCard, m.inboxCapture]]} />;
+    case 'life.goals':
+      return <Views label="Goals" views={[['goals', 'Goals', GoalBoard, m.horizonGoals], ['review', 'Weekly review', ReviewCard, m.existAndGamification]]} />;
+    case 'life.people':
+      return <Views label="People" views={[['people', 'People', PeopleCard], ['birthdays', 'Birthdays', BirthdaysCard], ['dates', 'Dates', DatesCard]]} />;
     case 'life.upkeep':
       return <UpkeepCard />;
     case 'life.meds':
       return <MedsCard />;
-    case 'life.people':
-      return <Views label="People" views={[['people', 'People', PeopleCard], ['dates', 'Dates', DatesCard]]} />;
     case 'life.lists':
-      return <Views label="Lists" views={[['lists', 'Checklists', ListsCard], ['notes', 'Notes', NotesCard]]} />;
-    case 'life.books':
-      return <BooksCard />;
+      return <Views label="Lists" views={[['lists', 'Checklists', ListsCard, m.listsNotes], ['notes', 'Notes', NotesCard, m.listsNotes], ['books', 'Books', BooksCard, m.readingLog]]} />;
     default:
       return null;
   }

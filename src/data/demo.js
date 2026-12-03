@@ -7,6 +7,8 @@ import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 import { makePantryItem } from '../lib/pantry.js';
+import * as CAL from '../lib/calendar.js';
+const { storeEvents } = CAL;
 
 const r = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.round(r(a, b));
@@ -208,6 +210,7 @@ export function loadDemo(d) {
   }
   addKitchenDemo(d, today, tag);
   addSavedDemo(d, tag);
+  addAgendaDemo(d, today, tag);
   d.meta.demo = tag;
   return d;
 }
@@ -296,6 +299,44 @@ function addSavedDemo(d, tag) {
   d.favRecipes = [...tag.favRecipes, ...(d.favRecipes || [])];
 }
 
+// Life › Agenda and People › Birthdays: a few sample calendar events (one is a
+// duplicate of a task, so it's hidden), tasks for the coming days, an inbox
+// thought, dates, and two birthdays that come in from the sample "Birthdays"
+// calendar the same way Google or iPhone birthdays do.
+function addAgendaDemo(d, today, tag) {
+  const at = new Date().toISOString();
+  const task = (id, title, date, extra = {}) => {
+    if (!d.tasks.some((t) => t.id === id)) d.tasks.push({ id, title, date, time: null, priority: false, goalId: null, milestoneId: null, done: false, doneAt: null, createdAt: at, steps: [], ...extra });
+  };
+  task('demo-tu1', 'Pick up dry cleaning', addDays(today, 1), { minutes: 15 });
+  task('demo-tu2', 'Dentist', addDays(today, 3), { time: '14:00', minutes: 60 });
+  task('demo-tu3', 'Meal prep: chicken and rice bowls', addDays(today, 4), { minutes: 90, area: 'food' });
+  task('demo-tu4', 'Fix the garage shelf', null);
+  if (!d.inbox.some((x) => x.id === 'demo-in1')) d.inbox.unshift({ id: 'demo-in1', text: 'look into a new running watch', at });
+  if (!d.people.some((p) => p.id === 'demo-pe1')) d.people.push({ id: 'demo-pe1', createdAt: at, name: 'Jamie (sample)', everyDays: 14, birthday: `1994${addDays(today, 6).slice(4)}`, birthYearKnown: true, notes: 'Loves hiking', gifts: 'Trail running socks', lastContact: addDays(today, -16) });
+  if (!d.dates.some((x) => x.id === 'demo-dt1')) {
+    d.dates.push({ id: 'demo-dt1', title: 'Trip to Denver (sample)', date: addDays(today, 12), kind: 'countdown', yearly: false, notes: '' });
+    d.dates.push({ id: 'demo-dt2', title: 'Car registration (sample)', date: addDays(today, 40), kind: 'renewal', yearly: true, notes: '' });
+  }
+  const ev = (id, title, day, time, end, cal = 'Sample calendar', where = '') => {
+    const k = addDays(today, day);
+    return { id: `demo-${id}`, title, start: time ? new Date(`${k}T${time}:00`).toISOString() : k, end: time ? new Date(`${k}T${end}:00`).toISOString() : addDays(k, 1), allDay: !time, cal, where, demo: true };
+  };
+  const raw = [
+    ev('e1', 'Team standup', 0, '09:30', '10:00', 'Work'),
+    ev('e2', 'Lunch with Alex', 0, '12:30', '13:30', 'Sample calendar', 'Cafe Rio'),
+    ev('e3', 'Haircut', 1, '17:00', '17:30'),
+    ev('e4', 'Dentist appointment', 3, '14:00', '15:00'),
+    ev('e5', 'Alex Rivera’s 30th Birthday', 4, null, null, 'Birthdays'),
+    ev('e6', 'Taylor Brooks', 9, null, null, 'Birthdays'),
+    ev('e7', 'Soccer game', 5, '18:30', '20:00', 'Family', 'City park'),
+  ];
+  const { normalizeEvent } = CAL;
+  const before = new Set(Object.keys(d.calendar.bdaySeen || {}));
+  storeEvents(d, 'demo', raw.map((x) => normalizeEvent(x, 'demo')).filter(Boolean), today);
+  tag.bdaySeen = Object.keys(d.calendar.bdaySeen || {}).filter((k) => !before.has(k));
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) if (d.days[k]?.demo) delete d.days[k];
@@ -342,6 +383,14 @@ export function removeDemo(d) {
   for (const k of Object.keys(d.mealPlan || {})) {
     d.mealPlan[k] = d.mealPlan[k].filter(notDemo);
     if (!d.mealPlan[k].length) delete d.mealPlan[k];
+  }
+  d.people = (d.people || []).filter(notDemo);
+  d.dates = (d.dates || []).filter(notDemo);
+  d.inbox = (d.inbox || []).filter(notDemo);
+  if (d.calendar) {
+    d.calendar.events = (d.calendar.events || []).filter((e) => e.source !== 'demo');
+    if (d.calendar.sources) delete d.calendar.sources.demo;
+    for (const k of d.meta.demo?.bdaySeen || []) delete d.calendar.bdaySeen?.[k];
   }
   d.meta.demo = null;
   return d;

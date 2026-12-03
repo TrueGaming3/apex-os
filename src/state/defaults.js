@@ -29,7 +29,7 @@ export const MODULES = [
   { key: 'fastingTimer', label: 'Fasting timer', desc: 'Start and end a fast, see your history' },
   { key: 'runCoach', label: 'Running & goals', desc: 'Run plans with a voice coach, run records, weekly goal streak, shoes, measurements, photos' },
   { key: 'alcoholTracker', label: 'Alcohol', desc: 'Drinks as their own section in Calories: scan or tap to log, standard drinks and a weekly limit' },
-  { key: 'calendarSync', label: 'Calendar', desc: 'Google and iPhone Calendar events on Home, without duplicates' },
+  { key: 'calendarSync', label: 'Calendar', desc: 'Google and iPhone Calendar events on Home and in Life › Agenda, birthdays into People, without duplicates' },
 ];
 
 export const FACTORS = ['Great Sleep', 'Stressed', 'Sore', 'Locked In', 'Social', 'Solo', 'High Energy'];
@@ -240,7 +240,10 @@ export const defaultState = () => {
     // of backups); events: a mirror of imported events, replaced on each sync per source;
     // sources: { google|apple: { lastSync, lastTry, count, error } }; keep: event keys marked
     // "not a duplicate" (value: the event's date); apple: iPhone Calendar shortcut set up.
-    calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {} },
+    // birthdays: add calendar birthdays to People (lib/birthdays.js); bdaySeen: "name|MM-DD"
+    // → day first seen, so a deleted one isn't added again; bdayLast: { at, names, count };
+    // bdayScanAt: last 12-month birthday scan (script v5).
+    calendar: { googleUrl: '', apple: false, events: [], sources: {}, keep: {}, birthdays: true, bdaySeen: {}, bdayLast: null, bdayScanAt: null },
     // Strava (lib/strava.js): runs and rides come in through the Google script above.
     strava: { clientId: '', connected: false, athlete: '', lastSync: null, lastTry: null, error: null, count: 0 },
     // Last Health app export import (components/HealthImport.jsx): { lastAt, found, newest }.

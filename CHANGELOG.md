@@ -2,6 +2,25 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-03: Plan and Life are one tab, with your calendar and birthdays
+**Changed**
+- Plan and Life are now one tab, **Life**, with 6 screens: Agenda, Goals, People, Upkeep, Meds and Lists. The bottom bar has one fewer category.
+- **Agenda** replaces Plan › Today and Plan › Next. Today is at the top (top 3, list or timeline, gentle guide), then the next 14 days, later tasks and Someday, all on one screen. Inbox sits beside it as a second view.
+- Your Google and iPhone Calendar events show in the Agenda: today's under "On your calendar" and on the timeline, and the next 14 days day by day. Birthdays and dates show there too. Duplicates (a task and the same event, a birthday you already have) still show only once. The calendar button on the Today card opens sync and hidden duplicates.
+- Goals has Goals and Weekly review. People has People, Birthdays and Dates. Lists has Checklists, Notes and Books.
+- Plan › Today and Next each had a quick-add box; there is one now (dates like "dentist Friday 2pm" still go to the right day).
+- "Unfinished from before" lists those tasks right on Today (it used to only be in Next), with the same "Move all to today" button.
+- Old links and the "last screen" memory go to the new place (Plan › Inbox opens Agenda › Inbox, Life › Books opens Lists › Books).
+
+**Added**
+- Birthdays from your calendars go into People › Birthdays on their own: "Sam's birthday", "Mom bday", Google's contact birthdays, or anything in a calendar called Birthdays. An age in the title ("Alex's 30th Birthday") sets the birth year. Nothing is doubled: a person who already has that birthday is skipped, a person with no birthday gets it filled in, a birthday you typed is never changed, and one you delete stays deleted. Switch: Settings › Calendar › Add birthdays to People.
+- Google script version 5 (optional update): brings every birthday for the next 12 months at once. Without it, birthdays still come in on their own about 6 weeks before each one.
+- People › Birthdays: everyone's birthday, next one first, with a calendar mark on ones that came from your calendar.
+- Demo data: sample calendar events (one hidden as a duplicate of a task), tasks for the coming days, an inbox thought, dates, and two birthdays that arrive from a sample Birthdays calendar.
+
+**Removed (merged, nothing lost)**
+- Plan tab (its screens are in Life). Plan › Next screen (now the "Coming up" part of Agenda). The second quick-add box. No saved data was changed or removed.
+
 ## 2026-12-03: Gemini keys in any format
 **Fixed**
 - APEX only accepted Gemini keys starting with "AIza", but Google also hands out keys in other formats. Any whole key now works, in the app and in the Google script (still version 4). The key is now sent in a header instead of the web address.

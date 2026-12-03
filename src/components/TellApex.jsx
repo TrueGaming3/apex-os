@@ -15,7 +15,7 @@ const KIND = {
   water: [GlassWater, '#64D2FF', 'Water'],
   stat: [Scale, '#30D158', 'Body'],
   workout: [Dumbbell, '#30D158', 'Train'],
-  task: [ListTodo, '#FF9F0A', 'Plan'],
+  task: [ListTodo, '#FF9F0A', 'Agenda'],
   grocery: [ShoppingBasket, '#FF9F0A', 'Groceries'],
   habit: [CircleCheck, '#BF5AF2', 'Habit'],
   note: [NotebookPen, '#FFD60A', 'Note'],
