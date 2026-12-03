@@ -9,6 +9,7 @@ import { ClipboardPaste, Repeat, Trash2 } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { Button, Sheet, NumInput, Chip, Field, TextInput, DateInput, Select, toast, confirmAsk, cx } from './ui.jsx';
 import { haptic } from './gestures.jsx';
+import { RouteMap } from './Strava.jsx';
 import { CARDIO_KINDS, WORKOUT_SHORTCUT_NAME, parseHealth, applyHealth, countNewWorkouts, absorbWatchDay } from '../lib/health.js';
 import { cardioSessions, fitnessData, fmtDuration, fmtPace, makeRunWorkout, newRunRecords, parseClock, solveRun, RUN_IDS } from '../lib/fitness.js';
 import { EFFORT_WORDS, DETAIL } from '../lib/muscles.js';
@@ -164,7 +165,7 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
         if (i < 0) return;
         const old = d.workouts[i];
         // Keep the id and any plan link; a fixed Watch entry becomes yours, so syncs leave it alone.
-        saved = { ...fresh, id: old.id, planSession: old.planSession || null, title: old.planSession ? old.title : fresh.title, source: 'manual', healthId: old.healthId || null, healthWindow: false, kindGuessed: false };
+        saved = { ...old, ...fresh, id: old.id, planSession: old.planSession || null, title: old.planSession ? old.title : fresh.title, source: 'manual', healthId: old.healthId || null, healthWindow: false, kindGuessed: false };
         d.workouts[i] = saved;
       } else d.workouts.push(fresh);
       absorbWatchDay(d, saved);
@@ -212,6 +213,17 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
             </Chip>
           ))}
         </div>
+
+        {editing && (editing.polyline || editing.maxHr || editing.climbFt) && (
+          <div className="flex items-center gap-3 rounded-2xl bg-pill p-3">
+            {editing.polyline && <RouteMap polyline={editing.polyline} size={96} className="shrink-0 rounded-xl bg-black/30" />}
+            <div className="min-w-0 flex-1 text-foot text-label2">
+              {editing.stravaId && <p className="font-semibold text-white">From Strava</p>}
+              {editing.maxHr && <p>Max heart rate {editing.maxHr} bpm</p>}
+              {editing.climbFt != null && <p>Climb {editing.climbFt} ft</p>}
+            </div>
+          </div>
+        )}
 
         {last && !editing && (
           <button type="button" onClick={repeatLast} className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl bg-pill px-3.5 text-left text-foot active:scale-[0.98]">

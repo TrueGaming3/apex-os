@@ -298,7 +298,7 @@ export function CalendarSheet({ open, onClose }) {
 
 // ---------- Settings › Calendar ----------
 
-function Steps({ items }) {
+export function Steps({ items }) {
   return (
     <ol className="space-y-3">
       {items.map(({ text, copy }, i) => (
@@ -320,7 +320,7 @@ function Steps({ items }) {
   );
 }
 
-function CopyScript() {
+export function CopyScript() {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
@@ -346,12 +346,12 @@ function CopyScript() {
 
 // Older scripts only read the calendar. Version 2 also reads the caption of an
 // Instagram, TikTok, YouTube or Facebook post for recipe imports. Same URL after updating.
-function UpdateScript() {
+export function UpdateScript({ title = 'Update your Google script', body = 'The new version adds Strava (your runs with pace, heart rate and map) and recipe imports from Instagram. About 2 minutes, once, on your computer. Your link stays the same.', after = 'Sync now' }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mb-3 rounded-2xl bg-signal/10 p-3">
-      <p className="text-foot font-semibold">Update your script to import recipes from Instagram</p>
-      <p className="mt-0.5 text-foot text-label2">Instagram blocks apps from reading posts. The new script reads the caption from Google&rsquo;s side. About 2 minutes, once, on your computer. Your link stays the same.</p>
+      <p className="text-foot font-semibold">{title}</p>
+      <p className="mt-0.5 text-foot text-label2">{body}</p>
       {open ? (
         <div className="mt-3 space-y-3">
           <Steps
@@ -359,8 +359,8 @@ function UpdateScript() {
               { text: <>Open <T>script.google.com</T> and click your APEX project.</>, copy: ['script.google.com'] },
               { text: <>Select everything in the editor and delete it. Paste the new script (copy it below) and click the save icon.</> },
               { text: <>Click <T>Deploy</T> › <T>Manage deployments</T>. Click the pencil, set <T>Version</T> to <T>New version</T>, and click <T>Deploy</T>.</> },
-              { text: <>Google asks to allow access again, because the script can now read public web pages. Click <T>Authorize access</T>, then <T>Advanced</T> › <T>Go to project</T> › <T>Allow</T>.</> },
-              { text: <>Come back here and tap <T>Sync now</T>. This note goes away when the new script answers.</> },
+              { text: <>If Google asks to allow access again, click <T>Authorize access</T>, then <T>Advanced</T> › <T>Go to project</T> › <T>Allow</T>.</> },
+              { text: <>Come back here and tap <T>{after}</T>. This note goes away when the new script answers.</> },
             ]}
           />
           <CopyScript />

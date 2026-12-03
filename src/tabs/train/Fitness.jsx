@@ -9,6 +9,7 @@ import { SwipeRow, withUndo, haptic } from '../../components/gestures.jsx';
 import { LineChart } from '../../components/charts.jsx';
 import { LibrarySheet } from './Library.jsx';
 import { RunLogSheet } from '../../components/RunLog.jsx';
+import { RouteMap } from '../../components/Strava.jsx';
 import { getExercise } from '../../data/exercises.js';
 import { idbGetKey, idbSetKey, idbDeleteKey } from '../../state/persist.js';
 import { compressImage } from '../../lib/image.js';
@@ -299,7 +300,7 @@ export function RunsCard() {
   return (
     <>
       <Card>
-        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Runs you log, plan runs and Apple Watch imports. Tap one to edit" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
+        <CardHeader icon={Footprints} tone="text-vital" title="Runs" sub="Strava, plan runs and runs you log. Tap one to see or edit it" action={<IconBtn icon={Plus} label="Log a run" onClick={() => setLogging(true)} />} />
         <div className="flex items-center gap-4">
           <Ring value={miles / (f.mileGoal || 1)} size={96} stroke={10} color="#30D158" label={`${miles.toFixed(1)} of ${f.mileGoal} miles this week`}>
             <div>
@@ -322,16 +323,18 @@ export function RunsCard() {
           </p>
         ))}
         {list.length === 0 ? (
-          <Empty icon={Footprints} title="No runs yet" text="Log a run in a few taps (distance and time, or pace), or start a plan run." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
+          <Empty icon={Footprints} title="No runs yet" text="Connect Strava (Settings › Strava) and your Watch runs come in with pace, heart rate and map. Or log one in a few taps." action={<Button variant="primary" icon={Plus} onClick={() => setLogging(true)}>Log a run</Button>} />
         ) : (
           <ul className="mt-3 space-y-1.5">
             {list.slice(0, 6).map((r) => (
               <SwipeRow key={r.w.id + r.exId} title={r.name} onDelete={async () => (await confirmAsk({ title: 'Delete this run?', message: 'It comes out of your history, miles and records.', confirm: 'Delete run', danger: true })) && withUndo(updateMasterState, 'Run deleted', (d) => void (d.workouts = d.workouts.filter((x) => x.id !== r.w.id)))}>
-                <button type="button" onClick={() => setEditId(r.w.id)} aria-label={`Edit ${r.name}, ${relDay(r.date)}`} className="flex w-full items-center gap-3 rounded-2xl bg-pill px-3 py-2 text-left active:scale-[0.99]">
+                <button type="button" onClick={() => setEditId(r.w.id)} aria-label={`Edit ${r.w.planSession || r.w.stravaId ? r.w.title : r.name}, ${relDay(r.date)}`} className="flex w-full items-center gap-3 rounded-2xl bg-pill px-3 py-2 text-left active:scale-[0.99]">
+                  {r.w.polyline && <RouteMap polyline={r.w.polyline} size={40} className="shrink-0 rounded-lg bg-black/30" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sub font-semibold">
-                      {r.w.planSession ? r.w.title : r.name}
+                      {r.w.planSession || r.w.stravaId ? r.w.title : r.name}
                       {r.w.source === 'health' && <span className="ml-1.5 text-cap font-normal text-label3"> Watch</span>}
+                      {r.w.stravaId && <span className="ml-1.5 text-cap font-semibold text-[#FC4C02]"> Strava</span>}
                     </p>
                     <p className="font-round text-cap tabular-nums text-label2">
                       {relDay(r.date)} · {r.miles ? `${r.miles.toFixed(2)} mi · ` : ''}

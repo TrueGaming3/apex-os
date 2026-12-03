@@ -57,7 +57,7 @@ export function EffortHost() {
               <div className="min-w-0 flex-1">
                 <p className="text-cap text-label2">
                   {relDay(dateKey(new Date(w.endedAt)))}
-                  {w.source === 'health' ? ' · from Apple Watch' : ''}
+                  {w.source === 'health' ? ' · from Apple Watch' : w.stravaId ? ' · from Strava' : ''}
                 </p>
                 <p className="text-headline">How hard was that {s.label.replace(/^\S+\s/, '')}?</p>
               </div>
