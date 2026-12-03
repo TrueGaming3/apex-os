@@ -1,5 +1,5 @@
 // The map of the app: categories in the bottom bar, each with short screens.
-import { Footprints, House, Utensils, Dumbbell, Brain, CalendarCheck, Wrench, Flame, ChefHat, Package, ShoppingBasket, CalendarDays, Play, Activity, Trophy, History, Library, Repeat, Timer, Smile, Wind, Moon, CalendarRange, Mountain, Pill, Users, ListChecks } from 'lucide-react';
+import { Footprints, House, Utensils, Dumbbell, Brain, CalendarCheck, Wrench, Flame, ChefHat, Package, ShoppingBasket, CalendarDays, Play, Activity, Trophy, History, Repeat, Timer, Smile, Wind, Moon, CalendarRange, Mountain, Pill, Users, ListChecks } from 'lucide-react';
 
 const s = (key, label, icon, on, title = label) => ({ key, label, icon, title, on });
 const food = (m) => m.macrosAndMFP;
@@ -30,7 +30,6 @@ export const CATEGORIES = [
       s('run', 'Run', Footprints, (m) => m.runCoach, 'Running'),
       s('progress', 'Progress', Trophy, (m) => m.fitbodWorkouts || m.runCoach),
       s('history', 'History', History, train),
-      s('library', 'Library', Library, train),
     ],
   },
   {

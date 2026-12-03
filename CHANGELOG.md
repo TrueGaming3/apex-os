@@ -21,6 +21,14 @@ Newest first. Dates are when the change was made.
 **Removed (merged, nothing lost)**
 - Plan tab (its screens are in Life). Plan › Next screen (now the "Coming up" part of Agenda). The second quick-add box. No saved data was changed or removed.
 
+## 2026-12-03: Train's Library tab folded into Workout
+**Changed**
+- Train no longer has a separate Library tab. The exercise library is now a button at the top of Train › Workout, under the gym picker, and it's there during a workout too. My workouts was already on Workout.
+- Nothing was removed: the library, exercise pages, favorites, exclusions and custom exercises all work the same.
+
+**Data (backward compatible)**
+- No data changes. If the app was last left on the old Library tab, it opens on Workout.
+
 ## 2026-12-03: Gemini keys in any format
 **Fixed**
 - APEX only accepted Gemini keys starting with "AIza", but Google also hands out keys in other formats. Any whole key now works, in the app and in the Google script (still version 4). The key is now sent in a header instead of the web address.
