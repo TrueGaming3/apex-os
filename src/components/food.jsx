@@ -10,6 +10,7 @@ import { endFastOnFood } from '../lib/autopilot.js';
 import { makeDrink, stdDrinks, estimateKcal, fmtDrinks } from '../lib/alcohol.js';
 import { favRecipes, setFavRecipe } from '../lib/saved.js';
 import { useLibrary } from '../lib/recipes.js';
+import { servingText } from '../lib/kitchen.js';
 
 // React may run an update twice; only announce an ended fast once.
 let fastToastFor = null;
@@ -95,7 +96,20 @@ export function FoodEntrySheet({ open, onClose, item }) {
             <NumInput value={f.f} onChange={(v) => setF({ ...f, f: v })} suffix="g" placeholder="0" />
           </Field>
         </div>
-        <QtyStepper value={f.qty} onChange={(q) => setF({ ...f, qty: q })} />
+        <QtyStepper
+          value={f.qty}
+          onChange={(q) =>
+            // A recipe's portion text follows the servings ("1½ servings").
+            setF({ ...f, qty: q, portion: isServingPortion(f) ? `${servingText(q)}${((f.portion || '').match(/,.*$/) || [''])[0]}` : f.portion })
+          }
+        />
+        {(f.qty || 1) !== 1 && (
+          <p className="rounded-2xl bg-pill px-4 py-2.5 font-round text-foot tabular-nums text-label2" aria-live="polite">
+            <span className="font-semibold text-white">Total for {fmt(f.qty, 2)}: </span>
+            {fmt((f.kcal || 0) * f.qty)} kcal  P {fmt((f.p || 0) * f.qty)}  C {fmt((f.c || 0) * f.qty)}  F {fmt((f.f || 0) * f.qty)}
+            <span className="block text-cap text-label3">The numbers above are for 1 serving.</span>
+          </p>
+        )}
         {!item?.id && (
           <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
             <span className="text-body">Save as a 1-tap favorite</span>
@@ -106,6 +120,9 @@ export function FoodEntrySheet({ open, onClose, item }) {
     </Sheet>
   );
 }
+
+// Portions written as servings ("1 serving", "1½ servings") or recipe logs.
+const isServingPortion = (f) => f.source === 'recipe' || /^[\d.¼½¾]+\s*servings?(,.*)?$/.test((f.portion || '').trim());
 
 export function QtyStepper({ value = 1, onChange, label = 'Servings', by = 0.25 }) {
   const step = (d) => onChange(Math.max(by, Math.round(((value || 1) + d) * 4) / 4));
@@ -448,7 +465,7 @@ function IngredientResult({ result, onClose, onAgain }) {
 
 // One serving of a recipe into today's log (Kitchen, favorites, recipe sheet).
 export function logRecipeServing(updateMasterState, r) {
-  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe' }]));
+  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe', recipeId: r.id }]));
   toast(`Logged a serving of ${r.name}`, { action: { label: 'Recipe', onClick: () => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id: r.id } })) } });
 }
 

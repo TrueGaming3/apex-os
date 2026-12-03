@@ -166,5 +166,12 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `startSaved(state, update, t)` is the only way to start one: it confirms before replacing an active workout and toasts any exercises `missingAtGym`.
 - `SavedWorkoutHost` (mounted in `App.jsx`) is the editor sheet. Open it with `openSaveWorkout(draft)` (event `apex-save-workout`); if the draft's id isn't in `templates`, Save adds it. `draftFrom(name, items)` builds a new draft. Used by the builder, `FinishSheet` (which instead updates the template a workout came from) and History.
 - Favorite meals are recipe ids in `state.favRecipes`, newest first. `setFavRecipe(d, r, on)` (also saves a library recipe to `savedLibrary`), `isFavRecipe`, and `favRecipes(state)` (resolved with `findRecipe`, dropping missing, eating-out and hidden starter recipes). Deleting or removing a recipe from the Kitchen list also unfavorites it.
-- `logRecipeServing(update, r)` in `components/food.jsx` logs one serving (Kitchen, recipe sheet and the Fuel chips all use it). `FavoriteChips` shows favorite meals first, then quick foods (`state.favorites`, unchanged).
+- `logRecipeServing(update, r)` in `components/food.jsx` logs one serving in one tap (the Fuel favorite chips). Kitchen's Log buttons, including Favorite meals, open the portion sheet (`openRecipeLog`) instead. `FavoriteChips` shows favorite meals first, then quick foods (`state.favorites`, unchanged).
 
+## Logging a recipe with a portion (`components/RecipeLog.jsx`)
+- Every Kitchen "Log" (recipe list +, swipe "Log it", recipe sheet Log) calls `openRecipeLog(recipe, made)`; `<RecipeLogSheet />` (mounted in `KitchenCard`) shows it. `made` = the recipe sheet's servings (the batch size).
+- "I'm eating" stepper and ½/1/1½/2 chips; `MacroTiles` show the portion's totals live.
+- "What went in": ingredients that move the macros (`nutritionOf` in `lib/portions.js`, per-ounce USDA averages for fish, meat, eggs, rice, pasta, potatoes, butter, oil, cheese, cream). Each takes the amount you actually used, in pieces, oz, lb, g or the recipe's own unit (`ingredientOz`, with `cupOz` for cups and spoons). `amountDelta` changes the batch macros; per serving = recipe + delta / made.
+- Logged as one food entry: per-serving macros, `qty` = servings eaten, `portion` "1½ servings" (+ ", your amounts" when changed), `source: 'recipe'`, `recipeId`.
+- Edit food (`FoodEntrySheet` in `components/food.jsx`) shows the total for the servings live, and a recipe's portion text follows the servings.
+- `servingText(q)` lives in `lib/kitchen.js`.

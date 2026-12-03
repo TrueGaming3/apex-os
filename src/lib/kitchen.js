@@ -109,6 +109,15 @@ export function scaleIngredient(ing, factor) {
 
 // ---------- recipe helpers ----------
 
+// 1 -> "1 serving", 1.5 -> "1½ servings", 0.25 -> "¼ serving".
+const Q_GLYPH = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+export function servingText(q = 1) {
+  const whole = Math.floor(q);
+  const part = Math.round((q - whole) * 100) / 100;
+  const num = `${whole || ''}${part ? Q_GLYPH[part] || `.${String(part).slice(2)}` : ''}` || '0';
+  return `${num} ${q > 1 ? 'servings' : 'serving'}`;
+}
+
 export const isOut = (r) => r.prep === 'out';
 
 export function ovenTemp(r) {

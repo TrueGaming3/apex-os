@@ -217,15 +217,24 @@ const healthBlocks = [
       { text: <>Tap <T>Search Actions</T> at the bottom, paste this, and tap the result:</>, copy: ['Find Health Samples'] },
       { text: <>In the new action, tap <T>Type</T> and choose <T>Steps</T>.</> },
       { text: <>Tap <T>Add Filter</T>. Make the new line read <T>Start Date is today</T> by tapping each blue word.</> },
+      { text: <>Tap <T>Show More</T> and set <T>Group By</T> to <T>Day</T>. This matters: without it, steps counted by both your iPhone and your Apple Watch are added twice.</> },
       { text: <>Search for this action and tap it, then tap <T>Average</T> and change it to <T>Sum</T>:</>, copy: ['Calculate Statistics'] },
       { text: <>Search for this action and tap it, then tap <T>Variable Name</T> and paste the second one:</>, copy: ['Set Variable', 'Steps'] },
+    ],
+  },
+  {
+    title: 'Yesterday’s steps',
+    note: 'Readiness looks at yesterday’s whole day. Without this, a morning sync only knows yesterday’s steps up to the last time you synced.',
+    steps: [
+      { text: <>Add <T>Find Health Samples</T>, type <T>Steps</T>, filter <T>Start Date is yesterday</T>, and under <T>Show More</T> set <T>Group By</T> to <T>Day</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Add <T>Calculate Statistics</T> set to <T>Sum</T>, then <T>Set Variable</T> named:</>, copy: ['StepsY'] },
     ],
   },
   {
     title: 'Active calories',
     steps: [
       { text: <>Add <T>Find Health Samples</T> again. Tap <T>Type</T> and choose <T>Active Energy</T>.</>, copy: ['Find Health Samples'] },
-      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is today</T>.</> },
+      { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is today</T>. Under <T>Show More</T>, set <T>Group By</T> to <T>Day</T>.</> },
       { text: <>Add <T>Calculate Statistics</T> and change <T>Average</T> to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
       { text: <>Add <T>Set Variable</T> and name it:</>, copy: ['Active'] },
     ],
@@ -420,10 +429,10 @@ export function HealthCard() {
                 {
                   text: (
                     <>
-                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>, <T>Minutes</T>, <T>Miles</T>, <T>Burn</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
+                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>StepsY</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>, <T>Minutes</T>, <T>Miles</T>, <T>Burn</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
                     </>
                   ),
-                  copy: ['steps=', '&weight=', '&sleep=', '&active_cal=', '&wmin=', '&wmi=', '&wkcal='],
+                  copy: ['steps=', '&steps_y=', '&weight=', '&sleep=', '&active_cal=', '&wmin=', '&wmi=', '&wkcal='],
                 },
                 'pieces',
               )}

@@ -9,7 +9,6 @@ import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, TextArea, Chip, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { markBought } from '../../lib/autopilot.js';
-import { logRecipeServing } from '../../components/food.jsx';
 import { favRecipes, isFavRecipe, setFavRecipe } from '../../lib/saved.js';
 import { MEALS, PREP_FILTERS, DIET_FILTERS, visibleMeals } from '../../data/meals.js';
 import { LIB_DIETS, TAG_LABELS, fmtMinutes, findRecipe, isSaved, savedLibrary, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
@@ -18,6 +17,7 @@ import { AISLES, addIngredientsToGrocery, fmtAmount, frac, groceryAmount, grocer
 import { compressImage } from '../../lib/image.js';
 import { fmtHave, niceWeight, pieceOf, portionNote } from '../../lib/portions.js';
 import { AfterCookSheet } from './AfterCook.jsx';
+import { RecipeLogSheet, openRecipeLog } from '../../components/RecipeLog.jsx';
 import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, stretch, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
 import { SITE_NAME, postMaterial, readPost, socialSite } from '../../lib/social.js';
@@ -29,7 +29,10 @@ const timerText = (min) => (min < 1 ? `${Math.round(min * 60)}-sec` : min >= 60 
 const AMOUNT_RE = /[\d½¼¾⅓⅔⅛]\s*(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|ml|cloves?|cans?|scoops?)\b/i;
 const extractUrl = (text = '') => (text.match(/https?:\/\/[^\s<>"']+/i) || [])[0] || '';
 
-const logServing = logRecipeServing;
+// Log opens the portion sheet, where calories and macros follow the servings.
+function logServing(_update, r) {
+  openRecipeLog(r);
+}
 
 // Star a recipe: it shows under Favorite meals here and as a 1-tap chip in Fuel.
 export function toggleFavRecipe(updateMasterState, state, r) {
@@ -227,6 +230,7 @@ export function RecipeHost() {
   }, []);
   return (
     <>
+      <RecipeLogSheet />
       <RecipeSheet recipe={!cooking ? open : null} startServings={openReq.servings} openKey={openReq.n} onClose={() => setOpenId(null)} onCook={(c) => setCooking(c)} />
       {cooking && (
         <CookMode
@@ -269,7 +273,7 @@ function RecipeList({ list, onOpen, onLog }) {
             <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
           </button>
           <FavStar r={r} />
-          <IconBtn icon={Plus} label={`Log a serving of ${r.name}`} tone="text-vital" filled={false} onClick={() => onLog(r)} />
+          <IconBtn icon={Plus} label={`Log ${r.name}`} tone="text-vital" filled={false} onClick={() => onLog(r)} />
         </SwipeRow>
       ))}
     </ul>
@@ -508,7 +512,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
               Start cooking
             </Button>
             <div className="grid grid-cols-4 gap-1.5">
-              <Button size="sm" icon={Utensils} className="px-1" onClick={() => logServing(updateMasterState, r)} aria-label="Log a serving to today">
+              <Button size="sm" icon={Utensils} className="px-1" onClick={() => openRecipeLog(r, servings)} aria-label="Log a portion to today">
                 Log
               </Button>
               <Button size="sm" icon={ShoppingBasket} className="px-1" onClick={toGrocery} aria-label="Add ingredients to grocery list">
