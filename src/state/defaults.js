@@ -188,6 +188,7 @@ export const defaultState = () => {
       autoGym: false,
       siriShortcut: false,
       adaptiveCalories: true, // calorie target follows the day's training: lower on rest days (derive.js targets)
+      stepsCheck: null, // { synced, real, ratio, at, fixedAt }: a typed real step total vs the synced one (derive.js stepsIssue)
       shortcutLinks: { health: '' }, // iCloud install links for APEX's iPhone shortcuts (lib/health.js)
       watchWorkouts: false, // turn the Health shortcut's day of Watch exercise into a workout (lib/health.js importWindow)
     },

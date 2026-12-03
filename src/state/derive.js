@@ -4,7 +4,7 @@ import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
 import { alcoholOn } from '../lib/alcohol.js';
 import { MUSCLES, getExercise } from '../data/exercises.js';
 import { DETAIL, DETAIL_KEYS, FEELS, cardioLoad, detailFor, effortFactor } from '../lib/muscles.js';
-import { addDays, avg, clamp, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
+import { addDays, avg, clamp, dateKey, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
 
 const getDayRaw = (state, key) => state.days[key] || emptyDay();
 
@@ -574,6 +574,31 @@ export function groupRecovery(rec) {
 // Yesterday's steps count only when they're the whole day: typed in by hand,
 // sent as yesterday's total (steps_y), or synced at 8 PM or later. A morning
 // sync leaves a part-day number that would look like a lazy day.
+// Steps that arrive wrong from the Health shortcut. A shortcut that sums raw
+// step samples counts the iPhone and the Apple Watch both (about double); one
+// filtered "in the last 1 day" carries yesterday into a morning sync. The
+// number alone can't be corrected, so APEX spots it and keeps synced steps out
+// of readiness until the shortcut is fixed. Returns null when steps look fine.
+//  - 'double': the person typed a real total that was well under the synced one
+//    (settings.stepsCheck, set by the Readiness edit sheet).
+//  - 'rolling': a later sync on the same day came in lower than an earlier one,
+//    or a sync before 5 AM already had thousands of steps (day.stepsLog).
+export function stepsIssue(state, now = new Date()) {
+  const chk = state.settings?.stepsCheck || null;
+  const fixedAt = chk?.fixedAt ? new Date(chk.fixedAt).getTime() : 0;
+  if (chk?.ratio >= 1.25 && chk.at && new Date(chk.at).getTime() > fixedAt) return { kind: 'double', ratio: chk.ratio, at: chk.at };
+  for (let i = 0; i < 7; i++) {
+    const key = addDays(dateKey(now), -i);
+    const log = (state.days?.[key]?.stepsLog || []).filter((x) => new Date(x.at).getTime() > fixedAt);
+    for (let j = 0; j < log.length; j++) {
+      const t = new Date(log[j].at);
+      if (dateKey(t) === key && t.getHours() < 5 && log[j].v > 4000) return { kind: 'rolling', at: log[j].at };
+      if (j > 0 && log[j].v < log[j - 1].v - 500) return { kind: 'rolling', at: log[j].at };
+    }
+  }
+  return null;
+}
+
 export function stepsFinal(day) {
   if (day?.steps == null) return false;
   if (day.stepsFinal) return true;
@@ -600,7 +625,8 @@ export function readiness(state, key = todayKey()) {
     parts.push({ label: 'How you feel', pts: Math.round(m * 20), max: 20, note: `Mood ${day.mood ?? '–'}/5, energy ${day.energy ?? '–'}/5` });
   } else parts.push({ label: 'How you feel', pts: 0, max: 20, note: 'No check-in yet, so it isn’t counted', missing: true });
   const goalSteps = state.profile.stepGoal || 10000;
-  if (prev.steps != null && stepsFinal(prev)) {
+  const badSteps = stepsIssue(state) && !prev.stepsManual;
+  if (prev.steps != null && stepsFinal(prev) && !badSteps) {
     // A normal or quiet day is full marks; only a much bigger day than your
     // goal costs a little, down to 4 at twice the goal.
     const r = prev.steps / goalSteps;
@@ -611,7 +637,7 @@ export function readiness(state, key = todayKey()) {
       label: 'Yesterday’s load',
       pts: 0,
       max: 10,
-      note: prev.steps != null ? `Only part of yesterday was synced (${prev.steps.toLocaleString()} steps), so it isn’t counted` : 'No step data for yesterday, so it isn’t counted',
+      note: badSteps && prev.steps != null ? 'Your synced steps are coming in too high, so they’re left out until the Health shortcut is fixed' : prev.steps != null ? `Only part of yesterday was synced (${prev.steps.toLocaleString()} steps), so it isn’t counted` : 'No step data for yesterday, so it isn’t counted',
       missing: true,
     });
   const counted = parts.filter((p) => !p.missing);

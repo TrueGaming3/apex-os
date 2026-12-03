@@ -61,6 +61,9 @@ export function applyHealth(draft, values, key = todayKey(), workouts = []) {
     if (today.steps != null) {
       d.stepsAt = at;
       d.stepsFinal = key < todayKey();
+      d.stepsManual = false;
+      // Every synced value, so APEX can spot a shortcut that counts wrong (derive.js stepsIssue).
+      d.stepsLog = [...(d.stepsLog || []), { at, v: today.steps }].slice(-12);
     }
     d.synced = { source: 'Apple Health', at, fields: Object.keys(today) };
   }
@@ -72,6 +75,7 @@ export function applyHealth(draft, values, key = todayKey(), workouts = []) {
     const p = ensureDay(draft, pk);
     p.steps = stepsYesterday;
     p.stepsFinal = true;
+    p.stepsManual = false;
   }
   if (workouts?.length) importWorkouts(draft, workouts);
   return draft;
@@ -84,6 +88,11 @@ export function runHealthShortcut() {
     /* ignore */
   }
   window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
+}
+
+// Opens the Health shortcut for editing (not running), for one-change fixes.
+export function openHealthShortcut() {
+  window.location.href = `shortcuts://open-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
 }
 
 // One-tap install. iPhone only installs shortcuts Apple has signed, and the
