@@ -32,6 +32,7 @@ export function WorkoutScreen() {
         <span className="truncate">{gym.name}</span>
         <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
       </button>
+      <LibraryCard />
       {state.activeWorkout ? (
         <ActiveWorkout />
       ) : (
@@ -705,14 +706,10 @@ export function LibraryCard() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="liquid-glass flex min-h-[64px] w-full items-center gap-3 px-4 text-left active:scale-[0.98]">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-pill text-signal">
-          <Library size={18} aria-hidden />
-        </span>
-        <span className="flex-1">
-          <span className="block text-headline">Exercise library</span>
-          <span className="block text-foot text-label2">220+ exercises with 3D demos, form tips and videos</span>
-        </span>
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
+        <Library size={15} className="shrink-0 text-signal" aria-hidden />
+        <span className="truncate">Exercise library</span>
+        <span className="ml-auto shrink-0 text-cap font-normal text-label2">220+ with demos and form tips</span>
       </button>
       <LibrarySheet open={open} onClose={() => setOpen(false)} />
     </>
