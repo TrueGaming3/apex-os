@@ -18,6 +18,19 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - New `settings.geminiKey` (empty by default, left out of backups). Recipes may have `source.kind: 'video'`.
 
+## 2026-12-03: Free Watch workout import from the Health app
+**Added**
+- Settings › Apple Health › "Watch workouts with full detail", plus "Import from Health" on Train › Run › Runs. Export from the Health app (your picture › Export All Health Data › Save to Files), then pick export.zip. APEX reads every run, walk, ride, row, elliptical, stairs, jump rope and boxing workout with distance, time, pace, average and max heart rate, calories and climb, plus route maps for the last 90 days. Free, with no subscription.
+- The big file is never loaded all at once. APEX reads the zip's index, unzips export.xml as a stream and keeps only the workouts, so a file of several hundred MB works on an iPhone. It handles zip64 too.
+- Runs you logged by hand within 30 minutes are matched instead of doubled, and they gain heart rate and the map. Importing the same export again adds nothing.
+- Demo data: this morning's demo run is a Health import with a route and heart rate.
+
+**Changed**
+- Strava now needs a paid Strava subscription to make an API key (Strava's 2026 change). The Strava page says so and points to the free import. The connection code stays for anyone who already pays for Strava.
+
+**Data (backward compatible)**
+- Imported workouts carry `hkId` ("hk:<type>:<start>") and `source: 'health'`. New `state.healthImport` = `{ lastAt, found, newest }` or null.
+
 ## 2026-12-03: Log a recipe portion, with your real amounts
 **Added**
 - Log on a recipe opens a portion sheet: pick how much you're eating (stepper, or ½, 1, 1½, 2) and the calories, protein, carbs and fat update live before you add it.

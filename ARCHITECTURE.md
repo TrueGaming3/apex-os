@@ -113,6 +113,10 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `importStrava(draft, activities)` maps sport types (`kindFor`), skips ones it has already seen (`stravaId`), and links to a hand-logged twin of the same family ending within 30 minutes. A twin keeps its numbers and gains hr, climb and map. Anything else is added as `source: 'strava'`, then `absorbWatchDay` runs.
 - `RouteMap` draws `polyline` (Google-encoded, from `decodePolyline`).
 
+## Health app export import (`lib/healthExport.js`, `components/HealthImport.jsx`)
+- `zipEntries(file)` reads the central directory from the end of the file, with zip64 support. `entryStream` unzips one entry with `DecompressionStream('deflate-raw')`. `scanWorkouts` streams export.xml and cuts out `<Workout>…</Workout>` blocks, and `parseWorkoutBlock` reads attributes, `WorkoutStatistics` (distance, energy, HR) and `MetadataEntry` (HKIndoorWorkout, HKElevationAscended). GPX routes from the last 90 days become polylines (`gpxToPolyline` and `encodePolyline` in lib/strava.js).
+- Saved through `importDetailed(draft, items, { source: 'health', idField: 'hkId' })`, the shared importer in lib/strava.js. Strava goes through it too, with idField `stravaId`. It dedupes by id and links to a twin of the same family ending within 30 minutes.
+
 ## Run log (`components/RunLog.jsx`)
 - `RunLogSheet({ open, onClose, editId })` is the only manual cardio entry and edit sheet (Train, Runs card, the apex-log-cardio event). `parseClock` and `solveRun` in `lib/fitness.js` work out distance, time and pace from each other. Saving uses `makeRunWorkout` plus `avgHr`, `set.hr` and `notes`. An edit keeps the old fields (`...old`), turns it into `source: 'manual'` and clears `healthWindow`. `EffortScale` and `afterEffortToast` live here too.
 

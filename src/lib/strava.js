@@ -36,7 +36,7 @@ export function kindFor(type, trainer) {
   return hit[1];
 }
 
-const family = (exId) => (['outdoor-run', 'treadmill-run', 'walk'].includes(exId) ? 'foot' : exId);
+export const family = (exId) => (['outdoor-run', 'treadmill-run', 'walk'].includes(exId) ? 'foot' : exId);
 
 // One Strava activity -> the fields APEX keeps. Returns null for kinds APEX doesn't track.
 export function fromStrava(a) {
@@ -64,27 +64,29 @@ export function fromStrava(a) {
   };
 }
 
-// Adds Strava activities to state.workouts. A session already logged by hand
-// (same kind of thing, ending within 30 minutes) keeps J's numbers and just
-// gains the heart rate, climb and map. Returns { added, linked }.
-export function importStrava(draft, activities) {
+// Adds detailed workouts (from Strava or the Health app's export) to
+// state.workouts. idField names where the outside id is kept (stravaId, hkId).
+// A session already logged (same kind of thing, ending within 30 minutes)
+// keeps its numbers and just gains the heart rate, climb and map.
+// Returns { added, linked, ids }.
+export function importDetailed(draft, items, { source, idField }) {
   let added = 0;
   let linked = 0;
-  for (const raw of activities || []) {
-    const a = raw.stravaId ? raw : fromStrava(raw);
-    if (!a) continue;
-    if (draft.workouts.some((w) => w.stravaId === a.stravaId)) continue;
+  const ids = [];
+  for (const a of items || []) {
+    if (!a?.extId) continue;
+    if (draft.workouts.some((w) => w[idField] === a.extId)) continue;
     const endMs = new Date(a.endedAt).getTime();
     const twin = draft.workouts.find(
       (w) =>
-        !w.stravaId &&
+        !w[idField] &&
         w.endedAt &&
         !w.healthWindow &&
         Math.abs(new Date(w.endedAt).getTime() - endMs) < MATCH_MS &&
         (w.exercises || []).some((it) => family(it.exId) === family(a.exId)),
     );
     if (twin) {
-      twin.stravaId = a.stravaId;
+      twin[idField] = a.extId;
       twin.avgHr = twin.avgHr || a.avgHr;
       twin.maxHr = twin.maxHr || a.maxHr;
       twin.climbFt = twin.climbFt ?? a.climbFt;
@@ -92,7 +94,9 @@ export function importStrava(draft, activities) {
       const set = twin.exercises?.[0]?.sets?.[0];
       if (set && !set.distance && a.miles) set.distance = a.miles;
       if (set && !set.hr && a.avgHr) set.hr = a.avgHr;
+      if (set && !set.kcal && a.kcal) set.kcal = a.kcal;
       linked += 1;
+      ids.push(twin.id);
       continue;
     }
     const ex = getExercise(a.exId, draft.customExercises);
@@ -110,20 +114,27 @@ export function importStrava(draft, activities) {
       prCount: 0,
       durationMin: Math.round(a.minutes),
       kcal: a.kcal,
-      source: 'strava',
-      stravaId: a.stravaId,
+      source,
+      [idField]: a.extId,
       avgHr: a.avgHr,
       maxHr: a.maxHr,
       climbFt: a.climbFt,
-      polyline: a.polyline,
+      polyline: a.polyline || '',
       effort: null,
       shoeId: null,
     };
     draft.workouts.push(w);
     absorbWatchDay(draft, w);
     added += 1;
+    ids.push(w.id);
   }
-  return { added, linked };
+  return { added, linked, ids };
+}
+
+// Strava activities (raw from the script, or already through fromStrava).
+export function importStrava(draft, activities) {
+  const items = (activities || []).map((raw) => (raw.stravaId ? raw : fromStrava(raw))).filter(Boolean).map((a) => ({ ...a, extId: a.stravaId }));
+  return importDetailed(draft, items, { source: 'strava', idField: 'stravaId' });
 }
 
 // Where the next sync starts: a day before the newest Strava activity, so late
@@ -203,6 +214,30 @@ export function decodePolyline(str) {
       else lng += d;
     }
     out.push([lat / 1e5, lng / 1e5]);
+  }
+  return out;
+}
+
+// The other way: [lat, lng] pairs to a Google-encoded polyline (for routes from GPX).
+export function encodePolyline(points) {
+  let out = '';
+  let pLat = 0;
+  let pLng = 0;
+  const enc = (v) => {
+    let n = v < 0 ? ~(v << 1) : v << 1;
+    let str = '';
+    while (n >= 0x20) {
+      str += String.fromCharCode((0x20 | (n & 0x1f)) + 63);
+      n >>= 5;
+    }
+    return str + String.fromCharCode(n + 63);
+  };
+  for (const [lat, lng] of points) {
+    const a = Math.round(lat * 1e5);
+    const b = Math.round(lng * 1e5);
+    out += enc(a - pLat) + enc(b - pLng);
+    pLat = a;
+    pLng = b;
   }
   return out;
 }
