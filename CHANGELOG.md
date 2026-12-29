@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-29: Ready-made iPhone shortcuts
+**Added**
+- Install buttons for APEX Health Sync (Settings › Apple Health) and Tell APEX (Settings › Hey Siri). Nothing to build. The build-by-hand steps are still there.
+- The ready-made Health shortcut also brings yesterday's full step count and works out sleep from each stage, leaving out awake time.
+
+**Fixed**
+- The by-hand steps used names iPhone may not show: it's Sleep and Active Calories.
+
+**Data (backward compatible)**
+- No saved data changes, so demo data is unchanged. Older shortcuts still work.
+
 ## 2026-12-29: Health sync that doesn't lose your numbers
 **Fixed**
 - The Paste message could never show up after a sync, because iPhone often closes APEX while Shortcuts is open. APEX now remembers it for 15 minutes, even after a restart. Same fix for iPhone Calendar.
