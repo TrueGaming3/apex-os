@@ -262,6 +262,7 @@ export function loadDemo(d) {
   addSavedDemo(d, tag);
   // Shows the "steps coming in too high" fix on Readiness, as if a real total
   // of 7,900 was typed against a synced 15,200 (removed with the demo).
+  if (!d.settings.weather) d.settings.weather = { name: 'Sample town', lat: 0, lon: 0, demo: true, was: d.settings.weather ?? null };
   if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   addAgendaDemo(d, today, tag);
   addPlanningDemo(d, today, tag);
@@ -533,6 +534,7 @@ export function removeDemo(d) {
     const own = (d.prepSession.items || []).filter((i) => !demoIds.includes(i.id));
     d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
   }
+  if (d.settings.weather?.demo) d.settings.weather = d.settings.weather.was ?? null;
   if (d.settings.stepsCheck?.demo) d.settings.stepsCheck = null;
   d.pantry = (d.pantry || []).filter(notDemo);
   d.recipes = (d.recipes || []).filter(notDemo);

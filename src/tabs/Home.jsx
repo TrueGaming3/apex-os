@@ -6,6 +6,7 @@ import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
 import { QuickAdd } from '../components/QuickAdd.jsx';
 import { SiriPastePill } from '../components/TellApex.jsx';
 import { openSearch } from '../components/Search.jsx';
+import { WeatherLine } from '../components/Weather.jsx';
 import { TipsCard } from '../components/Autopilot.jsx';
 import { CalendarCard } from '../components/Calendar.jsx';
 import { GameCard } from '../components/Game.jsx';
@@ -153,6 +154,7 @@ export default function Home() {
             <span className="text-foot text-label2">{tasks.length ? `${tasks.length - open.length} of ${tasks.length} done` : ''}</span>
             <ChevronRight size={18} className="text-label3" aria-hidden />
           </button>
+          <WeatherLine className="mb-1.5" />
           <ReplanButton className="mb-1.5" />
           {open.length ? (
             <ul className="space-y-1.5">

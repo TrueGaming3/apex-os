@@ -3,6 +3,7 @@
 // measurements with progress photos. Logic lives in lib/fitness.js.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Target, CalendarCheck, Footprints, Play, Pause, Square, Plus, Trophy, Share2, Ruler, Camera, Trash2, ChevronLeft, ChevronRight, Check, Medal, Volume2, Images, Settings2 } from 'lucide-react';
+import { RunWeather } from '../../components/Weather.jsx';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Ring, Stat, Row, Field, NumInput, TextInput, DateInput, Select, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo, haptic } from '../../components/gestures.jsx';
@@ -568,6 +569,7 @@ export function RunPlanCard() {
             ))}
           </div>
           <p className="mt-1.5 text-cap text-label2">About {Math.round(up.steps.reduce((a, s) => a + s.sec, 0) / 60)} minutes. Running with your Apple Watch? It checks this off after your next Health sync.</p>
+          <RunWeather date={up.date} />
           <Button variant="primary" full icon={Play} className="mt-3" onClick={() => { unlockAudio(); setGuided(up); }}>
             Start with voice coach
           </Button>

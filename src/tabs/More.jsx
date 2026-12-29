@@ -12,6 +12,7 @@ import { CalendarSettings } from '../components/Calendar.jsx';
 import { StravaSettings } from '../components/Strava.jsx';
 import { HealthImportCard } from '../components/HealthImport.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
+import { WeatherSetting } from '../components/Weather.jsx';
 import { GameSettings } from '../components/Game.jsx';
 
 export const PAGES = [
@@ -71,7 +72,12 @@ export default function More({ page }) {
       {page === 'archive' && <JournalCard />}
       {page === 'autopilot' && <AutopilotSettings />}
       {page === 'modules' && <Switchboard />}
-      {page === 'profile' && <ProfileCard />}
+      {page === 'profile' && (
+        <>
+          <ProfileCard />
+          <WeatherSetting />
+        </>
+      )}
       {page === 'ai' && (
         <>
           <AICard />

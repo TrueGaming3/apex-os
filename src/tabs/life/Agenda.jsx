@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Empty } from '../../components/ui.jsx';
+import { DayWeather } from '../../components/Weather.jsx';
 import { PlanCard, TaskRow, TaskSheet, sortTasks } from '../today/PlanCard.jsx';
 import { eventsOn } from '../../lib/calendar.js';
 import { loadMinutes, toggleTask } from '../../lib/tasks.js';
@@ -43,9 +44,12 @@ export function ComingUpCard() {
   }
   const later = [...new Set(open.filter((t) => t.date && t.date > addDays(today, AGENDA_DAYS)).map((t) => t.date))].sort();
   const empty = !days.length && !someday.length && !later.length;
-  const Head = ({ title, sub }) => (
+  const Head = ({ title, sub, day }) => (
     <h4 className="mb-1.5 flex items-baseline justify-between px-1">
-      <span className="text-foot font-semibold text-label2">{title}</span>
+      <span className="text-foot font-semibold text-label2">
+        {title}
+        {day && <DayWeather date={day} />}
+      </span>
       {sub && <span className="font-round text-cap tabular-nums text-label3">{sub}</span>}
     </h4>
   );
@@ -54,7 +58,7 @@ export function ComingUpCard() {
       <CardHeader icon={CalendarRange} tone="text-signal" title="Coming up" sub="The next two weeks, then Someday" />
       {days.map(({ k, ts, es, ds }) => (
         <section key={k} className="mt-4 first-of-type:mt-0">
-          <Head title={k === addDays(today, 1) ? 'Tomorrow' : fmtDay(k)} sub={[es.length && `${es.length} ${es.length === 1 ? 'event' : 'events'}`, ts.length && fmtMinutes(loadMinutes(ts))].filter(Boolean).join(' · ')} />
+          <Head day={k} title={k === addDays(today, 1) ? 'Tomorrow' : fmtDay(k)} sub={[es.length && `${es.length} ${es.length === 1 ? 'event' : 'events'}`, ts.length && fmtMinutes(loadMinutes(ts))].filter(Boolean).join(' · ')} />
           <ul className="space-y-1.5">
             {ds.map((x) => (
               <DateLine key={x.id} x={x} />

@@ -193,7 +193,7 @@ export const defaultState = () => {
       guidedVoice: true, // voice in stretch, warm-up and interval sessions
       interval: null, // the interval timer's last own settings { work, rest, rounds, warm, exId }
       learnedFrom: null, // date the learned calorie target was switched on, null = off (derive.js learnedBurn)
-      weather: null, // { name, lat, lon } for the forecast, null = off (lib/weather.js)
+      weather: null, // { name, lat, lon } for the forecast; null = not asked yet, false = no thanks (lib/weather.js)
       home: { order: [], hidden: [] }, // Arrange Home (tabs/HomeLayout.jsx); empty = the built-in layout
       workoutView: 'one', // workout in progress: 'one' exercise at a time or the full 'list'
       mobility: false,
