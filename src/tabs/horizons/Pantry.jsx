@@ -486,8 +486,8 @@ function ProductFacts({ p, onLog }) {
 
 // ---------- barcode scanner ----------
 
-// purpose 'pantry' adds items to the pantry; 'log' logs a serving to today.
-export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
+// purpose 'pantry' adds items to the pantry; 'log' logs a serving to dayKey (today unless given).
+export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
   const { state, updateMasterState } = useStore();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -611,7 +611,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     const pr = result?.product;
     if (!pr?.drink) return;
     const item = drinkFromProduct(pr, servings);
-    updateMasterState((d) => addFoodItems(d, [item]));
+    updateMasterState((d) => addFoodItems(d, [item], dayKey));
     toast(`Logged ${item.name} under Alcohol`);
     onClose();
   };
@@ -621,7 +621,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     if (pr?.drink && state.settings.enabledModules.alcoholTracker !== false) return logDrink();
     if (!pr?.nutrition) return;
     const n = pr.nutrition;
-    updateMasterState((d) => addFoodItems(d, [{ name: pr.brand ? `${pr.name} (${pr.brand})` : pr.name, portion: n.basis === '100g' ? '100 g' : n.portion, qty: servings, kcal: n.kcal, p: n.p, c: n.c, f: n.f, grade: pr.grade ? { score: pr.grade.score, color: pr.grade.color } : null, source: 'barcode' }]));
+    updateMasterState((d) => addFoodItems(d, [{ name: pr.brand ? `${pr.name} (${pr.brand})` : pr.name, portion: n.basis === '100g' ? '100 g' : n.portion, qty: servings, kcal: n.kcal, p: n.p, c: n.c, f: n.f, grade: pr.grade ? { score: pr.grade.score, color: pr.grade.color } : null, source: 'barcode' }], dayKey));
     toast(`Logged ${pr.name}`);
     onClose();
   };

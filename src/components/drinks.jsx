@@ -13,9 +13,10 @@ const FLARE = '#FF453A';
 // The Alcohol section inside Calories. Drinks live in the day's food log, so
 // their calories are already in the totals above; this section lists them on
 // their own with standard drinks and a weekly limit.
-export function AlcoholSection({ onScan, onBarcode }) {
+export function AlcoholSection({ onScan, onBarcode, dayKey = todayKey() }) {
   const { state, updateMasterState } = useStore();
-  const today = todayKey();
+  const today = dayKey;
+  const isToday = today === todayKey();
   const day = getDay(state, today);
   const a = alcoholOn(day);
   const week = useMemo(() => alcoholWeek(state, today), [state, today]);
@@ -28,7 +29,7 @@ export function AlcoholSection({ onScan, onBarcode }) {
 
   const quickLog = (p) => {
     const item = makeDrink({ ...p, source: 'quick' });
-    withUndo(updateMasterState, `Logged ${item.name}, ${fmt(item.kcal)} kcal`, (d) => addFoodItems(d, [item]));
+    withUndo(updateMasterState, `Logged ${item.name}, ${fmt(item.kcal)} kcal`, (d) => addFoodItems(d, [item], today));
   };
 
   return (
@@ -42,7 +43,7 @@ export function AlcoholSection({ onScan, onBarcode }) {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-        <Stat value={fmt(a.std, 1)} label={a.std === 1 ? 'drink today' : 'drinks today'} />
+        <Stat value={fmt(a.std, 1)} label={`${a.std === 1 ? 'drink' : 'drinks'}${isToday ? ' today' : ''}`} />
         <Stat value={fmt(a.kcal)} label="kcal from drinks" />
         <Stat value={`${fmt(week.std, 1)}`} sub={limit ? `/${fmt(limit)}` : ''} label="last 7 days" tone={over ? FLARE : near ? EMBER : null} />
       </div>
@@ -106,11 +107,11 @@ export function AlcoholSection({ onScan, onBarcode }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-3 px-1 text-cap text-label3">No drinks today. Tap one above, scan a can or bottle, or tell APEX “had two beers”.</p>
+        <p className="mt-3 px-1 text-cap text-label3">{isToday ? 'No drinks today. Tap one above, scan a can or bottle, or tell APEX “had two beers”.' : 'No drinks logged this day.'}</p>
       )}
-      <p className="mt-2 px-1 text-cap text-label3">Drink calories count toward today’s total. One standard drink is 14 g of alcohol.</p>
+      <p className="mt-2 px-1 text-cap text-label3">Drink calories count toward the day’s total. One standard drink is 14 g of alcohol.</p>
 
-      <DrinkSheet open={sheet === 'drink'} item={edit} onClose={() => setSheet(null)} />
+      <DrinkSheet dayKey={today} open={sheet === 'drink'} item={edit} onClose={() => setSheet(null)} />
       <LimitSheet open={sheet === 'limit'} onClose={() => setSheet(null)} />
     </section>
   );
@@ -137,7 +138,7 @@ function saveFav(updateMasterState, it) {
 
 // Add or edit one drink. Calories fill themselves in from size, alcohol % and
 // carbs until you type your own number.
-export function DrinkSheet({ open, onClose, item }) {
+export function DrinkSheet({ open, onClose, item, dayKey }) {
   const { updateMasterState } = useStore();
   const blank = { name: '', type: 'beer', oz: 12, abv: 5, c: DRINK_TYPES.beer.c, kcal: null, qty: 1 };
   const [f, setF] = useState(blank);
@@ -169,7 +170,7 @@ export function DrinkSheet({ open, onClose, item }) {
             break;
           }
         }
-      } else addFoodItems(d, [drink]);
+      } else addFoodItems(d, [drink], dayKey);
     });
     toast(item?.id ? 'Updated' : `Logged ${drink.name}`);
     onClose();

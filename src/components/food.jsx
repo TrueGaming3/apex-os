@@ -39,13 +39,13 @@ export function addFoodItems(draft, items, key = todayKey()) {
   }
   const day = ensureDay(draft, key);
   for (const it of items) {
-    day.food.push({ time: timeNow(), qty: 1, grade: null, source: 'manual', portion: '', ...it, id: it.id || uid() });
+    day.food.push({ time: key === todayKey() ? timeNow() : '12:00', qty: 1, grade: null, source: 'manual', portion: '', ...it, id: it.id || uid() });
   }
 }
 
 // ---------- manual log / edit ----------
 
-export function FoodEntrySheet({ open, onClose, item }) {
+export function FoodEntrySheet({ open, onClose, item, dayKey }) {
   const { updateMasterState } = useStore();
   const blank = { name: '', portion: '', kcal: null, p: null, c: null, f: null, qty: 1 };
   const [f, setF] = useState(blank);
@@ -72,7 +72,7 @@ export function FoodEntrySheet({ open, onClose, item }) {
         const day = ensureDay(d, item.dayKey || todayKey());
         const x = day.food.find((i) => i.id === item.id);
         if (x) Object.assign(x, data);
-      } else addFoodItems(d, [{ ...data, source: 'manual' }]);
+      } else addFoodItems(d, [{ ...data, source: 'manual' }], dayKey);
       if (fav) d.favorites.push({ id: uid(), name: data.name, portion: data.portion, kcal: data.kcal, p: data.p, c: data.c, f: data.f });
     });
     toast(item?.id ? 'Updated' : `Logged ${data.name}`);
@@ -159,7 +159,7 @@ function scannedToLog(i, mode) {
   return d;
 }
 
-export function ScannerSheet({ open, onClose, initialMode = null }) {
+export function ScannerSheet({ open, onClose, initialMode = null, dayKey }) {
   const { state, updateMasterState } = useStore();
   const { go } = useUI();
   const [mode, setMode] = useState(null);
@@ -217,9 +217,9 @@ export function ScannerSheet({ open, onClose, initialMode = null }) {
   const addItems = () => {
     const items = result.items.filter((i) => i.keep && i.qty > 0).map((i) => scannedToLog(i, mode));
     if (!items.length) return;
-    updateMasterState((d) => addFoodItems(d, items));
+    updateMasterState((d) => addFoodItems(d, items, dayKey));
     const drinks = items.filter((i) => i.alcohol).length;
-    toast(drinks === items.length ? `Added ${drinks} ${drinks === 1 ? 'drink' : 'drinks'} to Alcohol` : `Added ${items.length} ${items.length === 1 ? 'item' : 'items'} to today${drinks ? `, ${drinks} under Alcohol` : ''}`);
+    toast(drinks === items.length ? `Added ${drinks} ${drinks === 1 ? 'drink' : 'drinks'} to Alcohol` : `Added ${items.length} ${items.length === 1 ? 'item' : 'items'}${!dayKey || dayKey === todayKey() ? ' to today' : ''}${drinks ? `, ${drinks} under Alcohol` : ''}`);
     onClose();
   };
 
@@ -338,7 +338,7 @@ export function ScannerSheet({ open, onClose, initialMode = null }) {
             </>
           )}
 
-          {result && mode === 'ingredients' && <IngredientResult result={result} onClose={onClose} onAgain={() => { setImg(null); setResult(null); }} />}
+          {result && mode === 'ingredients' && <IngredientResult dayKey={dayKey} result={result} onClose={onClose} onAgain={() => { setImg(null); setResult(null); }} />}
 
           {result && mode === 'menu' && (
             <>
@@ -360,7 +360,7 @@ export function ScannerSheet({ open, onClose, initialMode = null }) {
                         size="sm"
                         variant="primary"
                         onClick={() => {
-                          updateMasterState((d) => addFoodItems(d, [{ name: pk.name, portion: 'Restaurant portion (estimate)', kcal: pk.kcal, p: pk.p, c: pk.c, f: pk.f, source: 'menu' }]));
+                          updateMasterState((d) => addFoodItems(d, [{ name: pk.name, portion: 'Restaurant portion (estimate)', kcal: pk.kcal, p: pk.p, c: pk.c, f: pk.f, source: 'menu' }], dayKey));
                           toast(`Logged ${pk.name}`);
                         }}
                       >
@@ -392,7 +392,7 @@ export function ScannerSheet({ open, onClose, initialMode = null }) {
   );
 }
 
-function IngredientResult({ result, onClose, onAgain }) {
+function IngredientResult({ dayKey, result, onClose, onAgain }) {
   const { updateMasterState } = useStore();
   const c = GRADE_COLORS[result.color] || '#8E8E93';
   const grade = { score: result.score, color: result.color };
@@ -457,7 +457,7 @@ function IngredientResult({ result, onClose, onAgain }) {
           variant="vital"
           disabled={!s.kcal}
           onClick={() => {
-            updateMasterState((d) => addFoodItems(d, [{ name: result.product, portion: s.portion, kcal: s.kcal, p: s.p, c: s.c, f: s.f, grade, source: 'scan' }]));
+            updateMasterState((d) => addFoodItems(d, [{ name: result.product, portion: s.portion, kcal: s.kcal, p: s.p, c: s.c, f: s.f, grade, source: 'scan' }], dayKey));
             toast(`Logged ${result.product}`);
             onClose();
           }}
@@ -470,13 +470,13 @@ function IngredientResult({ result, onClose, onAgain }) {
 }
 
 // One serving of a recipe into today's log (Kitchen, favorites, recipe sheet).
-export function logRecipeServing(updateMasterState, r) {
-  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe', recipeId: r.id }]));
+export function logRecipeServing(updateMasterState, r, dayKey) {
+  updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe', recipeId: r.id }], dayKey));
   toast(`Logged a serving of ${r.name}`, { action: { label: 'Recipe', onClick: () => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id: r.id } })) } });
 }
 
 // Favorite meals (recipes) first, then favorite foods. One tap logs a serving.
-export function FavoriteChips({ onAdded }) {
+export function FavoriteChips({ onAdded, dayKey }) {
   const { state, updateMasterState } = useStore();
   useLibrary();
   const favs = state.favorites;
@@ -489,7 +489,7 @@ export function FavoriteChips({ onAdded }) {
           key={r.id}
           type="button"
           onClick={() => {
-            logRecipeServing(updateMasterState, r);
+            logRecipeServing(updateMasterState, r, dayKey);
             onAdded?.();
           }}
           className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-ember/30 bg-ember/10 px-3.5 text-foot font-semibold active:scale-[0.96]"
@@ -504,7 +504,7 @@ export function FavoriteChips({ onAdded }) {
           key={fv.id}
           type="button"
           onClick={() => {
-            updateMasterState((d) => addFoodItems(d, [{ name: fv.name, portion: fv.portion, kcal: fv.kcal, p: fv.p, c: fv.c, f: fv.f, grade: fv.grade || null, source: 'favorite', ...(fv.alcohol ? { alcohol: { ...fv.alcohol } } : {}) }]));
+            updateMasterState((d) => addFoodItems(d, [{ name: fv.name, portion: fv.portion, kcal: fv.kcal, p: fv.p, c: fv.c, f: fv.f, grade: fv.grade || null, source: 'favorite', ...(fv.alcohol ? { alcohol: { ...fv.alcohol } } : {}) }], dayKey));
             toast(`Logged ${fv.name}`);
             onAdded?.();
           }}
