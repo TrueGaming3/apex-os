@@ -245,6 +245,7 @@ async function offLookup(clean, signal) {
     throw new Error('No connection. You can still add the item by typing its name.');
   }
   if (res.status === 404) return null;
+  if (res.status === 429) throw new Error('Too many scans in a row. Wait a minute and scan again, or type the name.');
   if (!res.ok) throw new Error('The product database is busy. Try again in a moment, or type the name.');
   const data = await res.json().catch(() => null);
   if (!data || data.status === 0 || !data.product) return null;
@@ -267,6 +268,8 @@ export async function lookupBarcode(code, { signal, usdaKey = '' } = {}) {
   if (!usdaKey || (off && off.ingredients && off.nutrition)) return off;
   const usda = await usdaLookup(clean, usdaKey, signal).catch((e) => {
     if (e?.name === 'AbortError') throw e;
+    // Not found in one place and no answer from the other isn't "not found".
+    if (!off && !err) err = e;
     return null;
   });
   if (!usda) {
@@ -304,6 +307,8 @@ async function usdaLookup(clean, key, signal) {
   // Codes are stored with different numbers of leading zeros.
   for (const q of [...new Set([bare.padStart(12, '0'), clean, bare.padStart(14, '0')])]) {
     const res = await usdaSearch(q, key, signal);
+    if (res.status === 429) throw new Error('Too many USDA lookups this hour. Type the name, or scan it again later.');
+    if (res.status >= 500) throw new Error('USDA is busy right now. Try again in a moment, or type the name.');
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     const hit = (data?.foods || []).filter((f) => sameCode(f.gtinUpc, clean)).sort((x, y) => (x.publishedDate < y.publishedDate ? 1 : -1))[0];

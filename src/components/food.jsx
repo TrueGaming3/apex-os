@@ -170,8 +170,10 @@ export function ScannerSheet({ open, onClose, initialMode = null, dayKey }) {
   const [context, setContext] = useState('');
   const camRef = useRef(null);
   const libRef = useRef(null);
+  const run = useRef(0); // only the newest scan may show its answer
 
   useEffect(() => {
+    run.current++;
     if (open && initialMode) setMode(initialMode);
     if (!open) {
       setMode(null);
@@ -186,18 +188,20 @@ export function ScannerSheet({ open, onClose, initialMode = null, dayKey }) {
   const hasKey = !!state.settings.apiKey;
 
   const analyze = async (image, m = mode, ctx = context) => {
+    const mine = ++run.current;
     setBusy(true);
     setErr('');
     setResult(null);
     try {
       const r = await scanImage({ apiKey: state.settings.apiKey, mode: m, image, context: ctx });
+      if (mine !== run.current) return;
       if (LIST_MODES.includes(m)) r.items = (r.items || []).map((it) => ({ ...it, id: uid(), qty: 1, keep: true }));
       if (m === 'drink') r.items = r.items.map((it) => ({ ...it, kcal: it.kcal > 0 ? it.kcal : estimateKcal(it), portion: `${it.oz} oz, ${it.abv}%`, p: 0, f: 0 }));
       setResult(r);
     } catch (e) {
-      setErr(e.message || 'Scan failed. Try again.');
+      if (mine === run.current) setErr(e.message || 'Scan failed. Try again.');
     } finally {
-      setBusy(false);
+      if (mine === run.current) setBusy(false);
     }
   };
 

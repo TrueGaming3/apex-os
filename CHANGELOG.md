@@ -2,6 +2,19 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-29: Overnight recheck
+**Fixed**
+- Barcode lookup says when the product database or USDA is busy, instead of "not found".
+- Google Calendar says "busy" when Google is, instead of telling you to redeploy the script. Your last events stay.
+- Closing the photo scanner, or taking a new photo, no longer lets an older scan's answer show up.
+- Faster with a long history: APEX no longer works out the same dates again and again after each tap.
+
+**Changed**
+- Google script version 6 (optional): if the first Gemini model is busy or retired, it tries two others, so recipe videos work more often. The old backup model had been retired by Google.
+
+**Data (backward compatible)**
+- No saved fields changed, and nothing new to show in the demo data.
+
 ## 2026-12-29: Ready-made iPhone shortcuts
 **Added**
 - Install buttons for APEX Health Sync (Settings › Apple Health) and Tell APEX (Settings › Hey Siri). Nothing to build. The build-by-hand steps are still there.

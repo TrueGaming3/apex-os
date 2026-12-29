@@ -160,7 +160,7 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 ## Social recipe links (`lib/social.js`)
 - `readPost(url, { googleUrl })` gets a post's caption before Claude is called: TikTok and YouTube oEmbed (CORS-open) in the browser; Instagram and Facebook through the user's Apps Script (`GOOGLE_SCRIPT` in `lib/calendar.js`, `?post=<url>`, version 2+, allow-listed to social sites; it reads Instagram's public `/embed/captioned/` page). An older script answers with calendar events, which sets `needsUpdate`.
 - `ImportSheet` (Kitchen.jsx): caption of 60+ characters goes straight to `rewriteRecipe`; otherwise, or if that finds no recipe, `findRecipeText({ post })` gets the caption as context. Failures on social links show `SocialHelp`.
-- `GOOGLE_SCRIPT` is a `String.raw` template so its regexes keep their backslashes. Bump `GOOGLE_SCRIPT_VERSION` and the `apex` value it returns together.
+- `GOOGLE_SCRIPT` is a `String.raw` template so its regexes keep their backslashes. Bump `GOOGLE_SCRIPT_VERSION` and the `apex` value it returns together. The Gemini models in `askGemini` are tried in order when one is busy or gone; check that they still exist when touching it.
 
 ## Pantry matching and basics (`lib/pantry.js`, `BasicsSheet` in `tabs/horizons/Pantry.jsx`)
 - `pantryMatches(pantryItem, ingredient)` compares the food part only: text after the first comma, anything in brackets and " in water/brine" are dropped. "A or B" lines are tried as each choice ("chicken or vegetable broth" becomes chicken broth and vegetable broth).
@@ -202,7 +202,7 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Errors come back as codes (`nokey`, `badkey`, `busy`, `novideo`, `toolarge`, `upload`, `gemini`, `update`, `offline`); `WATCH_ERRORS` has the plain words. An old script (no `doPost`) → `update`.
 - The transcript plus caption go to `rewriteRecipe`; the recipe gets `source.kind = 'video'` and shows "Written from the video by Google Gemini".
 - `settings.geminiKey`: Settings › API keys (`GeminiCard`, `testGemini`). Left out of backups like the other keys.
-- Script version is 4 (`GOOGLE_SCRIPT_VERSION`); Settings › Calendar shows the update guide for older ones.
+- Script version is 6 (`GOOGLE_SCRIPT_VERSION`; 6 only adds backup Gemini models, so its note shows just to people with a Gemini key); Settings › Calendar shows the update guide for older ones.
 
 ## Navigation (`lib/nav.js`, `state/ui.jsx`)
 - `CATEGORIES` lists the bottom-bar categories and their screens. Plan and Life were merged into one category, key `life`: `agenda`, `goals`, `people`, `upkeep`, `meds`, `lists`.
