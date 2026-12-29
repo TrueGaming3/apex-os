@@ -2,42 +2,19 @@
 // badges, shop, rules), celebrations, and Settings › Game mode.
 // All numbers come from simulate() in lib/game.js.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Beef, Check, ChevronRight, Coins, Crown, Dices, Dumbbell, Flame, Footprints, Gift, Heart, HeartCrack, Medal, Mountain, RotateCcw, Shield, Skull, Smile, Snowflake, Swords, Timer, Trophy, Weight, Plus, Gamepad2 } from 'lucide-react';
+import { Beef, Check, ChevronRight, Crown, Dices, Dumbbell, Flame, Footprints, Gift, Heart, HeartCrack, Medal, Mountain, RotateCcw, Shield, Skull, Smile, Snowflake, Swords, Timer, Trophy, Weight, Plus, Gamepad2 } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { Card, ProgressBar, Segmented, Sheet, Toggle, TextInput, NumInput, Field, toast, confirmAsk, cx } from './ui.jsx';
 import { SwipeRow, haptic, withUndo } from './gestures.jsx';
 import { chime } from '../lib/sound.js';
 import { todayKey, fmtDay, sum } from '../lib/util.js';
+import { BadgeMedal, BossArt, Burst, Coin, RankEmblem } from './GameArt.jsx';
 import { BADGES, COINS, GAME_EVENT, INTENSITY, RANKS, STAT, STATS, XP, ensureGame, freezeToday, gameOn, openGame, rankFor, rerollQuest, rewardId, simulate } from '../lib/game.js';
 
 const BADGE_ICONS = { Trophy, Dumbbell, Medal, Weight, Mountain, Flame, Footprints, Swords, Crown, Skull, Beef, Smile, Timer, RotateCcw, Shield };
 const n = (x) => Math.round(x || 0).toLocaleString();
 
 // ---------- pieces ----------
-
-// A shield with the level number, coloured by rank.
-export function RankEmblem({ level, size = 56, glow = false }) {
-  const r = rankFor(level);
-  const id = `rk-${r.index}-${size}`;
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size * 1.12 }} role="img" aria-label={`Level ${level}, ${r.name}`}>
-      <svg viewBox="0 0 100 112" width={size} height={size * 1.12} style={glow ? { filter: `drop-shadow(0 0 14px ${r.color}aa)` } : undefined}>
-        <defs>
-          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={r.color} stopOpacity="0.95" />
-            <stop offset="1" stopColor={r.color} stopOpacity="0.45" />
-          </linearGradient>
-        </defs>
-        <path d="M50 4 L92 18 V54 C92 80 72 98 50 108 C28 98 8 80 8 54 V18 Z" fill={`url(#${id})`} stroke="rgba(255,255,255,0.55)" strokeWidth="3" />
-        <path d="M50 14 L82 25 V54 C82 74 67 88 50 97 C33 88 18 74 18 54 V25 Z" fill="rgba(0,0,0,0.28)" />
-        {r.index >= 4 && <path d="M30 6 L38 16 L50 4 L62 16 L70 6 L68 20 H32 Z" fill="#FFD60A" opacity="0.9" />}
-      </svg>
-      <span className="absolute inset-0 grid place-items-center pt-1 font-round font-bold tabular-nums text-white" style={{ fontSize: size * (level >= 100 ? 0.3 : 0.38) }}>
-        {level}
-      </span>
-    </div>
-  );
-}
 
 function StatDot({ stat }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STAT[stat]?.color || '#8E8E93' }} aria-hidden />;
@@ -106,16 +83,18 @@ const BOSS_LABEL = { workouts: 'Workouts', protein: 'Protein days', steps: 'Step
 function BossBar({ b, compact }) {
   const health = b.beaten ? 0 : bossHealth(b);
   return (
-    <div>
-      <div className="flex items-center gap-2">
-        <Skull size={17} className={b.beaten ? 'text-vital' : 'text-flare'} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-sub font-semibold">{b.name}</span>
-        <span className="shrink-0 text-cap text-label2">{b.beaten ? 'Beaten' : b.daysLeft > 0 ? `${b.daysLeft} day${b.daysLeft > 1 ? 's' : ''} left` : 'Escapes tonight'}</span>
+    <div className="flex items-center gap-3">
+      <BossArt name={b.name} size={compact ? 58 : 92} beaten={b.beaten} health={health} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className={cx('min-w-0 flex-1 text-sub font-semibold', compact && 'truncate')}>{b.name}</span>
+          <span className="shrink-0 text-cap text-label2">{b.beaten ? 'Beaten' : b.daysLeft > 0 ? `${b.daysLeft} day${b.daysLeft > 1 ? 's' : ''} left` : 'Escapes tonight'}</span>
+        </div>
+        <div className="mt-1.5">
+          <ProgressBar value={health} max={100} color="#FF453A" height={8} label={`${b.name} health`} />
+        </div>
+        <p className="mt-1 text-cap text-label2">{b.beaten ? 'Beaten. Nice.' : compact ? `${health}% health left` : `${health}% health left. ${b.lore}`}</p>
       </div>
-      <div className="mt-1.5">
-        <ProgressBar value={health} max={100} color="#FF453A" height={7} label={`${b.name} health`} />
-      </div>
-      {!compact && <p className="mt-1 text-cap text-label2">{b.beaten ? 'Beaten. Nice.' : `${health}% health left. ${b.lore}`}</p>}
     </div>
   );
 }
@@ -140,7 +119,7 @@ export function GameCard() {
                 Level {sim.level.level} <span className="font-normal" style={{ color: sim.rank.color }}>{sim.rank.name}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1 font-round text-foot font-semibold tabular-nums text-[#FFD60A]">
-                <Coins size={15} aria-hidden /> {n(sim.coins)}
+                <Coin size={16} /> {n(sim.coins)}
               </span>
             </div>
             <div className="mt-1.5">
@@ -211,7 +190,7 @@ function TodayTab({ sim }) {
         <div className="rounded-2xl bg-pill p-3">
           <p className="text-cap text-label2">Coins</p>
           <p className="flex items-center gap-1 font-round text-[22px] font-bold tabular-nums text-[#FFD60A]">
-            <Coins size={18} aria-hidden />
+            <Coin size={19} />
             {n(sim.coins)}
           </p>
         </div>
@@ -313,6 +292,12 @@ function Radar({ stats, size = 230 }) {
   const poly = (f) => stats.map((_, i) => pt(i, typeof f === 'function' ? f(i) : f).join(',')).join(' ');
   return (
     <svg viewBox={`-44 0 ${size + 88} ${size + 8}`} className="mx-auto block w-full max-w-[320px]" role="img" aria-label={stats.map((s) => `${s.label} level ${s.level}`).join(', ')}>
+      <defs>
+        <radialGradient id="radar-fill" gradientUnits="userSpaceOnUse" cx={cx0} cy={cy0} r={R}>
+          <stop offset="0" stopColor="#0A84FF" stopOpacity="0.12" />
+          <stop offset="1" stopColor="#2f97ff" stopOpacity="0.62" />
+        </radialGradient>
+      </defs>
       {[0.25, 0.5, 0.75, 1].map((f) => (
         <polygon key={f} points={poly(f)} fill="none" stroke="rgba(255,255,255,0.10)" />
       ))}
@@ -320,14 +305,16 @@ function Radar({ stats, size = 230 }) {
         const [x, y] = pt(i, 1);
         return <line key={i} x1={cx0} y1={cy0} x2={x} y2={y} stroke="rgba(255,255,255,0.08)" />;
       })}
-      <polygon points={poly((i) => Math.max(0.06, stats[i].level / max))} fill="rgba(10,132,255,0.28)" stroke="#0A84FF" strokeWidth="2" strokeLinejoin="round" />
+      <polygon points={poly((i) => Math.max(0.06, stats[i].level / max))} fill="url(#radar-fill)" stroke="#5AB0FF" strokeWidth="2" strokeLinejoin="round" />
       {stats.map((s, i) => {
         const [x, y] = pt(i, Math.max(0.06, s.level / max));
-        const [lx, ly] = pt(i, 1.24);
+        const [lx, ly] = pt(i, 1.16);
+        const side = Math.abs(lx - cx0) < R * 0.3 ? 'middle' : lx > cx0 ? 'start' : 'end';
         return (
           <g key={s.key}>
-            <circle cx={x} cy={y} r="4.5" fill={s.color} />
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="rgba(235,235,245,0.8)" fontSize="11" fontWeight="600">
+            <circle cx={x} cy={y} r="9" fill={s.color} opacity="0.25" />
+            <circle cx={x} cy={y} r="5" fill={s.color} stroke="#0b0c12" strokeWidth="1.5" />
+            <text x={lx} y={ly} textAnchor={side} dominantBaseline="middle" fill="rgba(235,235,245,0.8)" fontSize="11" fontWeight="600">
               {s.label} {s.level}
             </text>
           </g>
@@ -382,10 +369,8 @@ function BadgesTab({ sim }) {
           const when = sim.badges[b.id];
           const I = BADGE_ICONS[b.icon] || Trophy;
           return (
-            <li key={b.id} className={cx('flex flex-col items-center rounded-2xl p-2.5 text-center', when ? 'bg-[#3a3012]/70' : 'bg-pill opacity-55')}>
-              <span className={cx('grid h-11 w-11 place-items-center rounded-full', when ? 'bg-[#FFD60A]/20' : 'bg-white/5')}>
-                <I size={22} className={when ? 'text-[#FFD60A]' : 'text-label3'} aria-hidden />
-              </span>
+            <li key={b.id} className={cx('flex flex-col items-center rounded-2xl p-2.5 text-center', when ? 'bg-white/[0.09]' : 'bg-white/[0.03]')}>
+              <BadgeMedal id={b.id} icon={I} earned={!!when} size={62} />
               <span className="mt-1.5 text-cap font-semibold leading-tight">{b.name}</span>
               <span className="mt-0.5 text-[11px] leading-tight text-label2">{when ? fmtDay(when, { short: true }) : b.desc}</span>
             </li>
@@ -424,7 +409,7 @@ function ShopTab({ sim }) {
       <div className="rounded-2xl bg-[#3a3012]/70 p-4 text-center">
         <p className="text-cap text-label2">Your coins</p>
         <p className="flex items-center justify-center gap-2 font-round text-[36px] font-bold tabular-nums text-[#FFD60A]">
-          <Coins size={28} aria-hidden />
+          <Coin size={29} />
           {n(sim.coins)}
         </p>
         <p className="text-cap text-label2">Quests, chests, bosses and level-ups pay coins. Bosses that escape steal them.</p>
@@ -599,21 +584,16 @@ function Celebration({ items, onDone }) {
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/80 px-8 backdrop-blur-md" style={{ animation: 'fade-in .25s ease-out' }} onClick={onDone} role="dialog" aria-modal="true" aria-label={it.title}>
       <div className="flex flex-col items-center text-center" style={{ animation: 'pop .5s cubic-bezier(.3,1.4,.5,1)' }}>
-        {it.kind === 'level' ? (
-          <RankEmblem level={it.level} size={120} glow />
-        ) : it.kind === 'boss' ? (
-          <span className="grid h-28 w-28 place-items-center rounded-full bg-vital/20">
-            <Skull size={64} className="text-vital" aria-hidden />
-          </span>
-        ) : (
-          <span className="grid h-28 w-28 place-items-center rounded-full bg-[#FFD60A]/20">
-            <Medal size={60} className="text-[#FFD60A]" aria-hidden />
-          </span>
-        )}
-        <p className="mt-5 text-cap font-bold uppercase tracking-[0.2em] text-[#FFD60A]">{it.eyebrow}</p>
-        <p className="mt-1 text-[30px] font-bold leading-9">{it.title}</p>
-        {it.sub && <p className="mt-2 max-w-[28ch] text-sub text-label2">{it.sub}</p>}
-        <button type="button" onClick={onDone} className="mt-7 min-h-[50px] rounded-full bg-white px-8 text-body font-semibold text-black active:scale-95">
+        <div className="relative grid place-items-center">
+          <Burst color={it.kind === 'level' ? rankFor(it.level).color : it.kind === 'boss' ? '#30D158' : '#FFD60A'} />
+          <div className="relative">
+            {it.kind === 'level' ? <RankEmblem level={it.level} size={132} glow /> : it.kind === 'boss' ? <BossArt name={it.title} size={150} beaten /> : <BadgeMedal id={it.id} icon={BADGE_ICONS[BADGES.find((x) => x.id === it.id)?.icon] || Trophy} size={140} />}
+          </div>
+        </div>
+        <p className="relative mt-7 text-cap font-bold uppercase tracking-[0.2em] text-[#FFD60A]">{it.eyebrow}</p>
+        <p className="relative mt-1 text-[30px] font-bold leading-9">{it.title}</p>
+        {it.sub && <p className="relative mt-2 max-w-[28ch] text-sub text-label2">{it.sub}</p>}
+        <button type="button" onClick={onDone} className="relative mt-7 min-h-[50px] rounded-full bg-white px-8 text-body font-semibold text-black active:scale-95">
           {items.length > 1 ? 'Next' : 'Let’s go'}
         </button>
       </div>
@@ -665,7 +645,7 @@ export function GameHost() {
       if (bossNew) items.push({ kind: 'boss', eyebrow: 'Boss defeated', title: sim.boss.name, sub: `+${XP.boss} XP and ${COINS.boss} coins.` });
       for (const id of newBadges.slice(0, 3)) {
         const b = BADGES.find((x) => x.id === id);
-        if (b) items.push({ kind: 'badge', eyebrow: 'Badge earned', title: b.name, sub: b.desc });
+        if (b) items.push({ kind: 'badge', id, eyebrow: 'Badge earned', title: b.name, sub: b.desc });
       }
     }
     const changed = sim.level.level !== seen.level || newBadges.length || bossNew;

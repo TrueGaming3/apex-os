@@ -29,7 +29,7 @@ Open:    ( ‹Food | Fuel | Kitchen | Pantry | Shop | Week )
 Tapping a category glides it into the left slot in its own color and its screens fill the rest. Tapping it again returns Home. Home is a dashboard: quick add, three rings, what needs you, today's plan. The gear floats top right on Home, hides on scroll down and returns on scroll up. Screens with two or three parts use a segmented control instead of a long scroll.
 
 ## Principles
-1. The bar that transforms is the memorable element; screens stay quiet. Home = three rings; Train = 3D figure and body map; Life = how-due bars.
+1. The bar that transforms is the memorable element; screens stay quiet. Home = three rings; Train = the lit 3D body and the anatomy map; Life = how-due bars.
 2. Motion only when it explains something: the dock pill glides, sheets rise, a finished set springs, a PR gets one celebration. No fade-in on scroll.
 3. Copy speaks to the user, in active voice. Empty states say what to do next.
 4. Every number that matters is tappable to see how it was calculated.

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { HeartPulse, RefreshCw, Pencil, Footprints, Check } from 'lucide-react';
+import { HeartPulse, RefreshCw, ClipboardPaste, Pencil, Footprints, Check } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Ring, Stat, Sheet, Field, NumInput, Button, IconBtn, ProgressBar, toast } from '../../components/ui.jsx';
 import { readiness, stepsIssue } from '../../state/derive.js';
 import { fmt, todayKey } from '../../lib/util.js';
 import { runHealthShortcut, openHealthShortcut } from '../../lib/health.js';
+import { pasteHealth } from '../../lib/healthPaste.js';
 
 const ringColor = (s) => (s >= 80 ? '#30D158' : s >= 60 ? '#0A84FF' : s >= 40 ? '#FF9F0A' : '#FF453A');
 
@@ -72,9 +73,14 @@ export function ReadinessCard() {
             {r.label}
           </p>
           <p className="mt-1 text-foot text-label2">{r.parts.some((p) => p.missing) ? `Based on ${r.parts.filter((p) => !p.missing).map((p) => p.label.toLowerCase()).join(', ')}. Missing numbers are left out, not guessed.` : 'Based on sleep, recovery, how you feel and yesterday’s load.'}</p>
-          <Button size="sm" variant="glass" icon={RefreshCw} className="mt-2" onClick={runHealthShortcut}>
-            Sync from Health
-          </Button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="glass" icon={RefreshCw} onClick={runHealthShortcut}>
+              Sync from Health
+            </Button>
+            <Button size="sm" variant="glass" icon={ClipboardPaste} onClick={() => pasteHealth(() => state, updateMasterState)}>
+              Paste
+            </Button>
+          </div>
         </div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">

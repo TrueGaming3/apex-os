@@ -8,7 +8,8 @@ import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
 import { isGeminiKey, testGemini } from '../../lib/social.js';
 import { MODELS, testConnection } from '../../lib/claude.js';
-import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut } from '../../lib/health.js';
+import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut, runHealthShortcut, openHealthShortcut } from '../../lib/health.js';
+import { pasteHealth } from '../../lib/healthPaste.js';
 import { buildCSV } from '../../state/derive.js';
 import { loadDemo, removeDemo } from '../../data/demo.js';
 import { shareOrDownload, todayKey, isStandalone } from '../../lib/util.js';
@@ -273,7 +274,17 @@ export function CopyChip({ text }) {
 
 export const T = ({ children }) => <b className="font-semibold text-white">{children}</b>;
 
-// One "Find Health Samples ... Set Variable" block per number.
+// Each number is saved to the clipboard as soon as it's read. iPhone can stop a
+// whole shortcut when Health has nothing for one type (no sleep, no weight), and
+// this way everything before that point still reaches APEX.
+const saveStep = (piece, first) => ({
+  text: first ? (
+    <>Add a <T>Text</T> action. Paste this in its box, then tap the result just above (<T>Statistics</T>) in the bar over the keyboard. Then add <T>Copy to Clipboard</T>.</>
+  ) : (
+    <>Add <T>Text</T>. In its box tap <T>Clipboard</T> in the bar over the keyboard, paste this, then tap the newest result. Then add <T>Copy to Clipboard</T>.</>
+  ),
+  copy: ['Text', piece, 'Copy to Clipboard'],
+});
 const healthBlocks = [
   {
     title: 'Steps',
@@ -283,7 +294,7 @@ const healthBlocks = [
       { text: <>Tap <T>Add Filter</T>. Make the new line read <T>Start Date is today</T> by tapping each blue word.</> },
       { text: <>Tap <T>Show More</T> and set <T>Group By</T> to <T>Day</T>. This matters: without it, steps counted by both your iPhone and your Apple Watch are added twice.</> },
       { text: <>Search for this action and tap it, then tap <T>Average</T> and change it to <T>Sum</T>:</>, copy: ['Calculate Statistics'] },
-      { text: <>Search for this action and tap it, then tap <T>Variable Name</T> and paste the second one:</>, copy: ['Set Variable', 'Steps'] },
+      saveStep('steps=', true),
     ],
   },
   {
@@ -291,7 +302,8 @@ const healthBlocks = [
     note: 'Readiness looks at yesterday’s whole day. Without this, a morning sync only knows yesterday’s steps up to the last time you synced.',
     steps: [
       { text: <>Add <T>Find Health Samples</T>, type <T>Steps</T>, filter <T>Start Date is yesterday</T>, and under <T>Show More</T> set <T>Group By</T> to <T>Day</T>.</>, copy: ['Find Health Samples'] },
-      { text: <>Add <T>Calculate Statistics</T> set to <T>Sum</T>, then <T>Set Variable</T> named:</>, copy: ['StepsY'] },
+      { text: <>Add <T>Calculate Statistics</T> set to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
+      saveStep('&steps_y='),
     ],
   },
   {
@@ -300,25 +312,28 @@ const healthBlocks = [
       { text: <>Add <T>Find Health Samples</T> again. Tap <T>Type</T> and choose <T>Active Energy</T>.</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is today</T>. Under <T>Show More</T>, set <T>Group By</T> to <T>Day</T>.</> },
       { text: <>Add <T>Calculate Statistics</T> and change <T>Average</T> to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
-      { text: <>Add <T>Set Variable</T> and name it:</>, copy: ['Active'] },
+      saveStep('&active_cal='),
     ],
   },
   {
     title: 'Weight',
+    note: 'Skip this if your Health app has no weight in it. You can type weight in APEX.',
     steps: [
       { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Weight</T>.</>, copy: ['Find Health Samples'] },
       { text: <>Set <T>Sort by</T> to <T>Start Date</T>, <T>Order</T> to <T>Latest First</T>, turn on <T>Limit</T>, and set it to <T>1</T>.</> },
-      { text: <>Add <T>Set Variable</T> and name it:</>, copy: ['Weight'] },
+      saveStep('&weight='),
     ],
   },
   {
     title: 'Sleep',
+    note: 'Skip this if you don’t wear a Watch to bed. On a night with no sleep data iPhone may show an error here; everything above is still copied.',
     steps: [
       { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Sleep Analysis</T>.</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 days</T>.</> },
       { text: <>Tap <T>Add Filter</T> twice more and make them <T>Value is not In Bed</T> and <T>Value is not Awake</T>.</> },
       { text: <>Add this action, then tap the blue detail word in it and choose <T>Duration</T>:</>, copy: ['Get Details of Health Sample'] },
-      { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Sleep'] },
+      { text: <>Add <T>Calculate Statistics</T> and change it to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
+      saveStep('&sleep='),
     ],
   },
   {
@@ -327,12 +342,49 @@ const healthBlocks = [
     steps: [
       { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Exercise Minutes</T>.</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 day</T>.</> },
-      { text: <>Add <T>Calculate Statistics</T>, change it to <T>Sum</T>, then add <T>Set Variable</T> named:</>, copy: ['Minutes'] },
-      { text: <>Do the same with type <T>Walking + Running Distance</T> (same filter, Sum) into a variable named:</>, copy: ['Miles'] },
-      { text: <>And once more with type <T>Active Energy</T> (same filter, Sum) into a variable named:</>, copy: ['Burn'] },
+      { text: <>Add <T>Calculate Statistics</T> and change it to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
+      saveStep('&wmin='),
+      { text: <>Do the same with type <T>Walking + Running Distance</T> (same filter, Sum), saved with <T>&amp;wmi=</T>.</>, copy: ['&wmi='] },
+      { text: <>And once more with type <T>Active Energy</T> (same filter, Sum), saved with <T>&amp;wkcal=</T>.</>, copy: ['&wkcal='] },
     ],
   },
 ];
+
+// The usual reasons a Health sync stops, most likely first.
+function HealthFixes() {
+  const [open, setOpen] = useState(false);
+  const fixes = [
+    ['Nothing gets copied', <>Tap <T>Open the shortcut</T>, then the play button. iPhone stops at the step that fails. If it says no samples were found (usually Sleep or Weight), your Health app has nothing for it. Delete the actions for that number, from its Find Health Samples to its Set Variable, and type that one in APEX instead. The rest will copy.</>],
+    ['It copies, but the numbers are empty', <>On your iPhone: <T>Settings › Privacy &amp; Security › Health › Shortcuts</T>, and turn everything on.</>],
+    ['“Shortcut not found”', <>Its name must be exactly the one below. Press and hold it in Shortcuts, tap <T>Rename</T>, and paste.</>, SHORTCUT_NAME],
+    ['A timed automation doesn’t copy', <>Health is locked while your iPhone is locked. Change the automation to <T>App › Is Opened</T> with an app you open every morning, set to <T>Run Immediately</T>.</>],
+    ['It worked, but APEX never asked', <>Tap <T>Paste</T> here or on Readiness any time after the shortcut runs.</>],
+  ];
+  return (
+    <div className="mt-3 rounded-2xl bg-pill p-3">
+      <button type="button" className="flex min-h-[44px] w-full items-center justify-between text-left text-sub font-semibold" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
+        Not working?
+        <span className="text-foot text-signal">{open ? 'Hide' : 'Show fixes'}</span>
+      </button>
+      {open && (
+        <>
+          <ul className="space-y-3">
+            {fixes.map(([title, body, copy]) => (
+              <li key={title}>
+                <p className="text-sub font-semibold">{title}</p>
+                <p className="mt-0.5 text-foot text-label2">{body}</p>
+                {copy && <div className="mt-1.5"><CopyChip text={copy} /></div>}
+              </li>
+            ))}
+          </ul>
+          <Button full className="mt-3" onClick={openHealthShortcut}>
+            Open the shortcut
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 // One-tap install link for the Health shortcut. Shows an Install button once a
 // link exists; otherwise lets J save the iCloud link of the one they built.
@@ -450,9 +502,18 @@ export function HealthCard() {
       <div className="mt-3 rounded-2xl bg-pill p-3">
         <p className="text-sub font-semibold">Every day</p>
         <p className="mt-0.5 text-foot text-label2">
-          Under Train &rsaquo; Body &rsaquo; Readiness, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top.
+          Under Train &rsaquo; Body &rsaquo; Readiness, tap <T>Sync from Health</T>. The shortcut runs and copies your numbers. Come back to APEX OS and tap <T>Paste</T> on the message at the top. Missed it? Paste is also right next to the sync button.
         </p>
       </div>
+      <div className="mt-3 flex gap-2">
+        <Button full variant="primary" onClick={runHealthShortcut}>
+          Sync now
+        </Button>
+        <Button full onClick={() => pasteHealth(() => state, updateMasterState)}>
+          Paste
+        </Button>
+      </div>
+      <HealthFixes />
       <div className="mt-3 flex items-start gap-3 rounded-2xl bg-pill p-3">
         <div className="min-w-0 flex-1">
           <p className="text-sub font-semibold">Add Watch exercise as a workout</p>
@@ -488,21 +549,9 @@ export function HealthCard() {
           <section>
             <h4 className="mb-2 text-headline">Finish</h4>
             <ol className="space-y-3">
-              {step({ text: <>Add a <T>Text</T> action and tap inside its box.</>, copy: ['Text'] }, 'text')}
-              {step(
-                {
-                  text: (
-                    <>
-                      Paste each piece below in order. After each one, tap the matching variable (<T>Steps</T>, <T>StepsY</T>, <T>Weight</T>, <T>Sleep</T>, <T>Active</T>, <T>Minutes</T>, <T>Miles</T>, <T>Burn</T>) in the bar above the keyboard. Can&rsquo;t see it? Tap <T>Select Variable</T> and pick it.
-                    </>
-                  ),
-                  copy: ['steps=', '&steps_y=', '&weight=', '&sleep=', '&active_cal=', '&wmin=', '&wmi=', '&wkcal='],
-                },
-                'pieces',
-              )}
               {standalone
-                ? step({ text: <>Add <T>Copy to Clipboard</T> as the last action, then tap <T>Done</T>.</>, copy: ['Copy to Clipboard'] }, 'copy')
-                : step({ text: <>Add <T>Open URLs</T> as the last action. In its box, paste this link, then tap the <T>Text</T> variable right after it. Tap <T>Done</T>.</>, copy: ['Open URLs', url.split('?')[0] + '?'] }, 'open-url')}
+                ? step({ text: <>Tap <T>Done</T>. Everything is already on the clipboard.</> }, 'copy')
+                : step({ text: <>Add <T>Open URLs</T> as the last action. In its box, paste this link, then tap <T>Clipboard</T> right after it. Tap <T>Done</T>.</>, copy: ['Open URLs', url.split('?')[0] + '?'] }, 'open-url')}
               {step({ text: <>The first time it runs, iPhone asks to let Shortcuts read Health{standalone ? ' and lets APEX OS paste' : ''}. Tap <T>Allow</T>.</> }, 'allow')}
             </ol>
           </section>
@@ -803,6 +852,12 @@ export function AboutCard() {
       <CardHeader icon={Info} title="About APEX OS" sub="Version 1.0" />
       <p className="text-foot text-label2">Everything you log stays on this phone. Only photos you scan and tasks you ask the AI to break down are sent to Anthropic, with your own key.</p>
       <p className="mt-2 text-foot text-label2">APEX OS is for information and motivation. It isn&rsquo;t medical advice; check with a professional before big changes to diet or training.</p>
+      <p className="mt-2 text-cap text-label3">
+        Body artwork: 3D figure from MakeHuman (CC0), with muscle areas by{' '}
+        <a className="underline" href="https://www.npmjs.com/package/ecorche-body" target="_blank" rel="noreferrer">ecorche-body</a>. Muscle map by{' '}
+        <a className="underline" href="https://humanome.co/muscle-map" target="_blank" rel="noreferrer">Humanome</a>. Both draw on Z-Anatomy and BodyParts3D,{' '}
+        <a className="underline" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>, adapted for APEX.
+      </p>
     </Card>
   );
 }

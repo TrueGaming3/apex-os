@@ -132,7 +132,7 @@ export function ExerciseSheet({ ex, onClose, onPick }) {
 
         <div className="rounded-[20px] bg-pill p-3">
           <p className="mb-2 text-foot font-semibold text-label2">Muscles it works</p>
-          <TargetMap work={detailFor(ex)} height={150} />
+          <TargetMap work={detailFor(ex)} height={210} />
           <p className="mt-2 text-cap text-label2">
             {detailFor(ex)
               .sort((a, b) => b.w - a.w)
