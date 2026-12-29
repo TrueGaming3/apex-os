@@ -44,7 +44,7 @@ export function startEase(d, { reason, from, to }) {
 
 // Feeling better: today is a normal day again.
 export function endEase(d, today = todayKey()) {
-  d.easeOff = (d.easeOff || []).map((e) => (today >= e.from && today <= e.to ? { ...e, to: addDays(today, -1) } : e)).filter((e) => e.to >= e.from);
+  d.easeOff = (d.easeOff || []).map((e) => (today >= e.from && today <= e.to ? { ...e, to: addDays(today, -1) } : e)).filter((e) => e.to >= e.from && e.from <= today);
 }
 
 export function extendEase(d, days = 1, today = todayKey()) {

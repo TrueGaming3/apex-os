@@ -33,14 +33,14 @@ export function replan(tasks, events, { now = new Date(), end = 1350, pinned = n
   const busy = [
     ...events.filter((e) => e.time).map((e) => [toMin(e.time), e.endTime && !e.endDate ? Math.max(toMin(e.endTime), toMin(e.time) + 5) : toMin(e.time) + 60]),
     ...list.filter((t) => pinned.has(t.id)).map((t) => [toMin(t.time), toMin(t.time) + len(t)]),
-  ].sort((a, b) => a[0] - b[0]);
-  let cursor = start;
+  ];
   return list.map((t) => {
     if (pinned.has(t.id)) return { task: t, from: t.time, to: t.time, tomorrow: false, pinned: true };
-    let at = Math.max(cursor, toMin(t.time));
-    for (const [a, b] of busy) if (at < b && at + len(t) > a) at = b;
+    // First gap that fits, from now or its own time, whichever is later.
+    let at = Math.max(start, toMin(t.time));
+    for (const [a, b] of busy.sort((x, y) => x[0] - y[0])) if (at < b && at + len(t) > a) at = b;
     if (at + len(t) > end) return { task: t, from: t.time, to: t.time, tomorrow: true, pinned: false };
-    cursor = at + len(t);
+    busy.push([at, at + len(t)]);
     return { task: t, from: t.time, to: toTime(at), tomorrow: false, pinned: false };
   });
 }
