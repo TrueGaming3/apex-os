@@ -190,7 +190,7 @@ export function ScannerSheet({ open, onClose, initialMode = null }) {
     setErr('');
     setResult(null);
     try {
-      const r = await scanImage({ apiKey: state.settings.apiKey, model: state.settings.model, mode: m, image, context: ctx });
+      const r = await scanImage({ apiKey: state.settings.apiKey, mode: m, image, context: ctx });
       if (LIST_MODES.includes(m)) r.items = (r.items || []).map((it) => ({ ...it, id: uid(), qty: 1, keep: true }));
       if (m === 'drink') r.items = r.items.map((it) => ({ ...it, kcal: it.kcal > 0 ? it.kcal : estimateKcal(it), portion: `${it.oz} oz, ${it.abv}%`, p: 0, f: 0 }));
       setResult(r);

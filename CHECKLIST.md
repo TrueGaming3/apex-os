@@ -185,7 +185,7 @@ Beginner recipes
 - [x] K1 All 16 home meals are full recipes: servings, equipment, ingredients with amounts and a store aisle, one action per step with exact heat, °F oven temps, times, what "done" looks like, safe internal temps, and plain-word technique explanations the first time each appears
 - [x] K2 The 6 eating-out meals have a "how to order" guide instead of cooking steps
 Recipe import (new `recipes` list, saved on the phone)
-- [~] K3 Paste a link (recipe sites, Instagram, TikTok, YouTube): Claude Sonnet 5.5 reads it with web fetch, searches for the creator's written recipe when the post itself has none, and resumes when the server pauses a long search *(full flow verified with simulated replies; needs your API key for a real import)*
+- [~] K3 Paste a link (recipe sites, Instagram, TikTok, YouTube): Claude Haiku 5.5 reads it with web fetch, searches for the creator's written recipe when the post itself has none, and resumes when the server pauses a long search *(full flow verified with simulated replies; needs your API key for a real import)*
 - [~] K4 Up to 4 screenshots, shrunk to 1568px on the long side before sending *(needs your API key)*
 - [~] K5 Pasted caption or recipe text *(needs your API key)*
 - [x] K6 When no reliable recipe turns up, the app says what was found and asks for screenshots or the caption *(verified with a simulated reply)*
@@ -260,7 +260,7 @@ More kitchen tools (requested 2026-12-01)
 - [~] N6 Glide feel, safe areas and reduced motion *(needs an iPhone test)*
 
 ## Decisions / deviations (approved 2026-12-01)
-1. **AI models:** use `claude-haiku-5-5` (default, cheapest) and `claude-sonnet-5-5` instead of the older `-4-5` models the spec names.
+1. **AI models:** use `claude-haiku-5-5` for everything (Haiku only since 2026-12-28, J's choice to keep costs down) instead of the older `-4-5` models the spec names.
 2. **Auto-backup copy:** iPhone Safari blocks copying to the clipboard without a tap, so `?autosave=1` tries to copy automatically and, if blocked, shows a one-tap "Copy CSV" button.
 3. **Apple Health:** a website can't read Health data directly. The web version syncs through an iOS Shortcut (a tap or two, with step-by-step setup in the app); fully automatic sync is H2.
 4. **Missing profile field:** Mifflin-St Jeor needs sex (the formula differs), so the profile adds it.

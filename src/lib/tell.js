@@ -67,7 +67,6 @@ Fill only what the message covers. Use 0, "" or [] for everything else.
 export async function tellApex({ state, text, signal }) {
   return askClaude({
     apiKey: state.settings.apiKey,
-    model: state.settings.model,
     schema: TELL_SCHEMA,
     maxTokens: 4000,
     system: systemPrompt(state),
