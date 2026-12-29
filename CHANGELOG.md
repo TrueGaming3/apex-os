@@ -2,6 +2,14 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-28: Claude Haiku only
+**Changed**
+- Every Claude feature now runs on Haiku 5.5. Recipe imports (links, screenshots, pasted text) and "write the full recipe" in Pantry always used Sonnet 5.5 before, whatever Settings said.
+- Settings › AI no longer has a model switch, since there is only one model. The cost notes in Kitchen and Pantry say Haiku.
+
+**Data (backward compatible)**
+- If Sonnet was picked on your phone or in an old backup, it switches to Haiku on its own. Nothing else changes.
+
 ## 2026-12-03: Steps that come in too high
 **Fixed**
 - Readiness could show far more steps than you walked. The number arrives from the Health shortcut already too high, usually because it adds up steps from both the iPhone and the Apple Watch, so APEX now spots it and keeps those steps out of readiness until it's fixed.

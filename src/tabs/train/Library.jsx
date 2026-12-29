@@ -356,7 +356,7 @@ function VideoPanel({ ex }) {
     setBusy(true);
     setErr('');
     try {
-      const r = await findExerciseVideo({ apiKey: state.settings.apiKey, model: state.settings.model, exerciseName: ex.name, avoid: cache.bad });
+      const r = await findExerciseVideo({ apiKey: state.settings.apiKey, exerciseName: ex.name, avoid: cache.bad });
       if (!r.videos.length) throw new Error('No playable videos found. Try again or search YouTube.');
       updateMasterState((d) => {
         const c = d.videoCache[ex.id] || { videos: [], idx: 0, bad: [] };

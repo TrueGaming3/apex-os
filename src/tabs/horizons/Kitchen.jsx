@@ -1059,7 +1059,7 @@ function ImportSheet({ req, onClose, onSaved }) {
   };
 
   const busy = !!phase;
-  const cost = <p className="text-center text-cap text-label3">Uses Sonnet 5.5 on your API key, a few cents per import.</p>;
+  const cost = <p className="text-center text-cap text-label3">Uses Claude Haiku on your API key, usually a few cents or less per import.</p>;
   const titles = { choose: 'Import a recipe', link: 'Import from a link', photos: 'Import from screenshots', text: 'Import from text' };
 
   return (

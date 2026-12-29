@@ -25,6 +25,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 
 ## AI
 - `lib/claude.js` calls `api.anthropic.com` straight from the browser with the user's own key, which is stored only on the phone. It asks for JSON matching a schema.
+- Haiku only: `CLAUDE_MODEL` in `lib/claude.js` is the single model id, and every request uses it. Callers don't pass a model, there is no picker, and the `fallbacks` parameter is never sent. `settings.model` is kept for old backups but `normalize()` always sets it to Haiku.
 - Tell APEX (`lib/tell.js`) sends the message along with the list of exercise ids, habit ids and mood tags. Claude returns one structured answer. `planItems()` turns it into review items, each with its own `apply(draft)`. Nothing is written until the user taps Add.
 
 ## Siri
