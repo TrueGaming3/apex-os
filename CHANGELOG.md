@@ -14,6 +14,24 @@ Newest first. Dates are when the change was made.
 - Saved data, XP, quests, recovery numbers and every setting. The demo data already shows the new art (a boss, badges, recovery), so it needed no change.
 - Phones that can't draw 3D get the old flat figure. The 3D body is one 277 KB download, saved for offline use after the first launch.
 
+## 2026-12-29: Health sync that doesn't lose your numbers
+**Fixed**
+- The Paste message could never show up after a sync, because iPhone often closes APEX while Shortcuts is open. APEX now remembers it for 15 minutes, even after a restart. Same fix for iPhone Calendar.
+- Steps written with a comma ("5,234") were saved as 5. Sleep written as a clock ("7:32:10") came in wrong.
+- A sleep value of 0 (no data) no longer counts as a night without sleep.
+
+**Added**
+- A Paste button next to Sync from Health on Readiness, and Sync now and Paste in Settings › Apple Health.
+- When a paste has no numbers, APEX says why (Health access is off, or the shortcut stopped early). When some are missing, it says which.
+- Settings › Apple Health › "Not working?" with the usual fixes.
+
+**Changed**
+- Setup steps: the shortcut now copies each number as soon as it reads it, so a missing one (no sleep, no weight) can't lose the rest. Shortcuts built the old way still work.
+- The morning automation tip now uses "App is opened" instead of a set time, since Health is locked while the iPhone is locked.
+
+**Data (backward compatible)**
+- No saved data changes. Demo data is unchanged: nothing new is stored.
+
 ## 2026-12-28: Bug fixes from the AI test round
 **Fixed: things that could lose your data**
 - Removing the demo data no longer removes food, water, habits or weight you logged yourself on the same days.

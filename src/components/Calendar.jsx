@@ -6,9 +6,10 @@ import { CopyChip, T } from '../tabs/insights/Settings.jsx';
 import { CAL_PREFIX, CAL_SHORTCUT_NAME, GOOGLE_SCRIPT, GOOGLE_SCRIPT_VERSION, SOURCES, SYNC_EVERY_MIN, calendarEvents, checkGoogleUrl, eventsOn, fetchGoogle, googleDue, parseAppleClip, storeEvents, syncAge } from '../lib/calendar.js';
 import { addDays, daysBetween, fmtDay, fmtTime, todayKey } from '../lib/util.js';
 import { googleProblem, birthdayScanDue, fetchGoogleBirthdays } from '../lib/calendar.js';
+import { setAwait, takeAwait } from '../lib/health.js';
 import { importBirthdays } from '../lib/birthdays.js';
 
-const AWAIT_KEY = 'apex_await_calendar';
+const AWAIT_KEY = 'apex_await_calendar'; // see setAwait in lib/health.js
 const dayLabel = (k, today = todayKey()) => {
   const n = daysBetween(today, k);
   return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDay(k, { short: true });
@@ -111,18 +112,15 @@ export function CalendarHost() {
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
-      let since = 0;
-      try {
-        since = Number(sessionStorage.getItem(AWAIT_KEY) || 0);
-        sessionStorage.removeItem(AWAIT_KEY);
-      } catch {
-        /* ignore */
-      }
-      if (!since || Date.now() - since > 5 * 60 * 1000) return;
+      if (!takeAwait(AWAIT_KEY)) return;
       toast('Back from iPhone Calendar. Paste the events it copied?', { sticky: true, action: { label: 'Paste', onClick: () => pasteApple(updateMasterState) } });
     };
+    const first = setTimeout(onVis, 800); // iPhone may have closed APEX meanwhile
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [updateMasterState]);
   return null;
 }
@@ -150,11 +148,7 @@ export async function pasteApple(updateMasterState) {
 }
 
 export function runCalendarShortcut() {
-  try {
-    sessionStorage.setItem(AWAIT_KEY, String(Date.now()));
-  } catch {
-    /* ignore */
-  }
+  setAwait(AWAIT_KEY);
   window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(CAL_SHORTCUT_NAME)}`;
 }
 
