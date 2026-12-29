@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sunrise, MoonStar, History } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Field, Segmented, TextArea, Empty } from '../../components/ui.jsx';
@@ -31,6 +31,14 @@ export function PromptsCard() {
       day.prompts = { ...(day.prompts || {}), [k]: draft[k].trim() };
     });
   };
+  // Really saved as you type, a moment after you stop.
+  const saveAll = useRef(null);
+  saveAll.current = () => Object.keys(draft).forEach(save);
+  useEffect(() => {
+    const t = setTimeout(() => saveAll.current(), 700);
+    return () => clearTimeout(t);
+  }, [draft]);
+  useEffect(() => () => saveAll.current(), []);
   const done = SETS[which].filter(([k]) => val(k).trim()).length;
   return (
     <Card>

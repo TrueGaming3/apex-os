@@ -168,7 +168,8 @@ export function TextArea({ className = '', ...rest }) {
 }
 
 // Numeric field that keeps what you type until it parses, so "7." doesn't jump.
-export function NumInput({ value, onChange, className = '', suffix, ...rest }) {
+// compact: for narrow rows (sets), where the unit must not cover the number.
+export function NumInput({ value, onChange, className = '', suffix, compact = false, ...rest }) {
   const [text, setText] = useState(value == null ? '' : String(value));
   const focused = useRef(false);
   useEffect(() => {
@@ -179,7 +180,7 @@ export function NumInput({ value, onChange, className = '', suffix, ...rest }) {
       <input
         type="text"
         inputMode="decimal"
-        className={cx(inputCls, 'font-round tabular-nums', suffix && 'pr-14', className)}
+        className={cx(inputCls, 'font-round tabular-nums', compact ? '!pl-2.5 !pr-8' : suffix && 'pr-14', className)}
         value={text}
         onFocus={() => (focused.current = true)}
         onBlur={() => {
@@ -194,7 +195,7 @@ export function NumInput({ value, onChange, className = '', suffix, ...rest }) {
         }}
         {...rest}
       />
-      {suffix && <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-foot text-label3">{suffix}</span>}
+      {suffix && <span className={cx('pointer-events-none absolute top-1/2 -translate-y-1/2 text-label3', compact ? 'right-2 text-[11px]' : 'right-4 text-foot')}>{suffix}</span>}
     </div>
   );
 }

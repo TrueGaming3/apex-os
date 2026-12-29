@@ -25,13 +25,23 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./', copy));
+      (async () => {
+        const cached = await caches.match('./');
+        const fresh = fetch(req).then(async (res) => {
+          // Only a good page may replace the saved app; an error page never does.
+          if (res.ok) {
+            const copy = res.clone();
+            await caches.open(CACHE).then((c) => c.put('./', copy));
+          }
           return res;
-        })
-        .catch(() => caches.match('./')),
+        });
+        event.waitUntil(fresh.catch(() => {}));
+        if (!cached) return fresh;
+        // Weak signal: open the saved app after 4 seconds instead of waiting.
+        const slow = new Promise((r) => setTimeout(() => r(null), 4000));
+        const res = await Promise.race([fresh.catch(() => null), slow]);
+        return res && res.ok ? res : cached;
+      })(),
     );
     return;
   }

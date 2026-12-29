@@ -46,3 +46,13 @@ export function keepLocalSecrets(imported, current) {
   if (current.calendar?.googleUrl && !imported.calendar?.googleUrl) imported.calendar = { ...(imported.calendar || {}), googleUrl: current.calendar.googleUrl };
   return imported;
 }
+
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// Is this really an APEX backup? Other JSON files can also have a "days" or
+// "profile" in them, and importing one of those would replace everything.
+export function looksLikeBackup(data) {
+  if (!isObject(data) || !isObject(data.days)) return false;
+  if (!Object.entries(data.days).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isObject(v))) return false;
+  return Object.keys(data.days).length > 0 || (isObject(data.settings) && isObject(data.profile));
+}

@@ -14,7 +14,7 @@ import { runHealthShortcut } from '../lib/health.js';
 import { GROUPS, RULES, previewAutopilot, runAutopilot, tips, undoEntry, ruleOn } from '../lib/autopilot.js';
 import { shareBackup } from '../lib/backup.js';
 import { openGame } from '../lib/game.js';
-import { addDays, relDay, todayKey } from '../lib/util.js';
+import { addDays, dateKey, relDay, todayKey } from '../lib/util.js';
 
 const ICONS = { Hourglass, Star, Inbox, CalendarClock, MoonStar, Mountain, ShoppingBasket, Utensils, Beef, Clock3, Trash2, ChefHat, Snowflake, CalendarDays, Scale, HeartPulse, Dumbbell, BatteryLow, TrendingDown, Sunrise, Flame, Repeat, Trophy, HeartHandshake, Wind, Moon, Smile, Pill, Cake, BookOpen, ShieldCheck, Swords, Wine, GlassWater };
 const TONE = { signal: '#0A84FF', vital: '#30D158', ember: '#FF9F0A', flare: '#FF453A' };
@@ -230,7 +230,7 @@ export function AutopilotSettings() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-sub">{e.text}</span>
                   <span className="block text-cap text-label2">
-                    {relDay(e.at.slice(0, 10))}, {new Date(e.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                    {relDay(dateKey(new Date(e.at)))}, {new Date(e.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                   </span>
                 </span>
                 {e.undo?.length > 0 && <IconBtn icon={Undo2} label={`Undo: ${e.text}`} filled={false} size={17} tone="text-signal" onClick={() => undo(e)} />}

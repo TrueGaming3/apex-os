@@ -47,6 +47,39 @@ const PLAN = [
   { title: 'Legs', items: [['back-squat', 225, 6], ['rdl', 185, 8], ['leg-press', 360, 10], ['standing-calf', 150, 12]] },
 ];
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Anything you logged makes the day yours. Marks the app sets by itself don't count.
+const APP_FIELDS = ['synced', 'phase'];
+const dayHasOwn = (day) => {
+  const blank = emptyDay();
+  return Object.keys(day).some((f) => !APP_FIELDS.includes(f) && day[f] != null && !same(day[f], blank[f]) && !(typeof day[f] === 'object' && !Object.keys(day[f]).length));
+};
+
+// Takes the sample values out of a demo day and keeps what you added or
+// changed on top. base is the day as the demo wrote it (missing for demos
+// loaded before APEX kept it: then the fields the demo always fills are dropped).
+function stripDemoDay(day, base) {
+  const out = emptyDay();
+  for (const f of Object.keys(day)) {
+    if (f === 'demo') continue;
+    const v = day[f];
+    if (f === 'food') {
+      out.food = (v || []).filter((x) => !String(x.id || '').startsWith('demo-'));
+    } else if (!base) {
+      // Old demo: it filled these fields itself, so your own values in them can't be told apart.
+      if (!DEMO_DAY_FIELDS.includes(f)) out[f] = v;
+      else if (f === 'habits') out.habits = Object.fromEntries(Object.entries(v || {}).filter(([k]) => k !== 'h-caffeine'));
+    } else if (same(v, base[f])) {
+      continue;
+    } else if (f === 'waterOz') out.waterOz = Math.max(0, (Number(v) || 0) - (Number(base.waterOz) || 0));
+    else if (v && typeof v === 'object' && !Array.isArray(v)) out[f] = Object.fromEntries(Object.entries(v).filter(([k, x]) => !same(x, base[f]?.[k])));
+    else out[f] = v;
+  }
+  return out;
+}
+const DEMO_DAY_FIELDS = ['weight', 'sleep', 'steps', 'stepsAt', 'stepsFinal', 'stepsLog', 'activeCal', 'waterOz', 'mood', 'energy', 'factors', 'habits', 'note'];
+
 export function loadDemo(d) {
   const today = todayKey();
   const tag = { days: [], at: new Date().toISOString() };
@@ -55,7 +88,7 @@ export function loadDemo(d) {
   for (let i = 13; i >= 0; i--) {
     const k = addDays(today, -i);
     const existing = d.days[k];
-    const hasOwn = existing && (existing.food?.length || existing.weight || existing.steps || existing.mood);
+    const hasOwn = !!existing && dayHasOwn(existing);
     w0 -= r(0.02, 0.12);
     // Lifting every other day, with a few rest days (7, 6 and 4 days ago have
     // no lift or run) so the rest-day calorie target shows in Fuel's week list.
@@ -218,6 +251,8 @@ export function loadDemo(d) {
   // of 7,900 was typed against a synced 15,200 (removed with the demo).
   if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   addAgendaDemo(d, today, tag);
+  // What the demo wrote on each day, so removing it later keeps your own logs.
+  tag.base = Object.fromEntries(tag.days.map((k) => [k, { ...structuredClone(d.days[k]), food: [] }]));
   d.meta.demo = tag;
   return d;
 }
@@ -346,7 +381,12 @@ function addAgendaDemo(d, today, tag) {
 
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
-  for (const k of keys) if (d.days[k]?.demo) delete d.days[k];
+  for (const k of keys) {
+    if (!d.days[k]?.demo) continue;
+    const own = stripDemoDay(d.days[k], d.meta.demo?.base?.[k]);
+    if (dayHasOwn(own)) d.days[k] = own;
+    else delete d.days[k];
+  }
   const notDemo = (x) => !String(x.id || '').startsWith('demo-');
   d.focus = d.focus.filter(notDemo);
   d.tasks = d.tasks.filter(notDemo);
