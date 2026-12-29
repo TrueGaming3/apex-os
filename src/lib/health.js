@@ -36,6 +36,53 @@ function sleepHours(raw) {
   return x > 24 ? x / 60 : x; // minutes -> hours
 }
 
+// The ready-made shortcut (scripts/make-shortcuts.py) also sends lists, each as
+// "[name]" on its own line and one entry per line: whole-day step totals with
+// their dates, and every sleep stage with its length.
+function splitLists(text) {
+  const lists = {};
+  const rest = text.replace(/\[(\w+)\]\n([\s\S]*?)(?=\n?\[\w+\])/g, (_, k, body) => {
+    lists[k] = body.split('\n').map((l) => l.trim()).filter(Boolean);
+    return '';
+  });
+  return { rest: rest.replace(/\[\w+\]/g, '').replace(/\n{2,}/g, '\n'), lists };
+}
+
+// "Dec 28, 2026 at 12:00 AM" or ISO -> 2026-12-28, else null.
+function listDay(raw) {
+  const d = new Date(String(raw).replace(/[\u00a0\u202f]/g, ' ').replace(/\s+at\s+/i, ' '));
+  return Number.isNaN(d.getTime()) ? null : dateKey(d);
+}
+
+function yesterdaySteps({ daysteps: v = [], daydates: d = [] }) {
+  if (!v.length || v.length !== d.length) return undefined;
+  const now = new Date();
+  const want = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const hits = v.filter((_, i) => listDay(d[i]) === want);
+  return hits.length === 1 ? toNumber(hits[0], true) : undefined; // more than one: not whole-day totals
+}
+
+// Hours in one stage: seconds, "0:30:00", "30:00" (minutes) or "1 hr 5 min".
+function stageHours(raw) {
+  const s = String(raw);
+  const c = s.match(/^\s*(?:(\d+):)?(\d{1,2}):(\d{2})\s*$/);
+  if (c) return Number(c[1] || 0) + Number(c[2]) / 60 + Number(c[3]) / 3600;
+  const h = s.match(/([\d.]+)\s*h/i);
+  const m = s.match(/([\d.]+)\s*m/i);
+  const sec = s.match(/([\d.]+)\s*s/i);
+  if (h || m || sec) return Number(h?.[1] || 0) + Number(m?.[1] || 0) / 60 + Number(sec?.[1] || 0) / 3600;
+  return (toNumber(s, true) || 0) / 3600;
+}
+
+function sleepFromStages({ sleepstages: v = [], sleeplengths: d = [] }) {
+  if (!v.length || v.length !== d.length) return undefined;
+  const rows = v.map((stage, i) => [stage, stageHours(d[i])]).filter(([s]) => !/awake|in ?bed/i.test(s));
+  // Core, Deep and REM from the Watch win over another app's plain "Asleep" for the same night.
+  const staged = rows.filter(([s]) => /core|deep|rem/i.test(s));
+  const sum = (staged.length ? staged : rows).reduce((a, [, h]) => a + h, 0);
+  return sum > 0 && sum <= 16 ? sum : undefined;
+}
+
 // Field names in any case ("Steps=" typed by hand works too).
 const lowerKeys = (params) => {
   const out = new URLSearchParams();
@@ -65,9 +112,11 @@ export function healthClipProblem(text) {
 
 export function parseHealth(input) {
   let params;
+  let lists = {};
   if (input instanceof URLSearchParams) params = input;
   else {
-    const text = String(input || '').trim();
+    let text = String(input || '').replace(/\r/g, '').trim();
+    if (/\[\w+\]\n/.test(text)) ({ rest: text, lists } = splitLists(text));
     if (text.startsWith('{')) {
       try {
         const o = JSON.parse(text);
@@ -86,9 +135,9 @@ export function parseHealth(input) {
   };
   const values = {};
   const steps = n('steps', true);
-  const stepsY = n('steps_y', true) ?? n('stepsyesterday', true);
+  const stepsY = n('steps_y', true) ?? n('stepsyesterday', true) ?? yesterdaySteps(lists);
   const weight = n('weight');
-  const sleep = sleepHours(params.get('sleep'));
+  const sleep = sleepHours(params.get('sleep')) ?? sleepFromStages(lists);
   const activeCal = n('active_cal', true) ?? n('activecal', true) ?? n('active', true);
   if (steps !== undefined && steps <= 200000) values.steps = Math.round(steps);
   if (stepsY !== undefined && stepsY <= 200000) values.stepsYesterday = Math.round(stepsY);
@@ -184,6 +233,11 @@ export function healthInstallLink(state) {
 
 export function installShortcut(link) {
   if (link) window.location.href = link;
+}
+
+// The signed, ready-made shortcut files APEX ships (public/shortcuts).
+export function shortcutFileURL(name) {
+  return new URL(`shortcuts/${encodeURIComponent(name)}.shortcut`, window.location.origin + window.location.pathname).href;
 }
 
 export function healthShortcutURL() {

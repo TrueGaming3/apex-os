@@ -10,6 +10,7 @@ import { isGeminiKey, testGemini } from '../../lib/social.js';
 import { CLAUDE_MODEL_LABEL, testConnection } from '../../lib/claude.js';
 import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut, runHealthShortcut, openHealthShortcut } from '../../lib/health.js';
 import { pasteHealth } from '../../lib/healthPaste.js';
+import { ShortcutInstall } from '../../components/ShortcutInstall.jsx';
 import { buildCSV } from '../../state/derive.js';
 import { loadDemo, removeDemo } from '../../data/demo.js';
 import { shareOrDownload, todayKey, isStandalone } from '../../lib/util.js';
@@ -299,7 +300,7 @@ const healthBlocks = [
   {
     title: 'Active calories',
     steps: [
-      { text: <>Add <T>Find Health Samples</T> again. Tap <T>Type</T> and choose <T>Active Energy</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Add <T>Find Health Samples</T> again. Tap <T>Type</T> and choose <T>Active Calories</T> (some iPhones say Active Energy).</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is today</T>. Under <T>Show More</T>, set <T>Group By</T> to <T>Day</T>.</> },
       { text: <>Add <T>Calculate Statistics</T> and change <T>Average</T> to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
       saveStep('&active_cal='),
@@ -318,7 +319,7 @@ const healthBlocks = [
     title: 'Sleep',
     note: 'Skip this if you don’t wear a Watch to bed. On a night with no sleep data iPhone may show an error here; everything above is still copied.',
     steps: [
-      { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Sleep Analysis</T>.</>, copy: ['Find Health Samples'] },
+      { text: <>Add <T>Find Health Samples</T>. Tap <T>Type</T> and choose <T>Sleep</T> (some iPhones say Sleep Analysis).</>, copy: ['Find Health Samples'] },
       { text: <>Tap <T>Add Filter</T> and make it <T>Start Date is in the last 1 days</T>.</> },
       { text: <>Tap <T>Add Filter</T> twice more and make them <T>Value is not In Bed</T> and <T>Value is not Awake</T>.</> },
       { text: <>Add this action, then tap the blue detail word in it and choose <T>Duration</T>:</>, copy: ['Get Details of Health Sample'] },
@@ -335,7 +336,7 @@ const healthBlocks = [
       { text: <>Add <T>Calculate Statistics</T> and change it to <T>Sum</T>.</>, copy: ['Calculate Statistics'] },
       saveStep('&wmin='),
       { text: <>Do the same with type <T>Walking + Running Distance</T> (same filter, Sum), saved with <T>&amp;wmi=</T>.</>, copy: ['&wmi='] },
-      { text: <>And once more with type <T>Active Energy</T> (same filter, Sum), saved with <T>&amp;wkcal=</T>.</>, copy: ['&wkcal='] },
+      { text: <>And once more with type <T>Active Calories</T> (same filter, Sum), saved with <T>&amp;wkcal=</T>.</>, copy: ['&wkcal='] },
     ],
   },
 ];
@@ -344,7 +345,7 @@ const healthBlocks = [
 function HealthFixes() {
   const [open, setOpen] = useState(false);
   const fixes = [
-    ['Nothing gets copied', <>Tap <T>Open the shortcut</T>, then the play button. iPhone stops at the step that fails. If it says no samples were found (usually Sleep or Weight), your Health app has nothing for it. Delete the actions for that number, from its Find Health Samples to its Set Variable, and type that one in APEX instead. The rest will copy.</>],
+    ['Nothing gets copied', <>If you built it by hand, delete it and use <T>Install</T> above: the ready-made one copies as it goes. To see what stops it, tap <T>Open the shortcut</T>, then the play button. iPhone stops at the step that fails. If it says no samples were found (usually Sleep or Weight), your Health app has nothing for it. Type that one in APEX instead.</>],
     ['It copies, but the numbers are empty', <>On your iPhone: <T>Settings › Privacy &amp; Security › Health › Shortcuts</T>, and turn everything on.</>],
     ['“Shortcut not found”', <>Its name must be exactly the one below. Press and hold it in Shortcuts, tap <T>Rename</T>, and paste.</>, SHORTCUT_NAME],
     ['A timed automation doesn’t copy', <>Health is locked while your iPhone is locked. Change the automation to <T>App › Is Opened</T> with an app you open every morning, set to <T>Run Immediately</T>.</>],
@@ -487,8 +488,9 @@ export function HealthCard() {
   return (
     <Card>
       <CardHeader icon={HeartPulse} tone="text-flare" title="Apple Health" sub="Steps, sleep, weight, calories and Watch workouts" />
-      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so one shortcut copies all your numbers, workouts included, and APEX OS pastes them in. {hasLink ? 'Install it once with the button below' : 'You build it once, in about 10 minutes'}, then it&rsquo;s 2 taps a day.</p>
-      <HealthInstall />
+      <p className="text-foot text-label2">Websites can&rsquo;t read Apple Health, so one shortcut copies all your numbers, workouts included, and APEX OS pastes them in. Install it once with the button below, then it&rsquo;s 2 taps a day.</p>
+      <ShortcutInstall after={<>Tap <T>Sync now</T> below. The first time, <T>Allow</T> everything it asks for, then come back and tap <T>Paste</T>.</>} />
+      {hasLink && <HealthInstall />}
       <div className="mt-3 rounded-2xl bg-pill p-3">
         <p className="text-sub font-semibold">Every day</p>
         <p className="mt-0.5 text-foot text-label2">
@@ -516,10 +518,11 @@ export function HealthCard() {
         <Toggle checked={!!state.settings.watchWorkouts} onChange={(v) => updateMasterState((d) => void (d.settings.watchWorkouts = v))} label="Add Watch exercise as a workout" />
       </div>
       <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
-        {open ? 'Hide the setup steps' : hasLink ? 'Build it by hand instead' : 'Show the setup steps'}
+        {open ? 'Hide the setup steps' : 'Build it by hand instead'}
       </Button>
       {open && (
         <div className="mt-4 space-y-5">
+          {!hasLink && <HealthInstall />}
           <section>
             <h4 className="mb-2 text-headline">Start the shortcut</h4>
             <ol className="space-y-3">

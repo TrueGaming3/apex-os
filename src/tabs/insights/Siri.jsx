@@ -3,6 +3,7 @@ import { Mic } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, Toggle } from '../../components/ui.jsx';
 import { CopyChip, T } from './Settings.jsx';
+import { ShortcutInstall } from '../../components/ShortcutInstall.jsx';
 import { SIRI_NOTICE, SIRI_PREFIX, SIRI_SHORTCUT_NAME } from '../../lib/siri.js';
 
 const STEPS = [
@@ -17,7 +18,7 @@ const STEPS = [
 
 export function SiriCard() {
   const { state, updateMasterState } = useStore();
-  const [open, setOpen] = useState(!state.settings.siriShortcut);
+  const [open, setOpen] = useState(false);
   const on = !!state.settings.siriShortcut;
   return (
     <Card>
@@ -26,12 +27,17 @@ export function SiriCard() {
         Say <T>&ldquo;Hey Siri, Tell APEX&rdquo;</T>, then anything: &ldquo;feeling anxious, had a protein shake, call mom tomorrow.&rdquo; Siri saves it. Next time you open APEX, tap <T>Paste</T> on the purple bar at the top of Home and it&rsquo;s sorted like the Home box.
       </p>
       <p className="mt-2 text-cap text-label3">iPhone doesn&rsquo;t let Siri write into a Home Screen app directly, so that one Paste tap is needed. Siri keeps only your latest message, so paste it before saying the next one.</p>
+      <ShortcutInstall
+        name={SIRI_SHORTCUT_NAME}
+        onInstall={() => updateMasterState((d) => { d.settings.siriShortcut = true; })}
+        after={<>Say <T>&ldquo;Hey Siri, Tell APEX&rdquo;</T>. The first time, tap <T>Allow</T>.</>}
+      />
       <div className="mt-3 flex min-h-[52px] items-center justify-between gap-3 rounded-2xl bg-pill px-3.5">
         <span className="text-sub">I&rsquo;ve added the shortcut</span>
         <Toggle checked={on} onChange={(v) => updateMasterState((d) => { d.settings.siriShortcut = v; })} label="I've added the Tell APEX shortcut" />
       </div>
       <Button full className="mt-3" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
-        {open ? 'Hide the setup steps' : 'Show the setup steps'}
+        {open ? 'Hide the setup steps' : 'Build it by hand instead'}
       </Button>
       {open && (
         <div className="mt-4 space-y-4">

@@ -134,6 +134,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `setAwait(key)` / `takeAwait(key)` remember "a shortcut was just started" in localStorage for 15 minutes (`apex_await_health`, and Calendar's key), checked on start and on return.
 - The shortcut's text grows on the clipboard field by field, so it can end early; `parseHealth` accepts any subset, any key case, thousands separators, units and `h:mm:ss` sleep.
 
+## Ready-made shortcuts (`scripts/make-shortcuts.py`, `public/shortcuts/`, `components/ShortcutInstall.jsx`)
+- The script writes both shortcuts and signs them with the free service sign.shortcuty.app (iPhone refuses unsigned ones). Run it with `--sign` after changing a shortcut and commit the files. The file name is the shortcut's name on the phone and must match `SHORTCUT_NAME` / `SIRI_SHORTCUT_NAME`.
+- In the Home Screen app the install link opens in Safari through `x-safari-https:`. `sw.js` never handles `.shortcut` files.
+- Lists in the Health text look like `[daysteps]`, `[daydates]`, `[sleepstages]`, `[sleeplengths]`, one entry per line, closed by `[end]`. `parseHealth` turns them into yesterday's steps and hours asleep.
+
 ## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
 - One shortcut (APEX Health Sync) carries everything: `steps, weight, sleep, active_cal` plus `wmin, wmi, wkcal` (exercise minutes, walking+running miles and active energy summed over the last 1 day, because Shortcuts' filter has no hours option). `parseWorkouts` turns `wmin >= 10` into an item flagged `window: true`; `importWindow` (in `importWorkouts`) subtracts every workout that ended in the 24 hours before the sync, keeps at most one `healthWindow: true` workout per day (`healthId: window:<date>`, grown on re-sync, never shrunk), ignores under 10 minutes left over, skips while a workout is in progress, drops distance when the pace isn't believable (then the kind is `walk`), and stores no calories. `countNewWorkouts(state, list)` previews how many a paste adds, for toasts.
 - `parseWorkouts(text | URLSearchParams)` also still reads the older `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
