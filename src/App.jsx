@@ -19,6 +19,7 @@ import { SavedWorkoutHost } from './tabs/train/SavedWorkouts.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
 import { loadLibrary } from './lib/recipes.js';
+import { loadBody } from './lib/body3d.js';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
 import { CalendarHost } from './components/Calendar.jsx';
@@ -161,7 +162,12 @@ function Shell() {
   // is cached for offline use.
   useEffect(() => {
     const t = setTimeout(() => loadLibrary().catch(() => {}), 1200);
-    return () => clearTimeout(t);
+    // The 3D body for the exercise figure, for the same reasons.
+    const b = setTimeout(() => loadBody().catch(() => {}), 2500);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(b);
+    };
   }, []);
   const hiddenAt = useRef(0);
   useLaunchLinks();
