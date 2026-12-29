@@ -312,7 +312,7 @@ export const EXERCISES = [
   E('ring-row', 'Ring or TRX row', 'back', 'biceps', 'rings|trx', 'invrow', 'C1B', 'Lean back with straight arms; walk your feet forward to make it harder.', 'Pull your chest to your hands and keep your body straight.'),
   E('trx-pushup', 'Suspension push-up', 'chest', 'triceps,core', 'trx|rings', 'pushup', 'C1B', 'Hands in the straps, body in a plank.', 'Control the wobble; lower until your hands reach your chest.'),
   E('ball-leg-curl', 'Stability ball leg curl', 'hamstrings', 'glutes', 'stabilityball', 'bridge::curl', 'I1B', 'Lie on your back, heels on the ball, hips up.', 'Roll the ball in with your heels while keeping your hips high.'),
-  E('band-walk', 'Banded lateral walk', 'glutes', '', 'minibands|bands', 'abduct', 'I1B', 'Loop a band above your knees and get into a half squat.', 'Step sideways without letting your knees cave in.'),
+  E('band-walk', 'Banded lateral walk', 'glutes', '', 'minibands|bands', 'abduct:band', 'I1B', 'Loop a band above your knees and get into a half squat.', 'Step sideways without letting your knees cave in.'),
   E('landmine-squat', 'Landmine squat', 'quads', 'glutes', 'landmine', 'squat:goblet', 'C2', 'Hold the bar end at your chest.', 'Sit between your heels and stand up tall.'),
   E('med-ball-slam', 'Medicine ball slam', 'core', 'shoulders,back', 'slamball|medball', 'thruster::clean', 'C1B', 'Hold the ball overhead on your toes.', 'Slam it down hard with your whole body; catch and repeat.'),
   E('parallette-pushup', 'Parallette push-up', 'chest', 'triceps,shoulders', 'parallettes', 'pushup', 'C1B', 'Hands on the parallettes, body in a plank.', 'Lower below your hands for a deeper stretch.'),

@@ -2,6 +2,20 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-29: Exercise animations: joints and clipping
+**Fixed**
+- Shoulders, elbows and knees no longer twist, flip or pinch while an exercise plays. Ankles and forearms stay within what a real joint can do.
+- Hands and feet follow curved paths, reach what they hold or stand on, and stop passing through the body, the weights or the floor.
+- Every exercise position was rechecked and most were redone. Leg press, rower and machine press look like the real machines, and the banded side walk now stands and steps instead of sitting.
+- One-arm exercises hold the weight in one hand only.
+
+**Added**
+- Their own movement instead of a borrowed one: single-leg press, decline push-up, plank shoulder taps, slider curl, vertical climber, preacher, spider and drag curls, chest-supported row, seated reverse pec deck and seated rotary torso.
+- `scripts/body/check.mjs` measures joints and clipping for every exercise.
+
+**Data (backward compatible)**
+- Drawing only. Exercise ids, workouts and saved data are untouched, so demo data is unchanged.
+
 ## 2026-12-29: Ready-made iPhone shortcuts
 **Added**
 - Install buttons for APEX Health Sync (Settings › Apple Health) and Tell APEX (Settings › Hey Siri). Nothing to build. The build-by-hand steps are still there.
