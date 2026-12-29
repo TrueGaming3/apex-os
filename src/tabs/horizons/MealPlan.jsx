@@ -5,11 +5,11 @@ import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx }
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { findRecipe, fmtMinutes, myRecipes, searchLibrary, useLibrary } from '../../lib/recipes.js';
 import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
-import { basicsOf, shopSkip, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, shopSkip, shopSkipShared, usablePantry } from '../../lib/pantry.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 import { openRecipe } from './Pantry.jsx';
 
-export const planRecipe = (id) => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id } }));
+export const planRecipe = (id, servings = null) => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id, servings } }));
 
 // "today", "tomorrow" or "Wed, Dec 3" for use inside a sentence.
 const dayPhrase = (k) => (k === todayKey() ? 'today' : k === addDays(todayKey(), 1) ? 'tomorrow' : fmtDay(k));
@@ -17,10 +17,10 @@ const dayLabel = (k) => (k === todayKey() ? 'Today' : k === addDays(todayKey(), 
 
 function useAddMeal() {
   const { updateMasterState } = useStore();
-  return (day, recipe) => {
+  return (day, recipe, servings = null) => {
     updateMasterState((d) => {
       d.mealPlan = d.mealPlan || {};
-      d.mealPlan[day] = [...(d.mealPlan[day] || []), { id: uid(), recipeId: recipe.id, servings: recipe.servings || 1 }];
+      d.mealPlan[day] = [...(d.mealPlan[day] || []), { id: uid(), recipeId: recipe.id, servings: servings || recipe.servings || 1 }];
     });
     toast(`Planned ${recipe.name} for ${dayPhrase(day)}`);
   };
@@ -30,11 +30,15 @@ function useAddMeal() {
 export function PlanRecipeHost() {
   const { state } = useStore();
   const [id, setId] = useState(null);
+  const [servings, setServings] = useState(null);
   const add = useAddMeal();
   useLibrary();
   const recipe = id ? findRecipe(state, id) : null;
   useEffect(() => {
-    const on = (e) => setId(e.detail.id);
+    const on = (e) => {
+      setId(e.detail.id);
+      setServings(e.detail.servings || null);
+    };
     window.addEventListener('apex-plan-recipe', on);
     return () => window.removeEventListener('apex-plan-recipe', on);
   }, []);
@@ -44,7 +48,7 @@ export function PlanRecipeHost() {
       days={Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i))}
       onClose={() => setId(null)}
       onPick={(k) => {
-        add(k, recipe);
+        add(k, recipe, servings);
         setId(null);
       }}
     />
@@ -73,7 +77,13 @@ export function WeekCard() {
 
   const shop = () => {
     const pantry = usablePantry(state.pantry || []);
-    const skip = shopSkip(pantry, basicsOf(state));
+    const makeSkip = () => {
+      const skip = shopSkipShared(pantry, basicsOf(state));
+      // Meals already shopped for have first claim on what's in the pantry.
+      for (const e of entries) if (e.shopped && !isOut(e.recipe)) for (const i of e.recipe.ingredients) if (!i.have) skip(i, i.qty == null ? null : (i.qty * (e.servings || 1)) / (e.recipe.servings || 1));
+      return skip;
+    };
+    const check = shopSkip(pantry, basicsOf(state));
     // Meals Autopilot already shopped for are skipped, so nothing is added twice.
     const cooked = entries.filter((e) => !isOut(e.recipe) && !e.shopped);
     if (!cooked.length) {
@@ -81,8 +91,9 @@ export function WeekCard() {
       return;
     }
     let skipped = 0;
-    for (const e of cooked) skipped += e.recipe.ingredients.filter((i) => !i.have && skip(i)).length;
+    for (const e of cooked) skipped += e.recipe.ingredients.filter((i) => !i.have && check(i)).length;
     updateMasterState((d) => {
+      const skip = makeSkip();
       for (const e of cooked) {
         addIngredientsToGrocery(d, e.recipe.ingredients, e.recipe.name, (e.servings || 1) / (e.recipe.servings || 1), skip);
         const x = (d.mealPlan[e.day] || []).find((y) => y.id === e.id);

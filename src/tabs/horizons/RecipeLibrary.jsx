@@ -4,9 +4,9 @@ import {
   Sandwich, Coffee, Heart, Carrot, Cookie, CakeSlice, CupSoda, LayoutGrid, Plus, Minus, Check, ShoppingBasket, Refrigerator, Snowflake, Microwave, Trash2, LoaderCircle, Thermometer, ListOrdered,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Button, IconBtn, Segmented, Sheet, TextInput, Chip, Empty, toast, cx } from '../../components/ui.jsx';
+import { Button, IconBtn, Segmented, Sheet, TextInput, Chip, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { addIngredientsToGrocery, ovenTemp } from '../../lib/kitchen.js';
-import { basicsOf, shopSkip, usablePantry } from '../../lib/pantry.js';
+import { basicsOf, shopSkipShared, usablePantry } from '../../lib/pantry.js';
 import { LIB_CATS, LIB_DIETS, LIB_SORTS, fmtMinutes, findRecipe, isSaved, prepOrder, saveLibraryRecipe, searchLibrary, storageLabel, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 
@@ -32,10 +32,22 @@ export function toggleSaved(updateMasterState, state, r) {
 
 // ---------- meal prep session ----------
 
+// What's already on the grocery list, per recipe. Sessions from before this was
+// tracked only knew "shopped" or not.
+const keepShopped = (ps) => {
+  if (!ps.shoppedFor) ps.shoppedFor = ps.shopped ? Object.fromEntries(ps.items.map((i) => [i.id, i.servings])) : {};
+  return ps.shoppedFor;
+};
+const toShop = (ps) => {
+  const have = keepShopped({ ...ps });
+  return (ps?.items || []).map((i) => ({ id: i.id, servings: i.servings - (have[i.id] || 0) })).filter((i) => i.servings > 0);
+};
+
 const newSession = () => ({ id: uid(), items: [], createdAt: new Date().toISOString(), shopped: false });
 
 export function addToPrep(d, r, servings) {
   d.prepSession = d.prepSession || newSession();
+  keepShopped(d.prepSession);
   const x = d.prepSession.items.find((i) => i.id === r.id);
   if (x) x.servings = servings || x.servings;
   else d.prepSession.items.push({ id: r.id, servings: servings || Math.max(4, r.servings || 1) });
@@ -140,8 +152,13 @@ export function LibraryHost() {
       setShown(PAGE);
       if (o.focus) setTimeout(() => inputRef.current?.focus(), 350);
     };
+    const off = () => setReq(null);
     window.addEventListener('apex-open-library', on);
-    return () => window.removeEventListener('apex-open-library', on);
+    window.addEventListener('apex-cook-start', off);
+    return () => {
+      window.removeEventListener('apex-open-library', on);
+      window.removeEventListener('apex-cook-start', off);
+    };
   }, []);
   useEffect(() => setShown(PAGE), [q, cat, diets, prepOnly, sort]);
 
@@ -329,8 +346,13 @@ export function PrepHost() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const on = () => setOpen(true);
+    const off = () => setOpen(false);
     window.addEventListener('apex-open-prep', on);
-    return () => window.removeEventListener('apex-open-prep', on);
+    window.addEventListener('apex-cook-start', off);
+    return () => {
+      window.removeEventListener('apex-open-prep', on);
+      window.removeEventListener('apex-cook-start', off);
+    };
   }, []);
   const session = state.prepSession;
   const items = (session?.items || []).map((i) => ({ ...i, r: findRecipe(state, i.id) })).filter((i) => i.r);
@@ -343,6 +365,7 @@ export function PrepHost() {
 
   const setServings = (id, n) =>
     updateMasterState((d) => {
+      if (d.prepSession) keepShopped(d.prepSession);
       const x = d.prepSession?.items.find((i) => i.id === id);
       if (x) x.servings = Math.max(1, Math.min(24, n));
       if (d.prepSession) d.prepSession.shopped = false;
@@ -351,14 +374,28 @@ export function PrepHost() {
     updateMasterState((d) => {
       d.prepSession.items = d.prepSession.items.filter((i) => i.id !== id);
     });
-  const shop = () => {
+  const due = session ? toShop(session) : [];
+  const shop = async () => {
+    // Only what isn't on the list yet: changing 4 portions to 6 adds 2 portions' worth.
+    let list = due;
+    if (!list.length) {
+      if (!(await confirmAsk({ title: 'Add everything again?', message: 'This session is already on your grocery list. Adding it again doubles the amounts.', confirm: 'Add again' }))) return;
+      list = items;
+    }
+    const buy = list.map((i) => ({ ...i, r: findRecipe(state, i.id) })).filter((i) => i.r);
     const pantry = usablePantry(state.pantry || []);
-    const skip = shopSkip(pantry, basicsOf(state));
     updateMasterState((d) => {
-      for (const i of items) addIngredientsToGrocery(d, i.r.ingredients || [], i.r.name, i.servings / (i.r.servings || 1), skip);
-      if (d.prepSession) d.prepSession.shopped = true;
+      const skip = shopSkipShared(pantry, basicsOf(state));
+      // What you already shopped for has first claim on the pantry.
+      const had = d.prepSession ? { ...keepShopped(d.prepSession) } : {};
+      for (const i of items) if (had[i.id]) for (const ing of i.r.ingredients || []) if (!ing.have) skip(ing, ing.qty == null ? null : (ing.qty * had[i.id]) / (i.r.servings || 1));
+      for (const i of buy) addIngredientsToGrocery(d, i.r.ingredients || [], i.r.name, i.servings / (i.r.servings || 1), skip);
+      if (d.prepSession) {
+        d.prepSession.shopped = true;
+        d.prepSession.shoppedFor = Object.fromEntries(d.prepSession.items.map((i) => [i.id, Math.max(i.servings, had[i.id] || 0)]));
+      }
     });
-    toast(`Added everything for ${portions} portions to your grocery list, combined and skipping basics and what's in your pantry`);
+    toast(`Added everything for ${buy.reduce((n, i) => n + i.servings, 0)} portions to your grocery list, combined and skipping basics and what's in your pantry`);
   };
   const finish = () => {
     const before = structuredClone(state.prepSession);
@@ -377,8 +414,8 @@ export function PrepHost() {
       footer={
         items.length > 0 && (
           <div className="space-y-2">
-            <Button variant="primary" size="lg" full icon={ShoppingBasket} onClick={shop}>
-              {session?.shopped ? 'Add to groceries again' : 'Shop for everything'}
+            <Button variant={due.length ? 'primary' : 'secondary'} size="lg" full icon={ShoppingBasket} onClick={shop}>
+              {!due.length ? 'On your grocery list ✓' : session?.shoppedFor && Object.keys(session.shoppedFor).length ? 'Add the new portions' : 'Shop for everything'}
             </Button>
             <div className="grid grid-cols-2 gap-2">
               <Button size="sm" icon={Plus} onClick={() => openLibrary({ pick: true, prepOnly: true })}>

@@ -747,15 +747,24 @@ export function weeklySetsByGroup(state, endKey = todayKey()) {
 
 // ---------- goals ----------
 
+// Week, month and year goals start fresh each period. manual counts for the
+// period it was typed in (manualFor; older goals: the period they were made in).
+export const goalPeriod = (goal, today = todayKey()) => (goal.horizon === 'custom' ? [goal.start, goal.end] : periodRange(goal.horizon, today));
+export function goalManual(goal) {
+  if (goal.horizon === 'custom') return Number(goal.manual) || 0;
+  const from = goal.manualFor || goalPeriod(goal, goal.anchor || todayKey())[0];
+  return from === goalPeriod(goal)[0] ? Number(goal.manual) || 0 : 0;
+}
+
 export function goalProgress(state, goal) {
-  const [start, end] = goal.horizon === 'custom' ? [goal.start, goal.end] : periodRange(goal.horizon, goal.anchor || todayKey());
+  const [start, end] = goalPeriod(goal);
   const linked = state.tasks.filter((t) => t.goalId === goal.id && t.done && t.date >= start && t.date <= end);
   if (goal.kind === 'milestone') {
     const ms = goal.milestones || [];
     const done = ms.filter((m) => m.done || linked.some((t) => t.milestoneId === m.id)).length;
     return { value: done, target: ms.length || 1, pct: ms.length ? done / ms.length : 0, start, end, linked: linked.length };
   }
-  const value = (Number(goal.manual) || 0) + linked.length * (Number(goal.perTask) || 1);
+  const value = goalManual(goal) + linked.length * (Number(goal.perTask) || 1);
   const target = Number(goal.target) || 1;
   return { value, target, pct: clamp(value / target, 0, 1), start, end, linked: linked.length };
 }

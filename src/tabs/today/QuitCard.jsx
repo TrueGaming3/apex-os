@@ -5,7 +5,7 @@ import { useNow } from '../../state/ui.jsx';
 import { Card, CardHeader, IconBtn, Button, Sheet, Field, TextInput, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { iconFor, QUIT_ICON_CHOICES } from '../../components/icons.js';
-import { todayKey, uid } from '../../lib/util.js';
+import { todayKey, dateKey, uid } from '../../lib/util.js';
 
 function cleanFor(ms) {
   const m = Math.max(0, Math.floor(ms / 60000));
@@ -119,7 +119,7 @@ function QuitEditor({ item, onClose }) {
   const { updateMasterState } = useStore();
   const [f, setF] = useState(null);
   React.useEffect(() => {
-    if (item) setF({ name: item.name || '', replacement: item.replacement || '', icon: item.icon || 'Ban', since: item.startedAt ? item.startedAt.slice(0, 10) : todayKey() });
+    if (item) setF({ name: item.name || '', replacement: item.replacement || '', icon: item.icon || 'Ban', since: item.startedAt ? dateKey(new Date(item.startedAt)) : todayKey() });
     else setF(null);
   }, [item]);
   if (!item || !f) return <Sheet open={false} onClose={onClose} title="" />;

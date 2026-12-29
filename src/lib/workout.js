@@ -175,7 +175,21 @@ export function repRange(ex, goal) {
   return ex.compound ? g.reps : g.isoReps;
 }
 
+// The heaviest load this gym has for an exercise, or null when there's no limit.
+function gymMax(ex, gym) {
+  if (ex.load === 'db') return gym?.dbMax || null;
+  if (ex.load === 'stack') return machineFor(ex, gym)?.max || null;
+  return null;
+}
+
 export function targetFor(state, ex, goal, gym) {
+  const t = plainTarget(state, ex, goal, gym);
+  const max = gymMax(ex, gym);
+  if (max && t.weight > max) return { ...t, weight: max, reps: repRange(ex, goal)[1], note: `${gym.name} goes up to ${max} on this one. Slow the reps down and aim for the top of the range.` };
+  return t;
+}
+
+function plainTarget(state, ex, goal, gym) {
   const [lo, hi] = repRange(ex, goal);
   const hist = exerciseHistory(state, ex.id);
   const last = hist[0];

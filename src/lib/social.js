@@ -7,6 +7,7 @@
 //      Calendar uses, version 2 or later), which reads the post's public embed
 //      page from Google's side. See GOOGLE_SCRIPT in lib/calendar.js.
 // Nothing here throws: it returns what it found plus hints for the UI.
+import { fetchWithTimeout } from './net.js';
 import { checkGoogleUrl } from './calendar.js';
 
 export function socialSite(url = '') {
@@ -104,7 +105,7 @@ export function postMaterial(post, url) {
 export async function testGemini(key) {
   let res;
   try {
-    res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key.trim() }, credentials: 'omit', cache: 'no-store' });
+    res = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key.trim() }, credentials: 'omit', cache: 'no-store' });
   } catch {
     throw new Error('No connection. Check your internet and try again.');
   }
