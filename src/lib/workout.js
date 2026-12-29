@@ -326,6 +326,18 @@ export function generateWorkout(state, opts) {
   };
 }
 
+// Moves an exercise and unlinks any superset it left behind (supersets only
+// work when their exercises sit next to each other). Changes `arr` in place.
+export function moveExercise(arr, from, to) {
+  const [x] = arr.splice(from, 1);
+  arr.splice(to, 0, x);
+  const g = arr.map((it) => it.group || null);
+  arr.forEach((it, i) => {
+    if (g[i] && g[i - 1] !== g[i] && g[i + 1] !== g[i]) it.group = null;
+  });
+  return arr;
+}
+
 export function swapCandidates(state, exId, gym, limit = 8) {
   const ex = getExercise(exId, state.customExercises);
   if (!ex) return [];

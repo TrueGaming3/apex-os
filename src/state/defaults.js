@@ -184,6 +184,7 @@ export const defaultState = () => {
       expressMode: false,
       warmups: true,
       askSetFeel: true,
+      workoutView: 'one', // workout in progress: 'one' exercise at a time or the full 'list'
       mobility: false,
       autoGym: false,
       siriShortcut: false,
