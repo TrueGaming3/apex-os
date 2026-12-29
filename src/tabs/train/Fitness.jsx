@@ -14,11 +14,12 @@ import { useHealthImport } from '../../components/HealthImport.jsx';
 import { getExercise } from '../../data/exercises.js';
 import { idbGetKey, idbSetKey, idbDeleteKey } from '../../state/persist.js';
 import { compressImage } from '../../lib/image.js';
+import { readLive, saveLive } from '../../lib/live.js';
 import { chime, unlockAudio } from '../../lib/sound.js';
-import { fmt, relDay, todayKey, uid, addDays, fmtDay, weekStartKey, shareOrDownload } from '../../lib/util.js';
+import { fmt, relDay, todayKey, uid, addDays, dateKey, fmtDay, weekStartKey, shareOrDownload } from '../../lib/util.js';
 import {
   fitnessData, weekDaysTrained, weekStreak, recentWeeks, weekNudge, runs, cardioSessions, runRecords, newRunRecords, weekMiles, fmtPace, fmtDuration,
-  shoeMiles, liftGoalStatus, monthStats, prevMonth, monthName, heavyThing, RUN_GOALS, planStatus, STEP_LABEL, STEP_COLOR, makeRunWorkout, MEASURES, RUN_IDS,
+  shoeMiles, liftGoalStatus, monthStats, prevMonth, monthName, heavyThing, RUN_GOALS, planStatus, STEP_LABEL, STEP_COLOR, makeRunWorkout, MEASURES, RUN_IDS, isMixed, removeCardio,
 } from '../../lib/fitness.js';
 
 const ensureFitness = (d) => {
@@ -144,7 +145,7 @@ export function LiftGoalsCard() {
                   </div>
                   <p className="mt-1.5 text-cap text-label2">
                     {s.done
-                      ? `Done${g.doneAt ? ` ${relDay(g.doneAt.slice(0, 10)).toLowerCase()}` : ''}. Set the next one higher.`
+                      ? `Done${g.doneAt ? ` ${relDay(dateKey(new Date(g.doneAt))).toLowerCase()}` : ''}. Set the next one higher.`
                       : !s.series.length
                         ? 'Log this lift once to start tracking.'
                         : `Best estimated max ${s.best} lb, goal ${s.target} lb. ${s.eta ? `At this pace: ${`${fmtDay(s.eta, { short: true })}${s.eta.slice(0, 4) !== todayKey().slice(0, 4) ? `, ${s.eta.slice(0, 4)}` : ''}`}.` : s.perWeek != null && s.perWeek <= 0 ? 'Stalled lately: add a set or a rep before adding weight.' : 'Log it a few more times for a date.'}`}
@@ -329,7 +330,7 @@ export function RunsCard() {
         ) : (
           <ul className="mt-3 space-y-1.5">
             {list.slice(0, 6).map((r) => (
-              <SwipeRow key={r.w.id + r.exId} title={r.name} onDelete={async () => (await confirmAsk({ title: 'Delete this run?', message: 'It comes out of your history, miles and records.', confirm: 'Delete run', danger: true })) && withUndo(updateMasterState, 'Run deleted', (d) => void (d.workouts = d.workouts.filter((x) => x.id !== r.w.id)))}>
+              <SwipeRow key={r.w.id + r.exId} title={r.name} onDelete={async () => (await confirmAsk({ title: 'Delete this run?', message: isMixed(r.w) ? 'Only the cardio part is removed. Your lifts from that workout stay.' : 'It comes out of your history, miles and records.', confirm: 'Delete run', danger: true })) && withUndo(updateMasterState, 'Run deleted', (d) => removeCardio(d, r.w.id))}>
                 <button type="button" onClick={() => setEditId(r.w.id)} aria-label={`Edit ${r.w.planSession || r.w.stravaId ? r.w.title : r.name}, ${relDay(r.date)}`} className="flex w-full items-center gap-3 rounded-2xl bg-pill px-3 py-2 text-left active:scale-[0.99]">
                   {r.w.polyline && <RouteMap polyline={r.w.polyline} size={40} className="shrink-0 rounded-lg bg-black/30" />}
                   <div className="min-w-0 flex-1">
@@ -512,7 +513,8 @@ export function RunPlanCard() {
   const { state, updateMasterState } = useStore();
   const plan = fitnessData(state).runPlan;
   const [setup, setSetup] = useState(false);
-  const [guided, setGuided] = useState(null);
+  // A run that was going when iPhone closed APEX opens again by itself.
+  const [guided, setGuided] = useState(() => readLive('run')?.session || null);
   const [showAll, setShowAll] = useState(false);
   const st = useMemo(() => (plan ? planStatus(plan) : null), [plan]);
 
@@ -709,6 +711,16 @@ function GuidedRun({ session, onClose }) {
 
   useEffect(() => {
     if (session) {
+      const live = readLive('run');
+      if (live?.session?.id === session.id && live.clock?.start) {
+        clock.current = live.clock;
+        lastIdx.current = -1;
+        said.current = {};
+        setNow(Date.now());
+        setForm({ miles: live.miles ?? null, effort: null, exId: 'outdoor-run', shoeId: null });
+        setPhase(live.phase);
+        return;
+      }
       setPhase('ready');
       clock.current = { start: 0, paused: 0, pausedAt: 0 };
       lastIdx.current = -1;
@@ -716,6 +728,9 @@ function GuidedRun({ session, onClose }) {
       setForm({ miles: session.miles || null, effort: null, exId: 'outdoor-run', shoeId: null });
     }
   }, [session]);
+
+  // Written down on every change, so closing or reloading APEX never loses a run.
+  const keep = (nextPhase, miles = form.miles) => saveLive('run', { session, phase: nextPhase, clock: clock.current, miles });
 
   const lockScreenOn = async () => {
     try {
@@ -744,7 +759,7 @@ function GuidedRun({ session, onClose }) {
   }, [phase]);
   useEffect(() => () => release(), []);
 
-  const elapsed = phase === 'ready' ? 0 : Math.max(0, ((phase === 'paused' ? clock.current.pausedAt : now) - clock.current.start - clock.current.paused) / 1000);
+  const elapsed = phase === 'ready' ? 0 : Math.max(0, ((phase === 'paused' || (phase === 'finish' && clock.current.pausedAt) ? clock.current.pausedAt : now) - clock.current.start - clock.current.paused) / 1000);
   let acc = 0;
   let idx = steps.length;
   for (let i = 0; i < steps.length; i++) {
@@ -765,6 +780,9 @@ function GuidedRun({ session, onClose }) {
       speak('Workout complete. Amazing job. Tell me how it felt.');
       haptic('success');
       release();
+      // Stop the clock where the session ended, even if APEX was opened again much later.
+      clock.current.pausedAt = clock.current.start + clock.current.paused + total * 1000;
+      keep('finish');
       setPhase('finish');
       return;
     }
@@ -794,16 +812,20 @@ function GuidedRun({ session, onClose }) {
     clock.current = { start: Date.now(), paused: 0, pausedAt: 0 };
     setNow(Date.now());
     lockScreenOn();
+    keep('going');
     setPhase('going');
   };
   const pause = () => {
     clock.current.pausedAt = Date.now();
+    keep('paused');
     setPhase('paused');
     speak('Paused.');
     release();
   };
   const resume = () => {
     clock.current.paused += Date.now() - clock.current.pausedAt;
+    clock.current.pausedAt = 0;
+    keep('going');
     setNow(Date.now());
     speak('Back at it.');
     lockScreenOn();
@@ -812,9 +834,20 @@ function GuidedRun({ session, onClose }) {
   const endEarly = async () => {
     if (elapsed < 60) return close();
     if (phase === 'going') pause();
-    if (await confirmAsk({ title: 'Finish now?', message: 'You can still save what you did.', confirm: 'Finish' })) setPhase('finish');
+    if (await confirmAsk({ title: 'Finish now?', message: 'You can still save what you did.', confirm: 'Finish' })) {
+      // Stopped early: the plan's distance isn't what you ran, so ask for it.
+      setForm((x) => ({ ...x, miles: null }));
+      keep('finish', null);
+      setPhase('finish');
+    }
+  };
+  const leave = async () => {
+    if (phase === 'ready') return close();
+    if (phase === 'going') return endEarly();
+    if (await confirmAsk({ title: 'Leave without saving?', message: `Your ${fmtDuration(elapsed / 60)} run won’t be saved.`, confirm: 'Don’t save', danger: true })) close();
   };
   const close = () => {
+    saveLive('run', null);
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -826,7 +859,7 @@ function GuidedRun({ session, onClose }) {
   const save = () => {
     const minutes = Math.round((elapsed / 60) * 10) / 10;
     const startedAt = new Date(clock.current.start).toISOString();
-    const w = makeRunWorkout(state, { exId: form.exId, minutes, miles: form.miles, effort: form.effort, startedAt, endedAt: new Date().toISOString(), title: session.title, planSession: session.id, shoeId: form.shoeId });
+    const w = makeRunWorkout(state, { exId: form.exId, minutes, miles: form.miles, effort: form.effort, startedAt, endedAt: new Date(clock.current.pausedAt || Date.now()).toISOString(), title: session.title, planSession: session.id, shoeId: form.shoeId });
     updateMasterState((d) => {
       d.workouts.push(w);
       const p = d.fitness?.runPlan;
@@ -840,7 +873,7 @@ function GuidedRun({ session, onClose }) {
   if (!session) return null;
   const pct = total ? Math.min(1, elapsed / total) : 0;
   return (
-    <Sheet open={!!session} onClose={phase === 'going' ? endEarly : close} title={session.title}>
+    <Sheet open={!!session} onClose={leave} title={session.title}>
       {phase !== 'finish' ? (
         <div className="text-center" data-no-sheet-drag>
           <div className="mx-auto my-2 flex justify-center">
@@ -903,7 +936,7 @@ function GuidedRun({ session, onClose }) {
         <div>
           <p className="text-center text-headline">🎉 Run done: {fmtDuration(elapsed / 60)}</p>
           <Segmented label="Where" value={form.exId} onChange={(v) => setForm((x) => ({ ...x, exId: v }))} options={[{ value: 'outdoor-run', label: 'Outdoor' }, { value: 'treadmill-run', label: 'Treadmill' }]} />
-          <Field label="Distance (optional)" className="mt-3">
+          <Field label={elapsed < total * 0.98 ? 'How far did you get? (optional)' : 'Distance (optional)'} className="mt-3">
             <NumInput value={form.miles} onChange={(v) => setForm((x) => ({ ...x, miles: v }))} suffix="mi" placeholder="From your watch or treadmill" />
           </Field>
           <ShoeSelect value={form.shoeId} onChange={(v) => setForm((x) => ({ ...x, shoeId: v }))} />

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Wind, Eye, Moon, Bell, AudioLines, Play, Square, CalendarPlus, Cloud } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
-import { Card, CardHeader, Button, Sheet, Field, NumInput, TextArea, DateInput, Segmented, cx, toast } from '../../components/ui.jsx';
+import { Card, CardHeader, Button, Sheet, Field, NumInput, TextArea, DateInput, Segmented, confirmAsk, cx, toast } from '../../components/ui.jsx';
 import { bedtimePlan, sleepDebt } from '../../lib/life.js';
 import { addToCalendar } from '../../lib/ics.js';
 import { bell, startNoise, stopNoise } from '../../lib/ambient.js';
@@ -198,10 +198,15 @@ function ThoughtSheet({ open, onClose }) {
     toast('Saved. You looked at it from both sides.');
     onClose();
   };
+  const tryClose = async () => {
+    const typed = Object.values(f).some((v) => v?.trim());
+    if (typed && !(await confirmAsk({ title: 'Leave without saving?', message: 'What you typed here will be lost.', confirm: 'Don’t save', danger: true }))) return;
+    onClose();
+  };
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={tryClose}
       title="Look at a worry"
       footer={
         <Button variant="primary" full disabled={!f.what?.trim()} onClick={save}>

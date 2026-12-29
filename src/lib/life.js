@@ -95,7 +95,7 @@ export function nextYearly(key, today = todayKey()) {
 
 export function reachOut(p, today = todayKey()) {
   if (!p.everyDays) return null;
-  const due = addDays(p.lastContact || (p.createdAt || today).slice(0, 10), p.everyDays);
+  const due = addDays(p.lastContact || (p.createdAt ? dateKey(new Date(p.createdAt)) : today), p.everyDays);
   return { due, days: daysBetween(today, due) };
 }
 

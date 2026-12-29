@@ -29,8 +29,7 @@ export function parseHealth(input) {
   const n = (k) => {
     const v = params.get(k);
     if (v == null || v === '') return undefined;
-    const x = Number(String(v).replace(',', '.').replace(/[^\d.-]/g, ''));
-    return Number.isFinite(x) ? x : undefined;
+    return num(k === 'sleep' ? clockHours(v) : v) ?? undefined;
   };
   const values = {};
   const steps = n('steps');
@@ -38,16 +37,17 @@ export function parseHealth(input) {
   const weight = n('weight');
   let sleep = n('sleep');
   const activeCal = n('active_cal') ?? n('activeCal') ?? n('active');
-  if (steps !== undefined) values.steps = Math.round(steps);
-  if (stepsY !== undefined) values.stepsYesterday = Math.round(stepsY);
+  if (steps !== undefined && steps <= 200000) values.steps = Math.round(steps);
+  if (stepsY !== undefined && stepsY <= 200000) values.stepsYesterday = Math.round(stepsY);
   if (weight !== undefined && weight > 0) values.weight = Math.round(weight * 10) / 10;
   if (sleep !== undefined) {
     if (sleep > 1440) sleep = sleep / 3600; // seconds from Shortcuts -> hours
     else if (sleep > 24) sleep = sleep / 60; // minutes -> hours
-    values.sleep = Math.round(sleep * 10) / 10;
+    if (sleep <= 24) values.sleep = Math.round(sleep * 10) / 10;
   }
   if (activeCal !== undefined) values.activeCal = Math.round(activeCal);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayKey();
+  const asked = params.get('date') || '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= todayKey() && !Number.isNaN(new Date(`${asked}T12:00:00`).getTime()) ? asked : todayKey();
   const workouts = parseWorkouts(input instanceof URLSearchParams ? input : String(input || ''));
   return { values, workouts, date, autosave: params.get('autosave') === '1', has: Object.keys(values).length > 0 || workouts.length > 0 };
 }
@@ -167,9 +167,20 @@ export function guessKind(type, minutes, miles) {
   return 'outdoor-run';
 }
 
+// "7:30" or "7 hr 30 min" of sleep, as hours. Anything else is left alone.
+const clockHours = (v) => {
+  const t = String(v);
+  const c = t.match(/^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*$/) || t.match(/(\d{1,2})\s*h[a-z]*\.?\s*(\d{1,2})\s*m/i);
+  return c ? Number(c[1]) + Number(c[2]) / 60 : v;
+};
 const num = (v) => {
   if (v == null || v === '') return null;
-  const x = Number(String(v).replace(',', '.').replace(/[^\d.-]/g, ''));
+  let t = String(v).replace(/\s/g, '');
+  // "7,532" and "1,204.5" are thousands; "181,5" is a decimal comma.
+  t = /\d,\d{3}(?!\d)/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');
+  t = t.replace(/[^\d.-]/g, '');
+  if (!/\d/.test(t)) return null;
+  const x = Number(t);
   return Number.isFinite(x) && x >= 0 ? x : null;
 };
 

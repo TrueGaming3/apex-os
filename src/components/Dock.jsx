@@ -49,11 +49,11 @@ export function Dock({ cats, nav, go, badges = {} }) {
               type="button"
               onClick={() => {
                 // Tapping the tab you're already on scrolls back to the top, like iPhone apps.
-                if (on && !back) return window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (on && !back && nav.cat !== 'more') return window.scrollTo({ top: 0, behavior: 'smooth' });
                 haptic();
                 return back || t.key === 'home' ? go('home') : open ? go(open.key, t.key) : go(t.key);
               }}
-              aria-current={on ? 'page' : undefined}
+              aria-current={on && nav.cat !== 'more' ? 'page' : undefined}
               aria-label={back ? `${t.label}. Back to Home and all categories` : badge ? `${t.label}, needs attention` : undefined}
               style={anim(t, i)}
               className={`relative z-10 flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-full transition-colors active:scale-[0.96] ${on ? 'text-white' : 'text-label2'}`}

@@ -53,7 +53,10 @@ export function PlanCard() {
   const carryOver = () => {
     updateMasterState((d) => {
       d.tasks.forEach((t) => {
-        if (!t.done && t.date && t.date < today) t.date = today;
+        if (!t.done && t.date && t.date < today) {
+          if (t.repeat) t.due = t.due || t.date;
+          t.date = today;
+        }
       });
     });
     toast(`Moved ${leftovers.length} unfinished ${leftovers.length === 1 ? 'task' : 'tasks'} to today`);
@@ -304,7 +307,13 @@ export function TaskSheet({ task, onClose }) {
     updateMasterState((d) => {
       const data = { title: f.title.trim(), time: f.time || null, priority: f.priority, goalId: f.goalId || null, milestoneId: f.milestoneId || null, date: f.repeat && !f.date ? todayKey() : f.date, steps: f.steps, repeat: f.repeat, minutes: f.minutes || null, area: f.area.trim().replace(/^#/, '') };
       if (task.new) d.tasks.push(makeTask(data));
-      else Object.assign(d.tasks.find((t) => t.id === task.id) || {}, data);
+      else {
+        const t = d.tasks.find((x) => x.id === task.id) || {};
+        // A new repeat, or a new date you picked, restarts the schedule from there.
+        if (t.date !== data.date || JSON.stringify(t.repeat) !== JSON.stringify(data.repeat)) delete t.due;
+        if (data.time) delete t.missedTime;
+        Object.assign(t, data);
+      }
       if (task.fromInbox) d.inbox = d.inbox.filter((x) => x.id !== task.fromInbox);
     });
     onClose();

@@ -3,7 +3,7 @@ import { Mountain, Plus, Minus, Target, Trash2, Link2, Pencil } from 'lucide-rea
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { Holdable, withUndo } from '../../components/gestures.jsx';
-import { goalProgress, periodLeft } from '../../state/derive.js';
+import { goalManual, goalPeriod, goalProgress, periodLeft } from '../../state/derive.js';
 import { daysBetween, fmt, fmtDay, periodRange, todayKey, uid } from '../../lib/util.js';
 
 const HORIZONS = [
@@ -94,8 +94,8 @@ export function GoalBoard() {
                 <div className="mt-2 flex gap-2">
                   {g.kind !== 'milestone' && (
                     <>
-                      <IconBtn icon={Minus} label="Subtract one" onClick={() => updateMasterState((d) => { const x = d.goals.find((y) => y.id === g.id); x.manual = (Number(x.manual) || 0) - (Number(x.perTask) || 1); })} />
-                      <IconBtn icon={Plus} label="Add one" tone="text-vital" onClick={() => updateMasterState((d) => { const x = d.goals.find((y) => y.id === g.id); x.manual = (Number(x.manual) || 0) + (Number(x.perTask) || 1); })} />
+                      <IconBtn icon={Minus} label="Subtract one" onClick={() => updateMasterState((d) => { const x = d.goals.find((y) => y.id === g.id); x.manual = goalManual(x) - (Number(x.perTask) || 1); x.manualFor = goalPeriod(x)[0]; })} />
+                      <IconBtn icon={Plus} label="Add one" tone="text-vital" onClick={() => updateMasterState((d) => { const x = d.goals.find((y) => y.id === g.id); x.manual = goalManual(x) + (Number(x.perTask) || 1); x.manualFor = goalPeriod(x)[0]; })} />
                     </>
                   )}
                   <Button size="sm" icon={Link2} className="flex-1" onClick={() => quickTask(g)}>
@@ -120,7 +120,7 @@ function GoalEditor({ goal, onClose }) {
   const [ms, setMs] = useState('');
   React.useEffect(() => {
     if (!goal) return setF(null);
-    setF({ title: goal.title || '', horizon: goal.horizon || 'week', kind: goal.kind || 'numeric', target: goal.target ?? 5, unit: goal.unit || 'sessions', perTask: goal.perTask ?? 1, manual: goal.manual ?? 0, milestones: goal.milestones ? goal.milestones.map((x) => ({ ...x })) : [] });
+    setF({ title: goal.title || '', horizon: goal.horizon || 'week', kind: goal.kind || 'numeric', target: goal.target ?? 5, unit: goal.unit || 'sessions', perTask: goal.perTask ?? 1, manual: goal.new ? 0 : goalManual(goal), milestones: goal.milestones ? goal.milestones.map((x) => ({ ...x })) : [] });
     return undefined;
   }, [goal]);
   if (!goal || !f) return <Sheet open={false} onClose={onClose} title="" />;
@@ -128,7 +128,7 @@ function GoalEditor({ goal, onClose }) {
   const save = () => {
     if (!valid) return;
     updateMasterState((d) => {
-      const data = { title: f.title.trim(), horizon: f.horizon, kind: f.kind, target: Number(f.target), unit: f.unit, perTask: Number(f.perTask) || 1, manual: Number(f.manual) || 0, milestones: f.milestones };
+      const data = { title: f.title.trim(), horizon: f.horizon, kind: f.kind, target: Number(f.target), unit: f.unit, perTask: Number(f.perTask) || 1, manual: Number(f.manual) || 0, manualFor: goalPeriod({ horizon: f.horizon })[0] || null, milestones: f.milestones };
       if (goal.new) d.goals.push({ id: uid(), createdAt: new Date().toISOString(), archived: false, anchor: todayKey(), ...data });
       else Object.assign(d.goals.find((g) => g.id === goal.id), data);
     });

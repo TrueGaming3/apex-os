@@ -17,6 +17,8 @@ const TYPE_LABEL = { warmup: 'W', drop: 'D', failure: 'F' };
 const TYPE_NAME = { working: 'Working set', warmup: 'Warm-up set', drop: 'Drop set', failure: 'To failure' };
 const REST_CHOICES = [60, 90, 120, 180];
 
+const prsFor = (state, exId, set, workoutId) => (set.type !== 'warmup' && getExercise(exId, state.customExercises)?.mode !== 'cardio' ? detectPRs(state, exId, set, workoutId) : []);
+
 export function ActiveWorkout() {
   const { state, updateMasterState } = useStore();
   const { startRest } = useUI();
@@ -34,7 +36,10 @@ export function ActiveWorkout() {
   const patchSet = (itemUid, setId, patch) =>
     updateMasterState((d) => {
       const s = d.activeWorkout?.exercises.find((x) => x.uid === itemUid)?.sets.find((x) => x.id === setId);
-      if (s) Object.assign(s, patch);
+      if (!s) return;
+      Object.assign(s, patch);
+      // Fixing a typo on a finished set also fixes (or removes) its records.
+      if (s.done && !('prs' in patch) && ['weight', 'reps', 'type'].some((k) => k in patch)) s.prs = prsFor(d, d.activeWorkout.exercises.find((x) => x.uid === itemUid).exId, s, w.id);
     });
 
   const complete = (item, set, idx) => {
@@ -49,7 +54,7 @@ export function ActiveWorkout() {
       reps: set.reps ?? set.target?.reps ?? null,
       seconds: set.seconds ?? set.target?.seconds ?? null,
     };
-    const prs = set.type !== 'warmup' && ex?.mode !== 'cardio' ? detectPRs(state, item.exId, filled, w.id) : [];
+    const prs = prsFor(state, item.exId, { ...set, ...filled }, w.id);
     patchSet(item.uid, set.id, { ...filled, done: true, prs, doneAt: new Date().toISOString() });
     vibrate(15);
     if (prs.length) toast(`🏆 New PR on ${ex?.name}: ${prs[0].toLowerCase()}`);
@@ -282,30 +287,30 @@ function SetRow({ ex, item, set, index, isNext, gym, onPatch, onDone, askFeel })
         {badge}
         {ex.mode === 'cardio' ? (
           <>
-            <div className="flex-1">
-              <NumInput value={set.minutes} onChange={(v) => onPatch({ minutes: v })} suffix="min" placeholder="20" />
+            <div className="min-w-0 flex-1">
+              <NumInput compact aria-label="Minutes" value={set.minutes} onChange={(v) => onPatch({ minutes: v })} suffix="min" placeholder="20" />
             </div>
-            <div className="flex-1">
-              <NumInput value={set.distance} onChange={(v) => onPatch({ distance: v })} suffix="mi" placeholder="0" />
+            <div className="min-w-0 flex-1">
+              <NumInput compact aria-label="Miles" value={set.distance} onChange={(v) => onPatch({ distance: v })} suffix="mi" placeholder="0" />
             </div>
-            <div className="flex-1">
-              <NumInput value={set.kcal} onChange={(v) => onPatch({ kcal: v })} suffix="cal" placeholder="0" />
+            <div className="min-w-0 flex-1">
+              <NumInput compact aria-label="Calories" value={set.kcal} onChange={(v) => onPatch({ kcal: v })} suffix="cal" placeholder="0" />
             </div>
           </>
         ) : ex.mode === 'time' ? (
-          <div className="flex-1">
-            <NumInput value={set.seconds} onChange={(v) => onPatch({ seconds: v })} suffix="sec" placeholder={t.seconds != null ? String(t.seconds) : '30'} />
+          <div className="min-w-0 flex-1">
+            <NumInput compact aria-label={`${ex.name}, set ${index}, seconds`} value={set.seconds} onChange={(v) => onPatch({ seconds: v })} suffix="sec" placeholder={t.seconds != null ? String(t.seconds) : '30'} />
           </div>
         ) : (
           <>
-            <div className="flex-1">
-              <NumInput value={set.weight} onChange={(v) => onPatch({ weight: v })} suffix={ex.load === 'bw' ? '+lb' : 'lb'} placeholder={t.weight != null ? String(t.weight) : ex.load === 'bw' ? '0' : '–'} />
+            <div className="min-w-0 flex-1">
+              <NumInput compact aria-label={`${ex.name}, set ${index}, weight in pounds`} value={set.weight} onChange={(v) => onPatch({ weight: v })} suffix={ex.load === 'bw' ? '+lb' : 'lb'} placeholder={t.weight != null ? String(t.weight) : ex.load === 'bw' ? '0' : '–'} />
             </div>
             <span className="text-label3" aria-hidden>
               {'×'}
             </span>
-            <div className="w-[100px] shrink-0">
-              <NumInput className="!pl-3 !pr-11" value={set.reps} onChange={(v) => onPatch({ reps: v == null ? null : Math.round(v) })} suffix="reps" placeholder={t.reps != null ? String(t.reps) : '8'} />
+            <div className="w-[84px] shrink-0">
+              <NumInput compact aria-label={`${ex.name}, set ${index}, reps`} value={set.reps} onChange={(v) => onPatch({ reps: v == null ? null : Math.round(v) })} suffix="reps" placeholder={t.reps != null ? String(t.reps) : '8'} />
             </div>
           </>
         )}
@@ -338,7 +343,7 @@ function ItemMenu({ menu, onClose, gym }) {
     const options = swapCandidates(state, item.exId, gym, 10);
     return (
       <Sheet open onClose={onClose} title={`Swap ${ex?.name}`}>
-        <p className="mb-3 text-foot text-label2">Same muscles, using what {gym?.name} has. Logged sets on this exercise are kept only if you haven&rsquo;t started it.</p>
+        <p className="mb-3 text-foot text-label2">Same muscles, using what {gym?.name} has. Sets you already logged stay; the rest move to the new exercise.</p>
         <ul className="space-y-1.5">
           {options.map((c) => (
             <li key={c.id}>
@@ -349,7 +354,16 @@ function ItemMenu({ menu, onClose, gym }) {
                   const fresh = buildItem(state, c, { goal: w.goal, gym, sets: item.sets.filter((s) => s.type !== 'warmup').length });
                   updateMasterState((d) => {
                     const it = d.activeWorkout.exercises.find((x) => x.uid === item.uid);
-                    Object.assign(it, { exId: c.id, sets: fresh.sets, note: fresh.note, rest: fresh.rest });
+                    const done = it.sets.filter((s) => s.done);
+                    const swapped = { exId: c.id, sets: fresh.sets, note: fresh.note, rest: fresh.rest };
+                    if (!done.length) return void Object.assign(it, swapped);
+                    // Already started: keep what you did and put the new one right after it.
+                    const left = it.sets.filter((s) => !s.done && s.type !== 'warmup').length;
+                    const warm = fresh.sets.filter((s) => s.type === 'warmup');
+                    const work = fresh.sets.filter((s) => s.type !== 'warmup').slice(0, Math.max(1, left));
+                    it.sets = done;
+                    const arr = d.activeWorkout.exercises;
+                    arr.splice(arr.indexOf(it) + 1, 0, { ...fresh, ...swapped, sets: [...warm, ...work], group: it.group || null });
                   });
                   toast(`Swapped to ${c.name}`);
                   onClose();
@@ -430,7 +444,9 @@ function ItemMenu({ menu, onClose, gym }) {
           full
           variant="danger"
           icon={Trash2}
-          onClick={() => {
+          onClick={async () => {
+            const n = w.exercises[i]?.sets.filter((s) => s.done).length;
+            if (n && !(await confirmAsk({ title: `Remove ${ex?.name}?`, message: `The ${n} ${n === 1 ? 'set' : 'sets'} you logged on it will be deleted.`, confirm: 'Remove', danger: true }))) return;
             updateMasterState((d) => {
               d.activeWorkout.exercises = d.activeWorkout.exercises.filter((x) => x.uid !== item.uid);
             });
