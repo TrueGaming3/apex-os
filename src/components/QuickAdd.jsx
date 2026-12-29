@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Mic, Sparkles, ArrowUp, CalendarDays, Clock3, Repeat, ShoppingBasket, Star, NotebookPen, Inbox as InboxIcon } from 'lucide-react';
+import { Mic, Sparkles, ArrowUp, CalendarDays, Clock3, Repeat, ShoppingBasket, Star, Footprints, NotebookPen, Inbox as InboxIcon } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { TextInput, toast, cx } from './ui.jsx';
 import { parseQuick } from '../lib/quickadd.js';
 import { describeRepeat } from '../lib/recur.js';
 import { makeTask } from '../lib/tasks.js';
 import { groceryKey, guessAisle } from '../lib/kitchen.js';
+import { fmtDuration, makeRunWorkout, parseClock } from '../lib/fitness.js';
 import { openTell } from './TellApex.jsx';
 import { addDays, fmtDay, fmtMinutes, fmtTime, todayKey, uid } from '../lib/util.js';
 
@@ -13,6 +14,11 @@ const dayWord = (k) => (k === todayKey() ? 'Today' : k === addDays(todayKey(), 1
 
 // Turns one typed line into a task, groceries, a note or an inbox item.
 export function saveQuick(draft, text, { plain = 'inbox' } = {}) {
+  const run = parseRun(text);
+  if (run && draft.settings.enabledModules.runCoach !== false) {
+    draft.workouts.push(makeRunWorkout(draft, run));
+    return `Logged ${run.miles ? `${run.miles} mi` : `${run.minutes} min`}${run.miles ? ` in ${fmtDuration(run.minutes)}` : ''} for today`;
+  }
   const q = parseQuick(text);
   if (q.dest === 'note') {
     draft.notes.unshift({ id: uid(), title: '', text: q.title, pinned: false, at: new Date().toISOString() });
@@ -32,6 +38,21 @@ export function saveQuick(draft, text, { plain = 'inbox' } = {}) {
   const top3 = draft.tasks.filter((t) => t.date === date && t.priority).length;
   draft.tasks.push(makeTask({ title, date, time: q.time, minutes: q.minutes, priority: q.priority && top3 < 3, repeat: q.repeat, area: q.area }));
   return `Added for ${dayWord(date).replace(/^T(oday|omorrow)$/, 't$1')}`;
+}
+
+// "Ran 3 miles in 28 min", "walked 20 minutes": already done, so log it.
+export function parseRun(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/^(?:i\s+)?(?:just\s+)?(ran|jogged|walked|biked|cycled)\b(.*)$/i);
+  if (!m || /\b(yesterday|last|tomorrow|on (?:mon|tue|wed|thu|fri|sat|sun))/i.test(m[2])) return null;
+  const time = m[2].match(/(?:(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|m)\b)/i) || m[2].match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/i);
+  const clock = m[2].match(/\b(\d{1,2}(?::\d{2}){1,2})\b/);
+  const minutes = clock ? parseClock(clock[1]) : time ? (Number(time[1]) || 0) * 60 + (Number(time[2]) || 0) : 0;
+  if (!minutes || minutes > 900) return null;
+  const dist = m[2].match(/(\d+(?:\.\d+)?)\s*(miles?|mi|kilometers?|kms?|k)\b/i);
+  const miles = dist ? Math.round(Number(dist[1]) * (/^k/i.test(dist[2]) ? 0.621371 : 1) * 100) / 100 : null;
+  const exId = /^(ran|jogged)/i.test(m[1]) ? 'outdoor-run' : /^walked/i.test(m[1]) ? 'walk' : 'bike';
+  return { exId, minutes: Math.round(minutes * 100) / 100, miles };
 }
 
 // smart: with an API key, anything typed here goes to Tell APEX, which sorts it
@@ -55,7 +76,10 @@ export function QuickAdd({ plain = 'inbox', placeholder = '“Call mom tomorrow 
     toast(saveQuick(structuredClone(state), line, { plain }));
     setText('');
   };
-  const chips = q
+  const run = q && state.settings.enabledModules.runCoach !== false ? parseRun(text) : null;
+  const chips = run
+    ? [[Footprints, `Log ${run.miles ? `${run.miles} mi in ` : ''}${fmtDuration(run.minutes)}`]]
+    : q
     ? [
         q.dest === 'grocery' && [ShoppingBasket, `Groceries: ${q.items.join(', ')}`],
         q.dest === 'note' && [NotebookPen, 'Note'],

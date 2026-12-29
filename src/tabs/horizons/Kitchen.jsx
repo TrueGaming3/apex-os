@@ -18,6 +18,7 @@ import { compressImage } from '../../lib/image.js';
 import { fmtHave, niceWeight, pieceOf, portionNote } from '../../lib/portions.js';
 import { AfterCookSheet } from './AfterCook.jsx';
 import { RecipeLogSheet, openRecipeLog } from '../../components/RecipeLog.jsx';
+import { readLive, saveLive } from '../../lib/live.js';
 import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, stretch, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
 import { findRecipeText, rewriteRecipe } from '../../lib/claude.js';
 import { SITE_NAME, WATCH_ERRORS, postMaterial, readPost, socialSite, watchPost } from '../../lib/social.js';
@@ -220,6 +221,20 @@ export function RecipeHost() {
   const [openReq, setOpenReq] = useState({ n: 0, servings: null });
   const lib = useLibrary();
   const open = useMemo(() => findRecipe(state, openId), [state.recipes, openId, lib]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startCooking = (c) => {
+    // Close the library or prep session it was opened from, so cooking is on top.
+    window.dispatchEvent(new Event('apex-cook-start'));
+    setCooking(c);
+  };
+  // Picking up after iPhone closed APEX in the middle of a recipe.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !lib) return;
+    resumed.current = true;
+    const x = readLive('cook', 4);
+    const recipe = x && findRecipe(state, x.id);
+    if (recipe) setCooking({ recipe, servings: x.servings, startStep: Math.min(x.step || 0, recipe.steps.length - 1), checked: new Set(x.checked || []), setChecked: () => {} });
+  }, [lib]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = (e) => {
       setOpenId(e.detail.id);
@@ -231,13 +246,14 @@ export function RecipeHost() {
   return (
     <>
       <RecipeLogSheet />
-      <RecipeSheet recipe={!cooking ? open : null} startServings={openReq.servings} openKey={openReq.n} onClose={() => setOpenId(null)} onCook={(c) => setCooking(c)} />
+      <RecipeSheet recipe={!cooking ? open : null} startServings={openReq.servings} openKey={openReq.n} onClose={() => setOpenId(null)} onCook={startCooking} />
       {cooking && (
         <CookMode
           {...cooking}
           onClose={(finished) => {
             const c = cooking;
             setCooking(null);
+            saveLive('cook', null);
             if (finished) {
               setOpenId(null);
               setDone({ recipe: c.recipe, servings: c.servings });
@@ -519,7 +535,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
               <Button size="sm" icon={ShoppingBasket} className="px-1" onClick={toGrocery} aria-label="Add ingredients to grocery list">
                 Shop
               </Button>
-              <Button size="sm" icon={CalendarPlus} className="px-1" onClick={() => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id: r.id } }))} aria-label="Plan this for a day this week">
+              <Button size="sm" icon={CalendarPlus} className="px-1" onClick={() => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id: r.id, servings } }))} aria-label="Plan this for a day this week">
                 Plan
               </Button>
               <Button size="sm" icon={Boxes} className={cx('px-1', prepping && 'text-vital')} onClick={addPrep} aria-label={prepping ? 'In your meal prep session' : 'Add to meal prep session'}>
@@ -718,14 +734,15 @@ function TimerPill({ t, now, onAdd, onStop }) {
   );
 }
 
-function CookMode({ recipe: r, servings, checked: startChecked, setChecked: syncChecked, onClose }) {
+function CookMode({ recipe: r, servings, checked: startChecked, setChecked: syncChecked, startStep = 0, onClose }) {
   const { timers, startTimer, stopTimer, addTimer } = useUI();
   const [checked, setCheckedLocal] = useState(startChecked);
   const setChecked = (fn) => {
     setCheckedLocal(fn);
     syncChecked(fn);
   };
-  const [i, setI] = useState(0);
+  const [i, setI] = useState(startStep);
+  useEffect(() => saveLive('cook', { id: r.id, servings, step: i, checked: [...checked] }), [r.id, servings, i, checked]);
   const [dir, setDir] = useState(1);
   const [peek, setPeek] = useState(false);
   const now = useNow(timers.length > 0, 250);

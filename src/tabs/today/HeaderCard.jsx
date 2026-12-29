@@ -3,14 +3,17 @@ import { Flame, Trophy } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, ProgressBar, Sheet, toast } from '../../components/ui.jsx';
 import { buildCSV, dayXP, levelInfo, readyToSave, streak, totalXP } from '../../state/derive.js';
+import { gameOn, simulate } from '../../lib/game.js';
 import { greeting, shareOrDownload, todayKey } from '../../lib/util.js';
 
 export function HeaderCard() {
   const { state } = useStore();
   const mods = state.settings.enabledModules;
   const today = todayKey();
-  const s = useMemo(() => streak(state), [state]);
-  const xp = useMemo(() => totalXP(state), [state]);
+  // With Game mode on, its level and streak are the ones shown everywhere.
+  const game = useMemo(() => (gameOn(state) ? simulate(state, today) : null), [state, today]);
+  const s = useMemo(() => (game ? { ...streak(state), current: game.streak } : streak(state)), [state, game]);
+  const xp = useMemo(() => (game ? game.xp : totalXP(state)), [state, game]);
   const todayXp = useMemo(() => dayXP(state, today), [state, today]);
   const lv = levelInfo(xp);
   const ready = useMemo(() => readyToSave(state, today), [state, today]);
@@ -66,7 +69,7 @@ export function HeaderCard() {
 
       <Sheet open={sheet === 'streak'} onClose={() => setSheet(null)} title="How your streak works">
         <div className="space-y-3 text-sub text-label2">
-          <p>A day counts when you finish at least half of your habits, or log a workout.</p>
+          <p>A day counts when you finish at least half of your habits, or log a workout{game ? ', or finish a quest' : ''}.</p>
           <p>
             Your current streak is <span className="font-semibold text-white">{s.current} days</span>. Today {s.todayActive ? 'already counts.' : 'doesn’t count yet, but your streak stays alive until midnight.'}
           </p>

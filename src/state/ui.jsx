@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { unlockAudio } from '../lib/sound.js';
 import { resolveNav } from '../lib/nav.js';
+import { readLive, saveLive } from '../lib/live.js';
 
 // UI-only state (current tab, rest timer). Nothing here is saved.
 const UICtx = createContext(null);
@@ -55,7 +56,8 @@ export function UIProvider({ children }) {
 
   // Labeled kitchen timers ("Simmer", "Rice"). Several can run at once, and a
   // finished one stays on screen until you dismiss it.
-  const [timers, setTimers] = useState([]);
+  const [timers, setTimers] = useState(() => (readLive('timers', 12) || []).filter((t) => t?.endsAt > Date.now() - 3600e3));
+  useEffect(() => saveLive('timers', timers.length ? timers : null), [timers]);
   const startTimer = useCallback((seconds, label = 'Timer') => {
     unlockAudio();
     const t = { id: Math.random().toString(36).slice(2), label, endsAt: Date.now() + seconds * 1000, total: seconds };

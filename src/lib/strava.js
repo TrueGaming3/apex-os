@@ -69,6 +69,19 @@ export function fromStrava(a) {
 // A session already logged (same kind of thing, ending within 30 minutes)
 // keeps its numbers and just gains the heart rate, climb and map.
 // Returns { added, linked, ids }.
+// Typed in later as "This morning", so the clock time is a guess: the same day
+// with about the same distance and time is the same session.
+function sameEffort(w, a) {
+  if (w.source !== 'manual' || w.date !== dateKey(new Date(a.startedAt))) return false;
+  const sets = (w.exercises || []).filter((it) => family(it.exId) === family(a.exId)).flatMap((it) => it.sets || []);
+  const total = (k) => sets.reduce((n, s) => n + (Number(s[k]) || 0), 0);
+  const near = (x, y, pct) => Math.abs(x - y) <= Math.max(x, y) * pct;
+  const mins = total('minutes');
+  const miles = total('distance');
+  if (!mins || !a.minutes || !near(mins, a.minutes, 0.1)) return false;
+  return !miles || !a.miles || near(miles, a.miles, 0.1);
+}
+
 export function importDetailed(draft, items, { source, idField }) {
   let added = 0;
   let linked = 0;
@@ -82,8 +95,8 @@ export function importDetailed(draft, items, { source, idField }) {
         !w[idField] &&
         w.endedAt &&
         !w.healthWindow &&
-        Math.abs(new Date(w.endedAt).getTime() - endMs) < MATCH_MS &&
-        (w.exercises || []).some((it) => family(it.exId) === family(a.exId)),
+        (w.exercises || []).some((it) => family(it.exId) === family(a.exId)) &&
+        (Math.abs(new Date(w.endedAt).getTime() - endMs) < MATCH_MS || sameEffort(w, a)),
     );
     if (twin) {
       twin[idField] = a.extId;

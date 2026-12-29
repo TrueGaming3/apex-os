@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User, Bot, HeartPulse, Lock, Database, Info, Eye, EyeOff, Copy, Download, Upload, FlaskConical, History, Trash2, FileSpreadsheet, FileJson, Check, Delete, Wheat, Clapperboard } from 'lucide-react';
 import { useStore, normalize, readSnapshots, eraseAllData } from '../../state/store.jsx';
 import { putSnapshot, storageInfo, SNAPSHOT_DAYS } from '../../state/persist.js';
-import { shareBackup, keepLocalSecrets } from '../../lib/backup.js';
+import { shareBackup, keepLocalSecrets, looksLikeBackup } from '../../lib/backup.js';
 import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, Segmented, Toggle, Sheet, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
@@ -647,6 +647,8 @@ function StorageMeter({ info, mode, lastBackup }) {
   );
 }
 
+const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'earlier');
+
 export function VaultCard() {
   const { state, updateMasterState, storageMode } = useStore();
   const fileRef = useRef(null);
@@ -678,7 +680,7 @@ export function VaultCard() {
     let data;
     try {
       data = JSON.parse(await file.text());
-      if (!data || typeof data !== 'object' || (!data.days && !data.profile)) throw new Error('bad');
+      if (!looksLikeBackup(data)) throw new Error('bad');
     } catch {
       toast('That file isn’t an APEX OS backup.');
       return;
@@ -687,11 +689,15 @@ export function VaultCard() {
     const ok = await confirmAsk({ title: 'Restore this backup?', message: `It has ${days} days of logs and replaces what’s on this phone now. A snapshot of your current data is kept in Restore points.`, confirm: 'Restore backup' });
     if (!ok) return;
     try {
-      await putSnapshot(`before-import-${new Date().toISOString().slice(0, 16)}`, state);
+      await putSnapshot(`before-import-${new Date().toISOString()}`, state);
     } catch {
       /* snapshot is best effort */
     }
-    updateMasterState(() => normalize(keepLocalSecrets(data, state)));
+    updateMasterState(() => {
+      const next = normalize(keepLocalSecrets(structuredClone(data), state));
+      next.meta.lastSnapshot = todayKey();
+      return next;
+    });
     toast(`Restored ${days} days of data`);
   };
   const demo = async () => {
@@ -745,16 +751,27 @@ export function VaultCard() {
             {snaps.map((s) => (
               <li key={s.day} className="flex items-center gap-2 rounded-2xl bg-pill pl-3.5">
                 <div className="min-w-0 flex-1 py-2">
-                  <p className="text-sub font-semibold">{s.day.startsWith('before-import') ? 'Before last import' : s.day === todayKey() ? 'Today' : s.day}</p>
+                  <p className="text-sub font-semibold">{s.day.startsWith('before-') ? `Before ${s.day.startsWith('before-import') ? 'an import' : 'a restore'}, ${fmtWhen(s.at)}` : s.day === todayKey() ? 'Today' : s.day}</p>
                   <p className="text-cap text-label2">{Object.keys(s.data?.days || {}).length} days of logs</p>
                 </div>
                 <Button
                   size="sm"
                   onClick={async () => {
-                    if (!(await confirmAsk({ title: 'Restore this point?', message: 'Your current data is replaced with this snapshot.', confirm: 'Restore' }))) return;
-                    updateMasterState(() => normalize(s.data));
+                    if (!(await confirmAsk({ title: 'Restore this point?', message: 'What’s on this phone now is replaced. A copy of it is kept here in Restore points, so you can go back.', confirm: 'Restore' }))) return;
+                    const before = state;
+                    try {
+                      await putSnapshot(`before-restore-${new Date().toISOString()}`, before);
+                    } catch {
+                      /* Undo below still works */
+                    }
+                    updateMasterState(() => {
+                      const next = normalize(keepLocalSecrets(structuredClone(s.data), before));
+                      // Keep today's restore point as it is instead of saving the older data over it.
+                      next.meta.lastSnapshot = todayKey();
+                      return next;
+                    });
                     setSnaps(null);
-                    toast('Restored');
+                    toast('Restored', { duration: 10000, action: { label: 'Undo', onClick: () => updateMasterState(() => normalize(structuredClone(before))) } });
                   }}
                 >
                   Restore

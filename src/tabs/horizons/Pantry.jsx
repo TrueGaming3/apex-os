@@ -223,9 +223,13 @@ function UseByPicker({ value, onChange }) {
 const QUICK_UNITS = ['package', 'cup', 'count', 'oz', 'lb', 'can'];
 
 function ItemFields({ f, setF, onManual }) {
+  const typed = useRef(false);
   // Switching units converts the amount when the label makes that possible.
   const setUnit = (unit) => {
     const v = convertFor(f, f.qty, f.unit, unit);
+    // An amount you typed is kept as typed when it can't be converted (12, then "count").
+    if (v == null && typed.current && f.qty != null) return setF({ ...f, unit });
+    if (typed.current && ['package', ''].includes(f.unit) && ['package', ''].includes(unit)) return setF({ ...f, unit });
     setF({ ...f, unit, qty: v == null ? (['package', 'can', ''].includes(unit) ? 1 : null) : unit === '' ? Math.max(0.5, Math.round(v * 2) / 2) : Math.round(v * 100) / 100 });
   };
   const setLocation = (loc) => {
@@ -243,7 +247,7 @@ function ItemFields({ f, setF, onManual }) {
       </Field>
       <div className="grid grid-cols-[1fr_120px] gap-2">
         <Field label="Amount" hint={f.unit === 'package' && packNote(f) ? `Label size: ${packNote(f)}` : portionNote(f.qty, f.unit, f.item || f.name) ? `That's ${portionNote(f.qty, f.unit, f.item || f.name)}` : undefined}>
-          <NumInput value={f.qty} onChange={(v) => setF({ ...f, qty: v })} placeholder="e.g. 2" />
+          <NumInput value={f.qty} onChange={(v) => { typed.current = v != null; setF({ ...f, qty: v }); }} placeholder="e.g. 2" />
         </Field>
         <Field label="Unit">
           <Select value={f.unit} onChange={setUnit} options={UNITS.map((u) => ({ value: u, label: u || 'count' }))} />

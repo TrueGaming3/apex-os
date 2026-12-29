@@ -19,6 +19,18 @@ const upcoming = (dow, from) => addDays(from, (dow - dowOf(from) + 7) % 7);
 
 export function parseQuick(input, { today = todayKey(), now = new Date() } = {}) {
   let s = ` ${String(input || '').replace(/\s+/g, ' ').trim()} `;
+  // Morning or evening, from the words around the time ("breakfast at 7", "tomorrow night at 9").
+  const half = /\bmorning\b/i.test(s)
+    ? 'am'
+    : /\b(?:tonight|night|evening|afternoon)\b/i.test(s)
+      ? 'pm'
+      : /\b(?:breakfast|wake ?up|sunrise)\b/i.test(s)
+        ? 'am'
+        : /\b(?:dinner|supper|movies?|party|drinks|concert|date night)\b/i.test(s)
+          ? 'pm'
+          : null;
+  // "Ran 3 miles in 28 min" already happened: "in 28 min" is how long it took.
+  const past = /^\s*(?:i\s+)?(?:just\s+)?(?:ran|jogged|walked|biked|cycled|rode|swam|hiked|rowed|did|finished)\b/i.test(s);
   const out = { title: '', date: null, time: null, repeat: null, minutes: null, priority: false, area: '', dest: 'task', items: [] };
   const take = (re, fn) => {
     const m = s.match(re);
@@ -52,7 +64,9 @@ export function parseQuick(input, { today = todayKey(), now = new Date() } = {})
 
   // Repeats.
   const rep = (r) => (out.repeat = { every: 1, unit: 'day', days: null, dom: null, from: 'due', ...r });
-  take(/\s(?:every|each)\s+other\s+(day|week|month|year)\b/i, (m) => rep({ every: 2, unit: m[1].toLowerCase() })) ||
+  take(new RegExp(`\\s(?:every|each)\\s+other\\s+(${DAY_RE})\\b${PART}`, 'i'), (m) => part(m[2]) && rep({ every: 2, unit: 'week', days: [dayNum(m[1])] })) ||
+    take(/\s(?:on\s+)?(?:the\s+)?last day of (?:every|each|the)\s+month\b/i, () => rep({ unit: 'month', dom: 31 })) ||
+    take(/\s(?:every|each)\s+other\s+(day|week|month|year)\b/i, (m) => rep({ every: 2, unit: m[1].toLowerCase() })) ||
     take(/\s(?:every|each)\s+(\d{1,3})\s+(day|week|month|year)s?\b/i, (m) => rep({ every: Number(m[1]), unit: m[2].toLowerCase() })) ||
     take(/\s(?:every|each)\s+week ?days?\b|\son weekdays\b/i, () => rep({ unit: 'week', days: [1, 2, 3, 4, 5] })) ||
     take(/\s(?:every|each)\s+weekends?\b/i, () => rep({ unit: 'week', days: [6, 0] })) ||
@@ -70,7 +84,7 @@ export function parseQuick(input, { today = todayKey(), now = new Date() } = {})
   if (out.repeat?.unit === 'month' && !out.repeat.dom) take(/\s(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)?\b/i, (m) => (Number(m[1]) >= 1 && Number(m[1]) <= 31 ? (out.repeat.dom = Number(m[1])) : false));
 
   // Relative: "in 20 minutes", "in 3 days".
-  take(/\sin\s+(\d{1,3}|an?|one|two|three)\s+(min(?:ute)?s?|hours?|hrs?|days?|weeks?|months?)\b/i, (m) => {
+  if (!past) take(/\sin\s+(\d{1,3}|an?|one|two|three)\s+(min(?:ute)?s?|hours?|hrs?|days?|weeks?|months?)\b/i, (m) => {
     const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[m[1].toLowerCase()] || Number(m[1]);
     const u = m[2].toLowerCase();
     if (u.startsWith('min') || u.startsWith('h')) {
@@ -139,13 +153,16 @@ export function parseQuick(input, { today = todayKey(), now = new Date() } = {})
     out.time = hhmm(hour, min);
     return true;
   };
+  // No am/pm: use the words around it, else 8 to 11 is morning and the rest is afternoon or evening.
+  const guess = (h, m) => {
+    const n = Number(h);
+    if (n < 1 || n > 12 || /^0/.test(h)) return clock(h, m);
+    if (n === 12) return clock(12, m);
+    return clock(h, m, half || (n >= 8 && n < 12 ? 'am' : 'pm'));
+  };
   take(/\s(?:at\s+|by\s+|@\s?)?(\d{1,2})(?::(\d{2}))?\s?(am|pm|a\.m\.|p\.m\.)(?=[\s,.])/i, (m) => clock(m[1], m[2], m[3])) ||
-    take(/\s(?:at\s+|by\s+|@\s?)?(\d{1,2}):(\d{2})\b/, (m) => clock(m[1], m[2])) ||
-    take(/\s(?:at|@)\s?(\d{1,2})(?=[\s,.])/i, (m) => {
-      const h = Number(m[1]);
-      if (h < 1 || h > 12) return clock(h, 0);
-      return clock(h, 0, h >= 8 && h < 12 ? 'am' : 'pm');
-    }) ||
+    take(/\s(?:at\s+|by\s+|@\s?)?(\d{1,2}):(\d{2})\b/, (m) => guess(m[1], m[2])) ||
+    take(/\s(?:at|@)\s?(\d{1,2})(?=[\s,.])/i, (m) => guess(m[1], 0)) ||
     take(/\s(?:at\s+)?noon\b/i, () => clock(12, 0)) ||
     take(/\s(?:in the|this)\s+morning\b/i, () => clock(9, 0)) ||
     take(/\s(?:in the|this)\s+afternoon\b/i, () => clock(14, 0)) ||
@@ -156,6 +173,8 @@ export function parseQuick(input, { today = todayKey(), now = new Date() } = {})
     out.date = passed ? addDays(today, 1) : today;
   }
   if (out.repeat && !out.date) out.date = firstDate(out.repeat, today);
+  // Remember the weekday, so finishing late never moves the schedule.
+  if (out.repeat?.unit === 'week' && !out.repeat.days?.length && out.date) out.repeat.days = [dowOf(out.date)];
   if (out.repeat?.unit === 'month' && !out.repeat.dom && out.date) out.repeat.dom = parseKey(out.date).getDate();
 
   s = s.replace(/\s+/g, ' ').replace(/\s+([,.;])/g, '$1').trim();

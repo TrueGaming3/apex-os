@@ -10,6 +10,25 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - If Sonnet was picked on your phone or in an old backup, it switches to Haiku on its own. Nothing else changes.
 
+## 2026-12-28: Bug fixes from the AI test round
+**Fixed: things that could lose your data**
+- Removing the demo data no longer removes food, water, habits or weight you logged yourself on the same days.
+- Restoring an older point first saves where you are now, keeps your keys, and offers Undo. Importing a file that isn't an APEX backup is refused.
+- Editing the run inside a mixed workout no longer wipes the lifting, and swapping an exercise keeps the sets you already did.
+- A voice-coach run, cooking steps and kitchen timers come back if iPhone closes APEX.
+- Old game quests and bosses are kept, so your level no longer drops. After midnight, taps land on the new day.
+- Notes and journal text save on their own. Food and worry forms ask before throwing away what you typed.
+
+**Fixed: everyday use**
+- The Home button, Start cooking, and Focus routines all open and start where they should. Weight and reps boxes fit their numbers.
+- Run times like 2845 or 28.45 are read as 28:45. Finishing a coached run early no longer logs the full distance.
+- Weight suggestions stay within what your gym has. Records are worked out again after you edit a workout.
+- The Home box understands "at 9 tonight", "tomorrow morning at 6", "every other Tuesday", "last day of every month" and "ran 3 miles in 28 min".
+- Typed amounts are kept when adding to the pantry. Shopping counts what is at home only once across recipes, and changing prep portions updates the list instead of doubling it.
+- Goals start fresh each week or month. Repeating tasks keep their weekday when done late.
+- The same run from two places is counted once. Health numbers like "7,532" and sleep like "7:30" are read correctly.
+- Home and Progress show the same level and streak. Slow connections time out with a message instead of hanging.
+
 ## 2026-12-03: Steps that come in too high
 **Fixed**
 - Readiness could show far more steps than you walked. The number arrives from the Health shortcut already too high, usually because it adds up steps from both the iPhone and the Apple Watch, so APEX now spots it and keeps those steps out of readiness until it's fixed.

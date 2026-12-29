@@ -7,7 +7,10 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 - **Where it lives** (`src/state/persist.js`):
   - Main copy: IndexedDB database `apex_os`, store `kv`, key `master`. Much more room than localStorage's ~5 MB.
   - Fallback mirror: `localStorage['apex_os_v1_master_data']` (the original location), written about 3 s after changes settle and whenever the app is hidden. If it no longer fits, nothing breaks as long as IndexedDB saved.
-  - Restore points: IndexedDB store `snapshots`, one per day (newest 7) plus the latest "before import" point.
+  - Restore points: IndexedDB store `snapshots`, one per day (newest 7) plus the newest 5 `before-import-<time>` / `before-restore-<time>` points. `looksLikeBackup` (lib/backup.js) checks a file before it is imported.
+  - In-progress things (`src/lib/live.js`): `saveLive/readLive/clearLive` keep a running voice-coach run, cooking step and kitchen timers in `localStorage` (`apex_live_run|cook|timers`), outside the saved state. The one exception to "never use localStorage directly". Cleared by `eraseAllData()`.
+  - Demo: `meta`-tracked demo days store what the demo wrote (`base`), so `removeDemo` takes out only that.
+  - Optional fields added 2026-12-28 (old data without them works): task `due`, `missedTime`, `expires`, `didMilestone`; goal `manualFor`; `prepSession.shoppedFor`.
 - **Loading** is async: `StoreProvider` shows a blank screen until `loadState()` finishes. It reads both copies and uses whichever has the newer `meta.savedAt`. The first time after the upgrade it copies localStorage data into IndexedDB, reads it back to check it, then moves old localStorage restore points over and frees their space. The localStorage master copy is never deleted. If IndexedDB isn't available, the app keeps working on localStorage alone (`storageMode: 'ls'`).
 - **Saving**: IndexedDB writes run one at a time, newest last. If IndexedDB fails, the change goes straight to localStorage. `saveError` is set only when no copy saved, and `App.jsx` shows a banner (Save a backup / Try again).
 - Loading deep-merges saved data over `defaultState()` from `src/state/defaults.js`, so a field added later is filled in without touching existing values. Day logs are merged with `emptyDay()` too.
@@ -20,7 +23,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 ## Layout of `src/`
 - `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`). The `plan` and `life` folders both feed the one **Life** tab (see Navigation).
 - `components/`: shared UI (`ui.jsx`: cards, sheets, toasts), the dock, timers, `QuickAdd.jsx` and `TellApex.jsx`.
-- `lib/`: logic without UI. `claude.js` holds every Claude API call. `tell.js` is Tell APEX. Also `quickadd.js` (offline plain-words parser), `workout.js`, `kitchen.js`, `pantry.js`, `tasks.js`, `recur.js`, `health.js` (Apple Health links) and `util.js`.
+- `lib/`: logic without UI. `claude.js` holds every Claude API call. `tell.js` is Tell APEX. Also `quickadd.js` (offline plain-words parser), `workout.js`, `kitchen.js`, `pantry.js`, `tasks.js`, `recur.js`, `health.js` (Apple Health links), `net.js` (`fetchWithTimeout`, use it for every network call) and `util.js`.
 - `data/`: built-in content: exercises, starter recipes (`meals.js`, with `visibleMeals(state)` to hide removed ones and eating-out guides), the recipe library (`data/library/`), gyms, poses and demo data.
 
 ## AI
@@ -32,7 +35,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 iOS Shortcuts can't open a Home Screen web app or write to its storage. The "Tell APEX" shortcut copies `APEX-TELL: <what you said>` to the clipboard. `SiriPastePill` (in `components/TellApex.jsx`) reads the clipboard when you tap it and hands the text to Tell APEX. `lib/siri.js` holds the marker, the parser and the duplicate guard.
 
 ## Cross-screen events
-Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe` (`{ id, servings? }`), `apex-plan-recipe`, `apex-open-library` (`openLibrary({ cat, focus, pick, prepOnly })`), `apex-open-prep` and `apex-tell` (`openTell({ text, listen, run })`).
+Hosts mounted in `App.jsx` listen for window events so any screen can open them: `apex-open-recipe` (`{ id, servings? }`), `apex-plan-recipe`, `apex-open-library` (`openLibrary({ cat, focus, pick, prepOnly })`), `apex-open-prep`, `apex-cook-start` (closes the library and prep sheets) and `apex-tell` (`openTell({ text, listen, run })`).
 
 ## Gestures (`components/gestures.jsx`, `components/AppGestures.jsx`)
 - `SwipeRow`: wrap a list row. Props: `onDelete`, `onEdit`, `actions` (extra swipe buttons), `menu` (extra hold-menu items), `title`. Uses pointer events with `touch-action: pan-y`, so vertical scrolling stays native. New list rows should use it.

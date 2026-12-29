@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ImageUp, ScanLine, Utensils, Store, FlaskConical, Minus, Plus, ShoppingBasket, Check, Star, Trash2, KeyRound, Wine, ChefHat } from 'lucide-react';
 import { useStore, ensureDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
-import { Sheet, Button, Field, TextInput, NumInput, Toggle, IconBtn, Ring, toast, cx } from './ui.jsx';
+import { Sheet, Button, Field, TextInput, NumInput, Toggle, IconBtn, Ring, confirmAsk, toast, cx } from './ui.jsx';
 import { compressImage } from '../lib/image.js';
 import { scanImage, SCAN_MODES } from '../lib/claude.js';
 import { fmt, timeNow, todayKey, uid } from '../lib/util.js';
@@ -58,6 +58,12 @@ export function FoodEntrySheet({ open, onClose, item }) {
   }, [open, item]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const valid = f.name.trim() && f.kcal != null;
+  const tryClose = async () => {
+    const start = item ? { ...blank, ...item } : blank;
+    const changed = ['name', 'portion', 'kcal', 'p', 'c', 'f'].some((k) => (f[k] ?? '') !== (start[k] ?? ''));
+    if (changed && !(await confirmAsk({ title: 'Leave without saving?', message: 'What you typed here will be lost.', confirm: 'Don’t save', danger: true }))) return;
+    onClose();
+  };
   const save = () => {
     if (!valid) return;
     const data = { name: f.name.trim(), portion: f.portion, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, qty: f.qty || 1 };
@@ -74,7 +80,7 @@ export function FoodEntrySheet({ open, onClose, item }) {
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={item?.id ? 'Edit food' : 'Log food'} footer={<Button variant="primary" full disabled={!valid} onClick={save}>{item?.id ? 'Save' : 'Add to log'}</Button>}>
+    <Sheet open={open} onClose={tryClose} title={item?.id ? 'Edit food' : 'Log food'} footer={<Button variant="primary" full disabled={!valid} onClick={save}>{item?.id ? 'Save' : 'Add to log'}</Button>}>
       <div className="space-y-3">
         <Field label="Food">
           <TextInput value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Greek yogurt bowl" />

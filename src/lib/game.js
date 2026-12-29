@@ -706,7 +706,8 @@ export function ensureGame(d) {
 }
 
 // Freeze today's quests and this week's boss so they don't shift as you log.
-// Also clears stored picks older than 60 days. Returns true if it changed anything.
+// Past picks are kept for good: the replay needs them, or old XP would be
+// worked out again from different quests. Returns true if it changed anything.
 export function freezeToday(d, sim, today = todayKey()) {
   const g = ensureGame(d);
   let changed = false;
@@ -724,9 +725,7 @@ export function freezeToday(d, sim, today = todayKey()) {
     changed = true;
   }
   const cut = addDays(today, -60);
-  for (const k of Object.keys(g.quests)) if (k < cut) (delete g.quests[k], (changed = true));
   for (const k of Object.keys(g.rerolls)) if (k < cut) (delete g.rerolls[k], (changed = true));
-  for (const k of Object.keys(g.bosses)) if (k < addDays(cut, -7)) (delete g.bosses[k], (changed = true));
   return changed;
 }
 

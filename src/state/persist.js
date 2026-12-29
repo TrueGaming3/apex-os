@@ -9,6 +9,7 @@
 // IndexedDB saved.
 // Restore points: IndexedDB store "snapshots", one per day, newest 7 kept.
 import { STORAGE_KEY, SNAPSHOT_KEY } from './defaults.js';
+import { clearLive } from '../lib/live.js';
 
 const DB_NAME = 'apex_os';
 const DB_VERSION = 1;
@@ -16,6 +17,7 @@ const KV = 'kv';
 const SNAPS = 'snapshots';
 const MASTER = 'master';
 export const SNAPSHOT_DAYS = 7;
+const BEFORE_KEPT = 5; // "before import" and "before restore" points
 
 let dbPromise = null;
 
@@ -114,6 +116,7 @@ export function lsClearAll() {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(SNAPSHOT_KEY);
+    clearLive();
   } catch {
     /* ignore */
   }
@@ -141,13 +144,13 @@ export async function readSnapshots() {
   }
 }
 
-// Keeps the newest SNAPSHOT_DAYS daily points plus the latest "before import" point.
+// Keeps the newest SNAPSHOT_DAYS daily points plus the latest few "before import/restore" points.
 export async function putSnapshot(day, data) {
   await run(SNAPS, 'readwrite', (s) => s.put({ day, at: new Date().toISOString(), data }));
   const all = (await readSnapshots()).sort(byNewest);
   const daily = all.filter((x) => !x.day.startsWith('before-'));
   const before = all.filter((x) => x.day.startsWith('before-'));
-  const drop = [...daily.slice(SNAPSHOT_DAYS), ...before.slice(1)];
+  const drop = [...daily.slice(SNAPSHOT_DAYS), ...before.slice(BEFORE_KEPT)];
   if (drop.length) await run(SNAPS, 'readwrite', (s) => drop.forEach((x) => s.delete(x.day)));
 }
 

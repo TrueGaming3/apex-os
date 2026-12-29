@@ -224,7 +224,13 @@ function NoteSheet({ note, onClose }) {
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={() => {
+        // Closing keeps what you wrote, like the iPhone Notes app.
+        const changed = f.title !== (note.title || '') || f.text !== (note.text || '') || f.pinned !== !!note.pinned;
+        if (!changed || (!f.title.trim() && !f.text.trim())) return onClose();
+        save();
+        toast('Note saved');
+      }}
       title={note.new ? 'New note' : 'Edit note'}
       footer={
         <div className="flex gap-3">
