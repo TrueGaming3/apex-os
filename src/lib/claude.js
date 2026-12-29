@@ -3,10 +3,10 @@ import { fetchWithTimeout } from './net.js';
 // this device). Raw HTTP per the spec, no SDK bundle.
 const API = 'https://api.anthropic.com/v1/messages';
 
-export const MODELS = [
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', note: 'Fastest and cheapest' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', note: 'Smarter, a bit slower' },
-];
+// The only model APEX ever uses, to keep API costs down. Every request in this
+// file sends this id; there is no picker and no fallback to another model.
+export const CLAUDE_MODEL = 'claude-haiku-5-5';
+export const CLAUDE_MODEL_LABEL = 'Haiku 5.5';
 
 export class ClaudeError extends Error {
   constructor(message, kind = 'error') {
@@ -35,14 +35,14 @@ function parseJSON(text) {
 function friendly(status, msg) {
   if (status === 401) return new ClaudeError('That API key was rejected. Check it in Settings (gear on Home).', 'auth');
   if (status === 403) return new ClaudeError('This API key doesn’t have access to that model.', 'auth');
-  if (status === 404) return new ClaudeError('That model isn’t available on your account. Switch models in Settings.', 'model');
+  if (status === 404) return new ClaudeError('Claude Haiku isn’t available on this API key. Check the key at console.anthropic.com.', 'model');
   if (status === 413) return new ClaudeError('The photo is too large. Try a closer shot.', 'size');
   if (status === 429) return new ClaudeError('Too many requests right now. Wait a minute and try again.', 'rate');
   if (status >= 500) return new ClaudeError('Anthropic is busy right now. Try again in a moment.', 'server');
   return new ClaudeError(msg || `Request failed (${status}).`, 'request');
 }
 
-export async function askClaude({ apiKey, model, system, content, schema, tools, maxTokens = 2500, effort = 'low', signal }) {
+export async function askClaude({ apiKey, system, content, schema, tools, maxTokens = 2500, effort = 'low', signal }) {
   if (!apiKey) throw new ClaudeError('Add your Anthropic API key in Settings (gear on Home) to use this.', 'nokey');
   const send = async (rich) => {
     const headers = {
@@ -52,7 +52,7 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
       'anthropic-dangerous-direct-browser-access': 'true',
     };
     const body = {
-      model,
+      model: CLAUDE_MODEL,
       max_tokens: maxTokens,
       system,
       messages: [{ role: 'user', content }],
@@ -60,11 +60,6 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
     if (tools) body.tools = tools;
     if (rich) {
       body.output_config = { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
-      // Server-side fallback if Sonnet 5.5 declines a request.
-      if (model === 'claude-sonnet-5-5') {
-        headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-        body.fallbacks = 'default';
-      }
     }
     let res;
     try {
@@ -82,7 +77,7 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
     // If an optional feature isn't accepted for this model, retry with the plain request.
     const err = await res.clone().json().catch(() => ({}));
     const msg = err?.error?.message || '';
-    if (/output_config|format|effort|fallback|beta/i.test(msg)) res = await send(false);
+    if (/output_config|format|effort/i.test(msg)) res = await send(false);
     else throw friendly(400, msg);
   }
   if (!res.ok) {
@@ -96,9 +91,9 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
   return schema ? parseJSON(text) : text;
 }
 
-export async function testConnection(apiKey, model) {
+export async function testConnection(apiKey) {
   const t0 = performance.now();
-  const text = await askClaude({ apiKey, model, system: 'Reply with the single word OK.', content: 'Connection test', maxTokens: 300 });
+  const text = await askClaude({ apiKey, system: 'Reply with the single word OK.', content: 'Connection test', maxTokens: 300 });
   return { ok: /ok/i.test(text), ms: Math.round(performance.now() - t0) };
 }
 
@@ -164,11 +159,10 @@ export const SCAN_MODES = {
   },
 };
 
-export async function scanImage({ apiKey, model, mode, image, context = '' }) {
+export async function scanImage({ apiKey, mode, image, context = '' }) {
   const m = SCAN_MODES[mode];
   const result = await askClaude({
     apiKey,
-    model,
     schema: m.schema,
     maxTokens: 3000,
     system: 'You are a precise sports nutritionist inside a private nutrition app. Respond only with JSON that matches the schema. Numbers are plain numbers without units.',
@@ -182,11 +176,10 @@ export async function scanImage({ apiKey, model, mode, image, context = '' }) {
 
 // ---------- gentle task breakdown ----------
 
-export async function breakDownTask({ apiKey, model, task }) {
+export async function breakDownTask({ apiKey, task }) {
   const schema = obj({ steps: arr(obj({ text: str, minutes: num })), encouragement: str });
   return askClaude({
     apiKey,
-    model,
     schema,
     maxTokens: 1200,
     system: 'You help someone who feels stuck start a task. Be warm, calm and concrete. Respond only with JSON.',
@@ -198,11 +191,10 @@ export async function breakDownTask({ apiKey, model, task }) {
 
 // Uses Claude's web search to find real YouTube form videos. The player skips
 // any video that turns out to be unavailable or blocked from embedding.
-export async function findExerciseVideo({ apiKey, model, exerciseName, avoid = [] }) {
-  const tool = model === 'claude-haiku-5-5' ? { type: 'web_search_20250305', name: 'web_search', max_uses: 2 } : { type: 'web_search_20260209', name: 'web_search', max_uses: 2 };
+export async function findExerciseVideo({ apiKey, exerciseName, avoid = [] }) {
+  const tool = { type: 'web_search_20250305', name: 'web_search', max_uses: 2 };
   const text = await askClaude({
     apiKey,
-    model,
     tools: [tool],
     maxTokens: 3000,
     system: 'You find short exercise technique videos on YouTube using web search. Your final answer is only JSON.',
@@ -214,10 +206,6 @@ export async function findExerciseVideo({ apiKey, model, exerciseName, avoid = [
 }
 
 // ---------- recipe import ----------
-
-// Imports always use Sonnet 5.5: it has the newest web fetch and web search
-// tools and writes the clearest beginner steps. A few cents per import.
-export const IMPORT_MODEL = 'claude-sonnet-5-5';
 
 const AISLE_ENUM = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'spices', 'other'];
 const UNIT_ENUM = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'ml', 'can', 'clove', 'pinch', 'slice', 'scoop', 'bunch', 'pouch', 'head', 'inch', 'package', 'handful'];
@@ -268,7 +256,7 @@ export async function rewriteRecipe({ apiKey, text = '', images = [], sourceUrl 
         .join('\n\n'),
     },
   ];
-  return askClaude({ apiKey, model: IMPORT_MODEL, system: REWRITE_SYSTEM, content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+  return askClaude({ apiKey, system: REWRITE_SYSTEM, content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
 }
 
 async function postRaw(apiKey, body, beta, signal) {
@@ -322,9 +310,8 @@ If you could not find both the ingredients and the steps, reply with a first lin
   const messages = [{ role: 'user', content: prompt }];
   let data = null;
   for (let turn = 0; turn < 5; turn++) {
-    const body = { model: IMPORT_MODEL, max_tokens: 8000, system, messages, tools: tools(), output_config: { effort: 'medium' }, fallbacks: 'default' };
-    let beta = ['server-side-fallback-2026-07-01'];
-    if (variant === 'old') beta = [...beta, 'web-fetch-2025-09-10'];
+    const body = { model: CLAUDE_MODEL, max_tokens: 8000, system, messages, tools: tools(), output_config: { effort: 'medium' } };
+    const beta = variant === 'old' ? ['web-fetch-2025-09-10'] : [];
     let res = await postRaw(apiKey, body, beta, signal);
     if (res.status === 400) {
       const msg = (await res.clone().json().catch(() => ({})))?.error?.message || '';
@@ -333,10 +320,9 @@ If you could not find both the ingredients and the steps, reply with a first lin
         turn--;
         continue;
       }
-      if (/fallback|beta|effort|output_config/i.test(msg)) {
-        delete body.fallbacks;
+      if (/effort|output_config/i.test(msg)) {
         delete body.output_config;
-        res = await postRaw(apiKey, body, variant === 'old' ? ['web-fetch-2025-09-10'] : [], signal);
+        res = await postRaw(apiKey, body, beta, signal);
       }
     }
     if (!res.ok) {
@@ -368,9 +354,8 @@ const IDEAS_SCHEMA = obj({
   ideas: arr(obj({ name: str, why: str, minutes: num, kcal: num, p: num, uses: arr(str), missing: arr(str) })),
 });
 
-// Quick ideas (cheap): names, what they use, what's missing. Runs on the model
-// picked in Settings.
-export async function pantryIdeas({ apiKey, model, pantry, soon = [], wish = '', macros = null, diet = [], signal }) {
+// Quick ideas (cheap): names, what they use, what's missing.
+export async function pantryIdeas({ apiKey, pantry, soon = [], wish = '', macros = null, diet = [], signal }) {
   const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}${p.location ? `, ${p.location}` : ''}`).join('\n');
   const text = [
     `Here is what I have at home:\n${list}`,
@@ -382,7 +367,7 @@ export async function pantryIdeas({ apiKey, model, pantry, soon = [], wish = '',
   ]
     .filter(Boolean)
     .join('\n\n');
-  const r = await askClaude({ apiKey, model, schema: IDEAS_SCHEMA, maxTokens: 2500, signal, system: 'You are a practical home-cooking coach inside a private nutrition app. Respond only with JSON that matches the schema. Sentence case, no emoji.', content: text });
+  const r = await askClaude({ apiKey, schema: IDEAS_SCHEMA, maxTokens: 2500, signal, system: 'You are a practical home-cooking coach inside a private nutrition app. Respond only with JSON that matches the schema. Sentence case, no emoji.', content: text });
   return (r.ideas || []).slice(0, 4);
 }
 
@@ -390,7 +375,7 @@ export async function pantryIdeas({ apiKey, model, pantry, soon = [], wish = '',
 export async function pantryRecipe({ apiKey, idea, pantry, signal }) {
   const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}`).join('\n');
   const content = `Write a complete original recipe for "${idea.name}" (${idea.why}) using mainly what I have:\n${list}\n\nIt should use: ${idea.uses.join(', ') || 'what fits'}.${idea.missing.length ? ` I would buy: ${idea.missing.join(', ')}.` : ''} Assume salt, pepper, cooking oil and water. Serves 2 unless the dish is clearly a batch recipe. Use real, tested cooking times and temperatures. Set found to true and author to "".`;
-  return askClaude({ apiKey, model: IMPORT_MODEL, system: REWRITE_SYSTEM.replace('Stay faithful to the original: same dish, same ingredients and amounts, same method. Do not invent a different recipe. If the material does not contain a real recipe (ingredients and a method), set found to false, explain in "problem" in one plain sentence what is missing, and leave the other fields empty or 0.', 'You are writing an original recipe from the ingredients the cook has. Make it reliable and simple.'), content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+  return askClaude({ apiKey, system: REWRITE_SYSTEM.replace('Stay faithful to the original: same dish, same ingredients and amounts, same method. Do not invent a different recipe. If the material does not contain a real recipe (ingredients and a method), set found to false, explain in "problem" in one plain sentence what is missing, and leave the other fields empty or 0.', 'You are writing an original recipe from the ingredients the cook has. Make it reliable and simple.'), content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
 }
 
 // Lists food items from photos of a fridge, shelf, grocery haul or receipt.
@@ -399,7 +384,7 @@ const PHOTO_ITEMS_SCHEMA = obj({
   note: str,
 });
 
-export async function pantryFromPhotos({ apiKey, model, images, signal }) {
+export async function pantryFromPhotos({ apiKey, images, signal }) {
   const content = [
     ...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } })),
     {
@@ -407,6 +392,6 @@ export async function pantryFromPhotos({ apiKey, model, images, signal }) {
       text: 'List the food and cooking ingredients in these photos so I can add them to my pantry. They may show a fridge, shelves, a grocery haul or a store receipt. For receipts, decode the abbreviated item names into plain food names and skip non-food lines, taxes and totals. "name" is a friendly display name (brand is fine), "item" is the plain generic food name in singular form (e.g. "greek yogurt", "chicken thigh"). qty and unit: what you can see or what the receipt says (count with unit "" if unsure, qty 0 if unknown). Only list things you can actually identify. "note" is one short sentence about anything you were unsure of, or "".',
     },
   ];
-  const r = await askClaude({ apiKey, model, schema: PHOTO_ITEMS_SCHEMA, maxTokens: 4000, signal, system: 'You catalog groceries for a private pantry app. Respond only with JSON that matches the schema.', content });
+  const r = await askClaude({ apiKey, schema: PHOTO_ITEMS_SCHEMA, maxTokens: 4000, signal, system: 'You catalog groceries for a private pantry app. Respond only with JSON that matches the schema.', content });
   return { items: r.items || [], note: r.note || '' };
 }

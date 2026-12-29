@@ -23,6 +23,14 @@ Newest first. Dates are when the change was made.
 - New: `state.weekMenus`, `state.easeOff`, `settings.home`, `settings.workoutView`. All optional with defaults, so older saves and backups load as before. Food planned ahead lives in `days[date].food` like any other day.
 - Demo data: a saved menu, two sick days last week, tomorrow's lunch, and two slipped tasks.
 
+## 2026-12-29: Claude Haiku only
+**Changed**
+- Every Claude feature now runs on Haiku 5.5. Recipe imports (links, screenshots, pasted text) and "write the full recipe" in Pantry always used Sonnet 5.5 before, whatever Settings said.
+- Settings › AI no longer has a model switch, since there is only one model. The cost notes in Kitchen and Pantry say Haiku.
+
+**Data (backward compatible)**
+- If Sonnet was picked on your phone or in an old backup, it switches to Haiku on its own. Nothing else changes.
+
 ## 2026-12-29: New graphics
 **Changed**
 - **Exercise demos** show a real 3D human body doing the lift, with proper lighting, shadows, a gripping hand and solid bars, plates, dumbbells and benches. Working muscles light up orange (main) and blue (helpers) on the body itself. Drag to spin it any way, including up and down; the view buttons now glide. Every exercise uses it.

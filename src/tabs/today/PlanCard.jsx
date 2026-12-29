@@ -456,7 +456,7 @@ export function GuideSheet({ task, onClose }) {
     if (useAI) {
       setBusy(true);
       try {
-        const r = await breakDownTask({ apiKey: state.settings.apiKey, model: state.settings.model, task: title });
+        const r = await breakDownTask({ apiKey: state.settings.apiKey, task: title });
         result = (r.steps || []).slice(0, 3).map((s) => ({ id: uid(), text: s.text, minutes: Math.max(1, Math.round(s.minutes || 5)), done: false }));
         setNote(r.encouragement || '');
       } catch (e) {
