@@ -221,3 +221,32 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - **Muscle map**: `components/BodyMap.jsx` with shapes in `data/bodyArt.js`, grouped into the 19 muscles of `lib/muscles.js`. `recoveryColor` and `weekColor` are the scales.
 - **Game art**: `components/GameArt.jsx` has `RankEmblem`, `BossArt` (looked up by the boss names in `lib/game.js`; an unknown name gets the Warden), `BadgeMedal` (metal per badge id in `TIERS`), `Coin` and `Burst`.
 - **Licenses**: `body.bin` and `bodyArt.js` are CC BY-SA 4.0 and need the credit in Settings > About. Rebuild steps are in `scripts/body/README.md`.
+
+## Workout in progress (`tabs/train/ActiveWorkout.jsx`)
+- `settings.workoutView`: `'one'` (default, one exercise plus the pinned `NextBar`) or `'list'` (every exercise stacked). Both render the same exercise card.
+- `NextBar` picks the one next step: superset partner with fewer sets done, then the next open set, then the next unfinished exercise, then Finish.
+- Reordering always goes through `moveExercise()` in `lib/workout.js`, which unlinks supersets that stop being neighbors.
+- Pinned bars use `position: sticky` with `useFloatingCount()` (`components/Timers.jsx`) so they sit above running timers. This needs `body { overflow-x: clip }`; `hidden` breaks every sticky element.
+
+## Drag to reorder (`components/DragList.jsx`)
+`<DragList items keyOf onMove>{(item, i, grip) => …}</DragList>`. Put `grip(name)` in the row. Saves once, on drop. Works in sheets (opts out of drag-to-close) and with arrow keys.
+
+## Food on other days (`tabs/today/FuelCard.jsx`, `FoodSheets.jsx`)
+Fuel keeps the shown day in local state (empty = today, so it follows midnight) and passes `dayKey` to every logger. `addFoodItems(draft, items, dayKey)` is still the only way food gets in; only food on today can end a fast.
+
+## Not feeling 100% (`lib/ease.js`, `components/Ease.jsx`)
+- `state.easeOff = [{ id, reason: sick|sore|busy, from, to }]`, never overlapping. `easeOn(state, key)` is the one question to ask.
+- `habitDue` is false on an eased day, `streak()`, `habitStreak()` and `weekStreak()` hold through it, and `game.js` skips HP loss, streak loss, rust and boss theft. Anything new that punishes a missed day must check `easeOn`.
+- Ending early sets `to` to yesterday, so past easy days keep protecting history.
+
+## Week menus (`tabs/horizons/WeekMenus.jsx`)
+`state.weekMenus = [{ id, name, weekday, meals: [{ day: 0-6, recipeId, servings }], createdAt }]`. Applying one writes fresh `mealPlan` entries (no `shopped` flag), skipping a recipe already planned that day.
+
+## Home layout (`tabs/HomeLayout.jsx`)
+`settings.home = { order, hidden }`. Home builds a `cards` map by key; add new cards to both the map and `HOME_CARDS`. Unknown keys are ignored and new cards slot in next to their built-in neighbor. The Siri paste pill, the easing-off banner and "Back to your workout" can't be hidden.
+
+## Replan my day (`lib/replan.js`, `tabs/today/Replan.jsx`)
+Pure function over today's open timed tasks and calendar events. Only shows when a task is more than 5 minutes past its time. The day ends half an hour before the bedtime implied by wake time and sleep goal.
+
+## Look back (`tabs/life/LookBack.jsx`)
+The one calendar for past days: Life › Agenda › Look back (`go('life', 'agenda', 'back')`), also from the Home date and Train › History. Read from the same `derive.js` helpers as everything else, no saved data of its own. It edits a day only through `habits` and by opening Fuel on that day (`openFuelOn(key)` then `go('food', 'fuel', 'fuel')`). The planned training calendar should grow from this screen, not a new one.

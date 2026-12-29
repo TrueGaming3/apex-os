@@ -272,11 +272,11 @@ export function buildItem(state, ex, { goal, gym, warmup = false, sets: forceSet
 // ---------- generator ----------
 
 export function generateWorkout(state, opts) {
-  const { split = 'auto', day, goal = 'muscle', minutes = 50, express = false, filter = 'gym', muscles: customMuscles } = opts;
+  const { split = 'auto', day, goal = 'muscle', minutes = 50, express = false, filter = 'gym', muscles: customMuscles, easy = false } = opts;
   const gym = effectiveGym(state, filter);
   const splitDay = day || nextSplitDay(state, split);
   let muscles = customMuscles?.length ? customMuscles : splitDay === 'auto' ? autoMuscles(state) : DAY_MUSCLES[splitDay];
-  const count = express ? 3 : clamp(Math.round(minutes / 9), 3, 9);
+  const count = express ? 3 : Math.min(easy ? 4 : 9, clamp(Math.round(minutes / 9), 3, 9));
   const chosen = [];
   const used = new Set();
   const patterns = new Set();
@@ -313,7 +313,7 @@ export function generateWorkout(state, opts) {
   }
   chosen.sort((a, b) => Number(b.compound) - Number(a.compound) || b.rank - a.rank);
   const warmCount = state.settings.warmups ? 2 : 0;
-  const items = chosen.map((ex, i) => buildItem(state, ex, { goal, gym, warmup: i < warmCount }));
+  const items = chosen.map((ex, i) => buildItem(state, ex, { goal, gym, warmup: i < warmCount, ...(easy ? { sets: 2 } : {}) }));
   return {
     splitDay,
     muscles,
@@ -321,9 +321,21 @@ export function generateWorkout(state, opts) {
     goal,
     express,
     filter,
-    title: `${DAY_LABEL[splitDay] || 'Workout'}${express ? ' (express)' : ''}`,
+    title: `${DAY_LABEL[splitDay] || 'Workout'}${express ? ' (express)' : ''}${easy ? ', easy' : ''}`,
     items,
   };
+}
+
+// Moves an exercise and unlinks any superset it left behind (supersets only
+// work when their exercises sit next to each other). Changes `arr` in place.
+export function moveExercise(arr, from, to) {
+  const [x] = arr.splice(from, 1);
+  arr.splice(to, 0, x);
+  const g = arr.map((it) => it.group || null);
+  arr.forEach((it, i) => {
+    if (g[i] && g[i - 1] !== g[i] && g[i + 1] !== g[i]) it.group = null;
+  });
+  return arr;
 }
 
 export function swapCandidates(state, exId, gym, limit = 8) {

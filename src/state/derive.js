@@ -3,6 +3,7 @@
 import { ACTIVITY_LEVELS, PHASES, emptyDay } from './defaults.js';
 import { alcoholOn } from '../lib/alcohol.js';
 import { MUSCLES, getExercise } from '../data/exercises.js';
+import { easeOn, easedInWeek } from '../lib/ease.js';
 import { DETAIL, DETAIL_KEYS, FEELS, cardioLoad, detailFor, effortFactor } from '../lib/muscles.js';
 import { addDays, avg, clamp, dateKey, daysBetween, parseKey, periodRange, roundTo, sum, todayKey, weekStartKey } from '../lib/util.js';
 
@@ -253,7 +254,7 @@ export function habitWeekCount(state, key, h, whole = false) {
 // Is the habit expected on this day? "x times a week" habits become due only
 // when there are just enough days left to reach the number.
 export function habitDue(state, key, h) {
-  if (habitSkipped(state, key, h)) return false;
+  if (habitSkipped(state, key, h) || easeOn(state, key)) return false;
   if ((h.paused && key >= h.paused) || (h.pauses || []).some(([a, b]) => key >= a && key < b)) return false;
   if (h.days?.length) return h.days.includes(parseKey(key).getDay());
   if (h.perWeek) {
@@ -294,8 +295,9 @@ export function streak(state) {
   const todayActive = isActiveDay(state, today);
   let cur = 0;
   let k = todayActive ? today : addDays(today, -1);
-  while (isActiveDay(state, k)) {
-    cur++;
+  // An easy day ("Not feeling 100%") holds the streak: it doesn't count, or break it.
+  while (isActiveDay(state, k) || easeOn(state, k)) {
+    if (isActiveDay(state, k)) cur++;
     k = addDays(k, -1);
     if (cur > 3650) break;
   }
@@ -310,8 +312,10 @@ export function habitStreak(state, habit) {
     let n = 0;
     let k = weekStartKey(today);
     if (habitWeekCount(state, k, habit, true) < habit.perWeek) k = addDays(k, -7);
-    while (n < 520 && habitWeekCount(state, k, habit, true) >= habit.perWeek) {
-      n++;
+    for (let i = 0; i < 520; i++) {
+      const c = habitWeekCount(state, k, habit, true);
+      if (c >= habit.perWeek) n++;
+      else if (!easedInWeek(state, k) || c < habit.perWeek - easedInWeek(state, k)) break; // easy days hold the week
       k = addDays(k, -7);
     }
     return n;

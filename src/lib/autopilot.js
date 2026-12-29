@@ -15,6 +15,7 @@ import { basicsOf, findInPantry, makePantryItem, missingStaples, restock, shopSk
 import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upkeepStatus, SLOTS } from './life.js';
 import { findRecipe, isLibraryId, myRecipes } from './recipes.js';
 import { nudge as gameNudge } from './game.js';
+import { easeOn } from './ease.js';
 import { emptyDay } from '../state/defaults.js';
 import { alcoholOn, alcoholWeek, drinkLimit, isDrink } from './alcohol.js';
 import { activeHabits, dayTotals, goalProgress, habitDue, habitStatus, habitStreak, readiness, streak, targets, tasksOn, workoutsOn, finishedWorkouts } from '../state/derive.js';
@@ -140,8 +141,9 @@ const AUTO = {
         t.missedTime = t.time;
         t.time = null;
       }
+      // Days you were easing off don't count as pushing it.
+      if (!easeOn(d, t.date)) t.rolled = (t.rolled || 0) + 1;
       t.date = today;
-      t.rolled = (t.rolled || 0) + 1;
     }
     return [{ text: `Moved ${moved.length} unfinished ${moved.length === 1 ? 'task' : 'tasks'} to today`, undo }];
   },
@@ -784,7 +786,7 @@ export function tips(state, now = new Date()) {
       weight: 28,
       actions: [{ label: 'Sync Health', primary: true, fn: 'health' }],
     });
-  if (m.fitbodWorkouts && !s.activeWorkout) {
+  if (m.fitbodWorkouts && !s.activeWorkout && !easeOn(s, today)) {
     const last = finishedWorkouts(s).map((w) => w.date).sort().pop();
     const gap = last ? daysBetween(last, today) : null;
     const r = readiness(s, today);
@@ -840,7 +842,7 @@ export function tips(state, now = new Date()) {
   }
   if (m.habitHeatmaps) {
     const st = streak(s);
-    if (h >= 18 && st.current >= 2 && !st.todayActive) {
+    if (h >= 18 && st.current >= 2 && !st.todayActive && !easeOn(s, today)) {
       const left = activeHabits(s).filter((x) => habitDue(s, today, x) && !habitStatus(s, today, x).done);
       add('streakGuard', {
         tone: 'ember',

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Plus, X, ShoppingBasket, Clock3, Store, Search } from 'lucide-react';
+import { CalendarDays, Plus, X, ShoppingBasket, ClipboardList, Clock3, Store, Search } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, TextInput, Empty, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -8,6 +8,7 @@ import { addIngredientsToGrocery, isOut } from '../../lib/kitchen.js';
 import { basicsOf, shopSkip, shopSkipShared, usablePantry } from '../../lib/pantry.js';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 import { openRecipe } from './Pantry.jsx';
+import { WeekMenusSheet } from './WeekMenus.jsx';
 
 export const planRecipe = (id, servings = null) => window.dispatchEvent(new CustomEvent('apex-plan-recipe', { detail: { id, servings } }));
 
@@ -59,6 +60,7 @@ export function PlanRecipeHost() {
 export function WeekCard() {
   const { state, updateMasterState } = useStore();
   const [pickDay, setPickDay] = useState(null); // a day to add a recipe to
+  const [menus, setMenus] = useState(false);
   const days = Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i));
   const plan = state.mealPlan || {};
   const lib = useLibrary();
@@ -105,7 +107,8 @@ export function WeekCard() {
 
   return (
     <Card>
-      <CardHeader icon={CalendarDays} tone="text-[#BF5AF2]" title="This week" sub={entries.length ? `${entries.length} ${entries.length === 1 ? 'meal' : 'meals'} planned${emptyDays ? `, ${emptyDays} open ${emptyDays === 1 ? 'day' : 'days'}` : ''}` : 'Plan meals, then shop for all of them at once'} />
+      <CardHeader icon={CalendarDays} tone="text-[#BF5AF2]" title="This week" sub={entries.length ? `${entries.length} ${entries.length === 1 ? 'meal' : 'meals'} planned${emptyDays ? `, ${emptyDays} open ${emptyDays === 1 ? 'day' : 'days'}` : ''}` : 'Plan meals, then shop for all of them at once'} action={<Button size="sm" icon={ClipboardList} onClick={() => setMenus(true)}>Menus</Button>} />
+      <WeekMenusSheet open={menus} onClose={() => setMenus(false)} planned={entries.length} />
       <ul className="space-y-1.5">
         {days.map((k) => {
           const list = (plan[k] || []).map((e) => ({ ...e, recipe: byId(e.recipeId) })).filter((e) => e.recipe);

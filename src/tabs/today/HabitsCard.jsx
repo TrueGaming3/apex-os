@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play, Check } from 'lucide-react';
 import { useStore, ensureDay } from '../../state/store.jsx';
-import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, CheckCircle, Empty, Select, confirmAsk, cx } from '../../components/ui.jsx';
-import { SwipeRow, withUndo } from '../../components/gestures.jsx';
+import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, Empty, Select, confirmAsk, cx } from '../../components/ui.jsx';
+import { SwipeRow, haptic, withUndo } from '../../components/gestures.jsx';
 import { ContributionGrid } from '../../components/charts.jsx';
 import { iconFor, HABIT_ICON_CHOICES } from '../../components/icons.js';
 import { activeHabits, habitDue, habitSkipped, habitStatus, habitWeekCount, habitsDone, habitStreak } from '../../state/derive.js';
@@ -112,7 +112,7 @@ export function HabitsCard() {
                   {isCount ? (
                     <IconBtn icon={Minus} label={`Less ${h.name}`} filled={false} onClick={() => bump(h, -(h.step || 1))} />
                   ) : (
-                    <CheckCircle done={st.done} onClick={() => toggle(h)} label={`${h.name} ${st.done ? 'done' : 'not done'}`} />
+                    <HoldCheck done={st.done} onDone={() => toggle(h)} label={`${h.name} ${st.done ? 'done' : 'not done'}`} />
                   )}
                   <button type="button" onClick={() => setDetail(h)} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2.5 text-left">
                     <Icon size={18} className={st.done ? 'text-vital' : 'text-label2'} aria-hidden />
@@ -134,7 +134,7 @@ export function HabitsCard() {
                       </span>
                     )}
                   </button>
-                  {isCount && <IconBtn icon={Plus} label={`Add ${h.step || 1} ${h.unit}`} tone="text-vital" onClick={() => bump(h, h.step || 1)} />}
+                  {isCount && <HoldAdd label={`Add ${h.step || 1} ${h.unit}`} fill={st.target && !st.done ? st.target - (st.value || 0) : 0} onAdd={() => bump(h, h.step || 1)} onFill={(n) => bump(h, n)} />}
                 </div>
               </SwipeRow>
             );
@@ -152,6 +152,103 @@ export function HabitsCard() {
       <HabitEditor habit={editing} onClose={() => setEditing(null)} />
       <HabitDetail habit={detail} onClose={() => setDetail(null)} onEdit={(h) => { setDetail(null); setEditing(h); }} />
     </Card>
+  );
+}
+
+const HOLD_MS = 550;
+
+// Press and hold until the ring closes. Letting go early does nothing, so a
+// brush of the thumb can't log a habit. onTap: what a quick tap does instead.
+function useHold({ onHold, onTap, enabled = true }) {
+  const [holding, setHolding] = useState(false);
+  const t = useRef(null);
+  const at = useRef(null);
+  const swallow = useRef(false);
+  const stop = () => {
+    clearTimeout(t.current);
+    t.current = null;
+    setHolding(false);
+  };
+  useEffect(() => () => clearTimeout(t.current), []);
+  return {
+    holding,
+    props: {
+      onPointerDown: (e) => {
+        swallow.current = false;
+        if (!enabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        e.stopPropagation(); // the row's own hold menu stays out of it
+        at.current = { x: e.clientX, y: e.clientY };
+        setHolding(true);
+        t.current = setTimeout(() => {
+          swallow.current = true;
+          stop();
+          haptic('success');
+          onHold();
+        }, HOLD_MS);
+      },
+      onPointerMove: (e) => {
+        if (t.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 12) stop();
+      },
+      onPointerUp: stop,
+      onPointerCancel: stop,
+      onPointerLeave: stop,
+      onContextMenu: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      // detail 0 = keyboard or VoiceOver, where holding isn't possible.
+      onClick: (e) => {
+        if (swallow.current) {
+          swallow.current = false;
+          return;
+        }
+        onTap(e.detail === 0);
+      },
+    },
+  };
+}
+
+function HoldRing({ holding, size = 30 }) {
+  const c = 2 * Math.PI * 13;
+  return (
+    <svg width={size} height={size} viewBox="0 0 30 30" className="pointer-events-none absolute -rotate-90" aria-hidden>
+      <circle cx="15" cy="15" r="13" fill="none" stroke="#30D158" strokeWidth="3" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={holding ? 0 : c} style={{ transition: holding ? `stroke-dashoffset ${HOLD_MS}ms linear` : 'stroke-dashoffset .15s ease-out', opacity: holding ? 1 : 0 }} />
+    </svg>
+  );
+}
+
+function HoldCheck({ done, onDone, label }) {
+  const [hint, setHint] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const { holding, props } = useHold({
+    enabled: !done,
+    onHold: onDone,
+    onTap: (assistive) => {
+      if (done || assistive) return onDone();
+      setHint(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setHint(false), 1300);
+      return undefined;
+    },
+  });
+  return (
+    <button type="button" aria-pressed={done} aria-label={label} {...props} className="relative grid h-11 w-11 shrink-0 touch-manipulation select-none place-items-center [-webkit-touch-callout:none]">
+      <span className={cx('grid h-[26px] w-[26px] place-items-center rounded-full border-2 transition-transform duration-200', done ? 'animate-[pop_.35s_ease-out] border-vital bg-vital text-black' : holding ? 'scale-90 border-transparent bg-vital/25' : 'border-white/30')}>{done && <Check size={16} strokeWidth={3.2} aria-hidden />}</span>
+      <HoldRing holding={holding} />
+      {hint && <span className="pointer-events-none absolute left-11 z-10 animate-[fade-in_.15s_ease-out] whitespace-nowrap rounded-full bg-[rgb(58,58,68)] px-3 py-1.5 text-cap font-semibold">Hold to check off</span>}
+    </button>
+  );
+}
+
+// Tap adds one step; hold fills the rest of today's goal.
+function HoldAdd({ label, fill, onAdd, onFill }) {
+  const { holding, props } = useHold({ enabled: fill > 0, onHold: () => onFill(fill), onTap: onAdd });
+  return (
+    <button type="button" aria-label={label} title={fill > 0 ? 'Hold to finish the goal' : label} {...props} className="relative grid h-11 w-11 shrink-0 touch-manipulation select-none place-items-center rounded-full bg-pill text-vital transition-transform active:scale-[0.94] [-webkit-touch-callout:none]">
+      <Plus size={18} strokeWidth={2.2} aria-hidden />
+      <HoldRing holding={holding} size={42} />
+    </button>
   );
 }
 

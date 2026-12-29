@@ -2,6 +2,28 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-29: Batch one of the top 25 features
+**Added**
+- **One exercise at a time.** A workout in progress shows the current exercise with its moving picture and one big pinned button: log the set, go to the next exercise (or superset partner), finish. Numbered dots jump around. List › "One exercise at a time" switches back to the long page.
+- **Drag to reorder** exercises, both before you start and mid-workout. Moving one out of a superset unlinks it.
+- **Log food on any day**: arrows and a date picker on Fuel, up to 14 days ahead. Everything on the screen (scan, barcode, favorites, drinks, water) goes to the day shown.
+- **Log several foods at once** from favorites, the last 30 days and your recipes, with amounts.
+- **Copy meals** to one or more days, or copy the day before onto an empty day.
+- **Week menus**: save this week's meals (Food › Week › Menus) and plan them again on any start day.
+- **Look back**: a month calendar (tap the date on Home, or Life › Agenda › Look back). Tap any day to see its workouts, food, habits, tasks, notes, steps, sleep and mood. Color the month by workouts, food, habits or mood. From a day you can open a workout, add or change its food, and fix habits you forgot to check off.
+- **Not feeling 100%?** on Home and Train: say sick, sore or busy and for how long. Streaks hold, Game mode takes no HP, coins or stats, training nudges stop, built workouts drop to 2 sets and 4 exercises, and tasks that can wait can move.
+- **Arrange Home**: drag cards into your order and hide the ones you don't want.
+- **Replan my day**: when a timed task has slipped, slide the rest to the next free time, around your calendar. Lock what can't move; what doesn't fit goes to tomorrow.
+- **Hold to log habits**: press and hold until the ring closes. Holding + on a counting habit finishes its goal. Keyboard and VoiceOver still use a normal press.
+
+**Changed**
+- Train › Workout shows the exercises first with Start pinned. Split, equipment, length, express, muscle and cardio choices moved into one settings sheet behind the chips. Favorite workouts are one-tap buttons at the top.
+- The workout header now really stays on screen while you scroll (it was meant to, but the page's scroll setup stopped it).
+
+**Data**
+- New: `state.weekMenus`, `state.easeOff`, `settings.home`, `settings.workoutView`. All optional with defaults, so older saves and backups load as before. Food planned ahead lives in `days[date].food` like any other day.
+- Demo data: a saved menu, two sick days last week, tomorrow's lunch, and two slipped tasks.
+
 ## 2026-12-29: Claude Haiku only
 **Changed**
 - Every Claude feature now runs on Haiku 5.5. Recipe imports (links, screenshots, pasted text) and "write the full recipe" in Pantry always used Sonnet 5.5 before, whatever Settings said.
