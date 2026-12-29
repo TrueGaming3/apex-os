@@ -5,7 +5,7 @@ import { Card, CardHeader, Chip, TextInput, TextArea, Sheet, Button, toast, cx }
 import { FACTORS } from '../../state/defaults.js';
 import { todayKey, uid } from '../../lib/util.js';
 
-const MOODS = [
+export const MOODS = [
   { v: 1, icon: Angry, label: 'Awful', color: '#FF453A' },
   { v: 2, icon: Frown, label: 'Low', color: '#FF9F0A' },
   { v: 3, icon: Meh, label: 'Okay', color: '#FFD60A' },

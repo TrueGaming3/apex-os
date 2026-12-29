@@ -10,6 +10,7 @@ Newest first. Dates are when the change was made.
 - **Log several foods at once** from favorites, the last 30 days and your recipes, with amounts.
 - **Copy meals** to one or more days, or copy the day before onto an empty day.
 - **Week menus**: save this week's meals (Food › Week › Menus) and plan them again on any start day.
+- **Look back**: a month calendar (tap the date on Home, or Life › Agenda › Look back). Tap any day to see its workouts, food, habits, tasks, notes, steps, sleep and mood. Color the month by workouts, food, habits or mood. From a day you can open a workout, add or change its food, and fix habits you forgot to check off.
 - **Not feeling 100%?** on Home and Train: say sick, sore or busy and for how long. Streaks hold, Game mode takes no HP, coins or stats, training nudges stop, built workouts drop to 2 sets and 4 exercises, and tasks that can wait can move.
 - **Arrange Home**: drag cards into your order and hide the ones you don't want.
 - **Replan my day**: when a timed task has slipped, slide the rest to the next free time, around your calendar. Lock what can't move; what doesn't fit goes to tomorrow.

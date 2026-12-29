@@ -551,6 +551,7 @@ function ScoreTrend() {
 // ---------- history ----------
 
 export function HistoryCard() {
+  const { go } = useUI();
   const { state, updateMasterState } = useStore();
   const [month, setMonth] = useState(todayKey().slice(0, 7));
   const [open, setOpen] = useState(null);
@@ -578,7 +579,7 @@ export function HistoryCard() {
   };
   return (
     <Card>
-      <CardHeader icon={History} title="History" sub={`${ws.length} workouts logged`} />
+      <CardHeader icon={History} title="History" sub={`${ws.length} workouts logged`} action={<Button size="sm" onClick={() => go('life', 'agenda', 'back')}>Whole day</Button>} />
       <div className="mb-2 flex items-center justify-between">
         <Button size="sm" onClick={() => shift(-1)} aria-label="Previous month">
           {'‹'}
@@ -623,7 +624,7 @@ export function HistoryCard() {
   );
 }
 
-function WorkoutDetail({ workout, onClose }) {
+export function WorkoutDetail({ workout, onClose }) {
   const { state, updateMasterState } = useStore();
   const [draft, setDraft] = useState(null);
   useEffect(() => setDraft(workout ? structuredClone(workout) : null), [workout]);

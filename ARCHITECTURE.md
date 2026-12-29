@@ -247,3 +247,6 @@ Fuel keeps the shown day in local state (empty = today, so it follows midnight) 
 
 ## Replan my day (`lib/replan.js`, `tabs/today/Replan.jsx`)
 Pure function over today's open timed tasks and calendar events. Only shows when a task is more than 5 minutes past its time. The day ends half an hour before the bedtime implied by wake time and sleep goal.
+
+## Look back (`tabs/life/LookBack.jsx`)
+The one calendar for past days: Life › Agenda › Look back (`go('life', 'agenda', 'back')`), also from the Home date and Train › History. Read from the same `derive.js` helpers as everything else, no saved data of its own. It edits a day only through `habits` and by opening Fuel on that day (`openFuelOn(key)` then `go('food', 'fuel', 'fuel')`). The planned training calendar should grow from this screen, not a new one.

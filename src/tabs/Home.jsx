@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy, LayoutList } from 'lucide-react';
+import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy, LayoutList, CalendarSearch } from 'lucide-react';
 import { useStore, ensureDay, getDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
@@ -216,7 +216,16 @@ export default function Home() {
         <IconBtn icon={Settings} label="Settings and more" size={21} className="pointer-events-auto border border-white/10 !bg-[#1b1b22]" onClick={() => go('more', 'index')} tabIndex={hidden ? -1 : 0} />
       </div>
       <header className="px-1 pr-14 pt-2">
-        <p className="text-foot font-semibold text-label2">{fmtDay(today)}</p>
+        {listOn || m.calendarSync ? (
+          <button type="button" onClick={() => go('life', 'agenda', 'back')} aria-label={`${fmtDay(today)}. Look back at past days`} className="-my-2.5 flex min-h-[44px] items-center gap-1.5 text-foot font-semibold text-label2">
+            {fmtDay(today)}
+            <span className="flex items-center gap-1 rounded-full bg-pill px-2 py-0.5 text-cap text-signal">
+              <CalendarSearch size={12} aria-hidden /> Look back
+            </span>
+          </button>
+        ) : (
+          <p className="text-foot font-semibold text-label2">{fmtDay(today)}</p>
+        )}
         <h1 className="text-[28px] font-bold leading-9">
           {greeting()}
           {state.profile.name ? `, ${state.profile.name}` : ''}

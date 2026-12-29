@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode, Copy, ListChecks, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, Toggle, toast } from '../../components/ui.jsx';
@@ -18,11 +18,20 @@ const MACROS = [
   { key: 'f', target: 'fat', label: 'Fat', color: '#FF9F0A' },
 ];
 
+// Open Fuel on another day from anywhere (Look back). Used once, then today again.
+let openOn = null;
+export const openFuelOn = (key) => {
+  openOn = key;
+};
+
 export function FuelCard() {
   const { state, updateMasterState } = useStore();
   const now = todayKey();
   // Which day's food is on screen. Empty means today, so it follows midnight.
-  const [picked, setPicked] = useState(null);
+  const [picked, setPicked] = useState(() => (openOn && openOn !== now ? openOn : null));
+  useEffect(() => {
+    openOn = null;
+  }, []);
   const today = picked || now;
   const isToday = today === now;
   const toDay = (k) => setPicked(k === now ? null : k);

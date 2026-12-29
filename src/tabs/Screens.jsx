@@ -14,6 +14,7 @@ import { KitchenCard, GroceryCard } from './horizons/Kitchen.jsx';
 import { PantryCard, openRecipe } from './horizons/Pantry.jsx';
 import { WeekCard } from './horizons/MealPlan.jsx';
 import { GoalBoard } from './horizons/HorizonsTab.jsx';
+import { LookBackView } from './life/LookBack.jsx';
 import { WeekGoalCard, LiftGoalsCard, RecapCard, RunPlanCard, RunsCard, MeasureCard } from './train/Fitness.jsx';
 import { WorkoutScreen, RecoveryCard, ProgressCard, HistoryCard } from './train/TrainTab.jsx';
 import { InboxCard, ReviewCard } from './plan/Plan.jsx';
@@ -124,7 +125,7 @@ export function Screen({ cat, sub }) {
     // Plan and Life are one tab. Agenda = what used to be Today and Next, plus
     // your calendar and birthdays; Inbox sits beside it.
     case 'life.agenda':
-      return <Views label="Agenda" views={[['agenda', 'Agenda', AgendaView], ['inbox', `Inbox${state.inbox.length ? ` (${state.inbox.length})` : ''}`, InboxCard, m.inboxCapture]]} />;
+      return <Views label="Agenda" views={[['agenda', 'Agenda', AgendaView], ['inbox', `Inbox${state.inbox.length ? ` (${state.inbox.length})` : ''}`, InboxCard, m.inboxCapture], ['back', 'Look back', LookBackView]]} />;
     case 'life.goals':
       return <Views label="Goals" views={[['goals', 'Goals', GoalBoard, m.horizonGoals], ['review', 'Weekly review', ReviewCard, m.existAndGamification]]} />;
     case 'life.people':
