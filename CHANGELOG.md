@@ -13,6 +13,18 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - No saved data changes, so demo data is unchanged. Older shortcuts still work.
 
+## 2026-12-29: New graphics
+**Changed**
+- **Exercise demos** show a real 3D human body doing the lift, with proper lighting, shadows, a gripping hand and solid bars, plates, dumbbells and benches. Working muscles light up orange (main) and blue (helpers) on the body itself. Drag to spin it any way, including up and down; the view buttons now glide. Every exercise uses it.
+- **Muscle maps** (Recovery, This week and "Muscles it works") are drawn from real anatomy, larger, with easier taps. Recovery colors run red, orange, yellow, green.
+- **Game mode**: all 8 weekly bosses have their own portrait, which cracks at half health and gets stamped when beaten. Each rank has its own emblem (stars, wings, laurels, then a crown). Badges are bronze, silver, gold or purple medals by how hard they are. New coin, light rays and confetti for level-ups, and a clearer stats chart.
+- Rings and progress bars across the app have more depth.
+- Lat pulldowns, rows and face pulls now show a bar between the hands.
+
+**Unchanged**
+- Saved data, XP, quests, recovery numbers and every setting. The demo data already shows the new art (a boss, badges, recovery), so it needed no change.
+- Phones that can't draw 3D get the old flat figure. The 3D body is one 277 KB download, saved for offline use after the first launch.
+
 ## 2026-12-29: Health sync that doesn't lose your numbers
 **Fixed**
 - The Paste message could never show up after a sync, because iPhone often closes APEX while Shortcuts is open. APEX now remembers it for 15 minutes, even after a restart. Same fix for iPhone Calendar.

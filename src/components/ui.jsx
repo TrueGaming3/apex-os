@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Check, ChevronRight } from 'lucide-react';
 import { haptic, sheetOpened } from './gestures.jsx';
@@ -223,31 +223,40 @@ export function ProgressBar({ value, max = 100, color = '#0A84FF', height = 8, l
   const isOver = over && value > max;
   return (
     <div className="w-full overflow-hidden rounded-full bg-white/10" style={{ height }} role="progressbar" aria-label={label} aria-valuenow={Math.round(value || 0)} aria-valuemax={max}>
-      <div className="h-full rounded-full transition-[width] duration-500 ease-out" style={{ width: `${pct * 100}%`, background: isOver ? '#FF453A' : color }} />
+      <div className="h-full rounded-full transition-[width] duration-500 ease-out" style={{ width: `${pct * 100}%`, backgroundColor: isOver ? '#FF453A' : color, backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,.32), rgba(255,255,255,0) 55%, rgba(0,0,0,.16)), linear-gradient(90deg, rgba(0,0,0,.22), rgba(0,0,0,0) 70%)' }} />
     </div>
   );
 }
 
-export function Ring({ value = 0, size = 120, stroke = 12, color = '#30D158', track = 'rgba(255,255,255,0.10)', children, label }) {
+export function Ring({ value = 0, size = 120, stroke = 12, color = '#30D158', track, children, label }) {
+  const id = useId().replace(/:/g, '');
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const pct = Math.min(1, Math.max(0, value));
+  const m = size / 2;
+  const arc = { cx: m, cy: m, r, fill: 'none', strokeLinecap: 'round', strokeDasharray: c, strokeDashoffset: c * (1 - pct), style: { transition: 'stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)' } };
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct)}
-          style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.9,.25,1)' }}
-        />
+      <svg width={size} height={size} className="-rotate-90 overflow-visible">
+        <defs>
+          {/* Lit from the start of the arc to its tip, whatever the color. */}
+          <linearGradient id={id} x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#000" stopOpacity="0.3" />
+            <stop offset="0.55" stopColor="#fff" stopOpacity="0" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0.34" />
+          </linearGradient>
+        </defs>
+        <circle cx={m} cy={m} r={r} fill="none" stroke={track || color} strokeOpacity={track ? 1 : 0.17} strokeWidth={stroke} />
+        {pct > 0 && (
+          <>
+            <circle {...arc} stroke={color} strokeOpacity="0.14" strokeWidth={stroke * 1.7} />
+            <circle {...arc} stroke={color} strokeWidth={stroke} />
+            <circle {...arc} stroke={`url(#${id})`} strokeWidth={stroke} />
+            <g style={{ transform: `rotate(${pct * 360}deg)`, transformOrigin: `${m}px ${m}px`, transition: 'transform .7s cubic-bezier(.2,.8,.2,1)' }}>
+              <circle cx={m + r} cy={m} r={stroke * 0.2} fill="#fff" fillOpacity="0.92" />
+            </g>
+          </>
+        )}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>

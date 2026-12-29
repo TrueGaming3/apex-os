@@ -855,6 +855,12 @@ export function AboutCard() {
       <CardHeader icon={Info} title="About APEX OS" sub="Version 1.0" />
       <p className="text-foot text-label2">Everything you log stays on this phone. Only photos you scan and tasks you ask the AI to break down are sent to Anthropic, with your own key.</p>
       <p className="mt-2 text-foot text-label2">APEX OS is for information and motivation. It isn&rsquo;t medical advice; check with a professional before big changes to diet or training.</p>
+      <p className="mt-2 text-cap text-label3">
+        Body artwork: 3D figure from MakeHuman (CC0), with muscle areas by{' '}
+        <a className="underline" href="https://www.npmjs.com/package/ecorche-body" target="_blank" rel="noreferrer">ecorche-body</a>. Muscle map by{' '}
+        <a className="underline" href="https://humanome.co/muscle-map" target="_blank" rel="noreferrer">Humanome</a>. Both draw on Z-Anatomy and BodyParts3D,{' '}
+        <a className="underline" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>, adapted for APEX.
+      </p>
     </Card>
   );
 }
