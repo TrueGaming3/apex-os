@@ -486,8 +486,8 @@ function ProductFacts({ p, onLog }) {
 
 // ---------- barcode scanner ----------
 
-// purpose 'pantry' adds items to the pantry; 'log' logs a serving to today.
-export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
+// purpose 'pantry' adds items to the pantry; 'log' logs a serving to dayKey (today unless given).
+export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
   const { state, updateMasterState } = useStore();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -611,7 +611,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     const pr = result?.product;
     if (!pr?.drink) return;
     const item = drinkFromProduct(pr, servings);
-    updateMasterState((d) => addFoodItems(d, [item]));
+    updateMasterState((d) => addFoodItems(d, [item], dayKey));
     toast(`Logged ${item.name} under Alcohol`);
     onClose();
   };
@@ -621,7 +621,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry' }) {
     if (pr?.drink && state.settings.enabledModules.alcoholTracker !== false) return logDrink();
     if (!pr?.nutrition) return;
     const n = pr.nutrition;
-    updateMasterState((d) => addFoodItems(d, [{ name: pr.brand ? `${pr.name} (${pr.brand})` : pr.name, portion: n.basis === '100g' ? '100 g' : n.portion, qty: servings, kcal: n.kcal, p: n.p, c: n.c, f: n.f, grade: pr.grade ? { score: pr.grade.score, color: pr.grade.color } : null, source: 'barcode' }]));
+    updateMasterState((d) => addFoodItems(d, [{ name: pr.brand ? `${pr.name} (${pr.brand})` : pr.name, portion: n.basis === '100g' ? '100 g' : n.portion, qty: servings, kcal: n.kcal, p: n.p, c: n.c, f: n.f, grade: pr.grade ? { score: pr.grade.score, color: pr.grade.color } : null, source: 'barcode' }], dayKey));
     toast(`Logged ${pr.name}`);
     onClose();
   };
@@ -806,7 +806,7 @@ function CookFromPantrySheet({ open, onClose }) {
       const t = targets(state);
       const eaten = dayTotals(getDay(state));
       const left = { kcal: Math.max(0, t.kcal - eaten.kcal), p: Math.max(0, t.protein - eaten.p) };
-      setIdeas(await pantryIdeas({ apiKey: state.settings.apiKey, model: state.settings.model, pantry, soon: soonNames, wish, macros: left, signal: ctrl.signal }));
+      setIdeas(await pantryIdeas({ apiKey: state.settings.apiKey, pantry, soon: soonNames, wish, macros: left, signal: ctrl.signal }));
     } catch (e) {
       if (e.kind !== 'aborted') setErr(e.message);
     }
@@ -931,7 +931,7 @@ function CookFromPantrySheet({ open, onClose }) {
               <Button variant="primary" full className="mt-2" icon={busy === 'ideas' ? Spin : Sparkles} disabled={!!busy} onClick={getIdeas}>
                 {busy === 'ideas' ? 'Thinking…' : ideas ? 'Get 4 new ideas' : 'Get 4 ideas'}
               </Button>
-              <p className="mt-1.5 text-center text-cap text-label3">Ideas use your Settings model (under a cent on Haiku). Writing a full recipe uses Sonnet 5.5, a few cents.</p>
+              <p className="mt-1.5 text-center text-cap text-label3">Uses Claude Haiku on your API key, usually under a cent.</p>
             </>
           )}
           {err && <p className="mt-2 rounded-2xl bg-flare/10 p-3 text-foot text-flare">{err}</p>}
@@ -1017,7 +1017,7 @@ function PhotoAddSheet({ open, onClose }) {
     setBusy(true);
     setErr('');
     try {
-      const r = await pantryFromPhotos({ apiKey: state.settings.apiKey, model: state.settings.model, images, signal: ctrl.signal });
+      const r = await pantryFromPhotos({ apiKey: state.settings.apiKey, images, signal: ctrl.signal });
       if (!r.items.length) setErr(r.note || 'No food items were recognized. Try a closer, brighter photo.');
       setFound({ ...r, items: r.items.map((x) => ({ ...x, ...photoAmount(x), id: uid(), keep: true })) });
     } catch (e) {
@@ -1115,7 +1115,7 @@ function PhotoAddSheet({ open, onClose }) {
           <Button variant="primary" size="lg" full disabled={!images.length || busy} icon={busy ? Spin : Sparkles} onClick={read}>
             {busy ? 'Reading the photos…' : 'Find the items'}
           </Button>
-          <p className="text-center text-cap text-label3">Uses your Settings model, about a cent per photo on Haiku.</p>
+          <p className="text-center text-cap text-label3">Uses Claude Haiku on your API key, usually under a cent.</p>
         </div>
       )}
     </Sheet>

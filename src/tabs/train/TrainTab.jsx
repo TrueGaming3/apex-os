@@ -4,16 +4,20 @@ import { useStore } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Row, Field, NumInput, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
+import { useFloatingCount } from '../../components/Timers.jsx';
+import { DragList } from '../../components/DragList.jsx';
 import { BodyMap, recoveryColor, weekColor } from '../../components/BodyMap.jsx';
 import { DETAIL } from '../../lib/muscles.js';
 import { ActiveWorkout } from './ActiveWorkout.jsx';
-import { SavedWorkoutsCard, draftFrom, openSaveWorkout } from './SavedWorkouts.jsx';
+import { FavoriteStarts, SavedWorkoutsCard, draftFrom, openSaveWorkout } from './SavedWorkouts.jsx';
 import { openCardioLog } from '../../components/EffortPrompt.jsx';
 import { GymSheet, autoPickGym } from './GymSheet.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, MUSCLE_GROUPS, getExercise, allExercises, isAvailable } from '../../data/exercises.js';
 import { detectPRs, muscleRecovery, workoutScore, weeklyEffective, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
-import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym } from '../../lib/workout.js';
+import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym, moveExercise } from '../../lib/workout.js';
+import { easeOn } from '../../lib/ease.js';
+import { EaseBanner, EaseButton } from '../../components/Ease.jsx';
 import { addDays, dateKey, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
 
 export function WorkoutScreen() {
@@ -25,28 +29,35 @@ export function WorkoutScreen() {
     autoPickGym(state, updateMasterState);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const gymButton = (
+    <button type="button" onClick={() => setGymOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
+      <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
+      <span className="truncate">{gym.name}</span>
+      <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
+    </button>
+  );
+
   return (
     <div className="space-y-4">
-      <button type="button" onClick={() => setGymOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
-        <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
-        <span className="truncate">{gym.name}</span>
-        <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
-      </button>
-      <LibraryCard />
+      {!state.activeWorkout && gymButton}
       {state.activeWorkout ? (
         <ActiveWorkout />
       ) : (
         <>
+          <EaseBanner />
+          <FavoriteStarts />
+          <BuilderCard />
+          <SavedWorkoutsCard />
+          <EaseButton />
           <button type="button" onClick={openCardioLog} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
             <Footprints size={15} className="shrink-0 text-vital" aria-hidden />
             <span className="truncate">Log run or ride</span>
             <span className="ml-auto shrink-0 text-cap font-normal text-label2">Apple Watch or by hand</span>
           </button>
-          {state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
-          <BuilderCard />
-          {!state.templates.some((t) => t.fav) && <SavedWorkoutsCard />}
         </>
       )}
+      {state.activeWorkout && gymButton}
+      <LibraryCard />
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
     </div>
   );
@@ -169,6 +180,7 @@ export function RecoveryCard() {
 
 function BuilderCard() {
   const { state, updateMasterState } = useStore();
+  const floating = useFloatingCount();
   const s = state.settings;
   const [filter, setFilter] = useState('gym');
   const [day, setDay] = useState(null);
@@ -182,6 +194,8 @@ function BuilderCard() {
   const [detail, setDetail] = useState(null);
   const auto = nextSplitDay(state, s.split);
   const activeDay = day || auto;
+  // "Not feeling 100%": same weights, 2 sets each, 4 exercises at most.
+  const eased = !!easeOn(state);
 
   const set = (patch) =>
     updateMasterState((d) => {
@@ -189,7 +203,7 @@ function BuilderCard() {
     });
 
   const build = () => {
-    const p = generateWorkout(state, { split: s.split, day: pickMuscles ? 'custom' : activeDay, goal: s.trainingGoal, minutes: s.sessionMinutes, express: s.expressMode, filter, muscles: pickMuscles ? muscles : null });
+    const p = generateWorkout(state, { split: s.split, day: pickMuscles ? 'custom' : activeDay, goal: s.trainingGoal, minutes: s.sessionMinutes, express: s.expressMode, filter, muscles: pickMuscles ? muscles : null, easy: eased });
     if (pickMuscles) p.title = `Custom: ${muscles.map((m) => MUSCLES[m].label).join(', ')}`;
     if (cardio && !s.expressMode) {
       const g = effectiveGym(state, filter);
@@ -203,7 +217,7 @@ function BuilderCard() {
   useEffect(() => {
     if (!pickMuscles || muscles.length) build();
     else setPlan(null);
-  }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio, eased]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = () => {
     if (!plan?.items.length) return;
@@ -219,23 +233,15 @@ function BuilderCard() {
 
   const days = SPLITS[s.split]?.days;
   const gym = effectiveGym(state, filter);
+  const splitName = s.split === 'ppl' ? 'Push, pull, legs' : s.split === 'ul' ? 'Upper, lower' : s.split === 'full' ? 'Full body' : SPLITS[s.split]?.label;
+  // What the workout is built from, as small chips. Tapping one opens every setting.
+  const adjust = [`${s.sessionMinutes} min`, pickMuscles ? 'My muscles' : splitName, EQUIP_FILTERS[filter]?.label, s.expressMode && 'Express', cardio && !s.expressMode && 'Cardio finisher'].filter(Boolean);
   const est = plan ? plan.items.reduce((a, it) => a + it.sets.length, 0) : 0;
 
   return (
     <Card>
       <CardHeader icon={Sparkles} tone="text-signal" title="Today's workout" sub={plan ? `${plan.title}, ${plan.items.length} exercises, ${est} sets` : 'Pick target muscles to build it'} action={<IconBtn icon={Settings2} label="Workout settings" onClick={() => setMore(true)} />} />
-      <div className="space-y-3">
-        <Segmented
-          label="Split"
-          size="sm"
-          value={s.split}
-          onChange={(v) => {
-            setDay(null);
-            setPickMuscles(false);
-            set({ split: v });
-          }}
-          options={Object.entries(SPLITS).map(([k, v]) => ({ value: k, label: k === 'ppl' ? 'PPL' : k === 'ul' ? 'Up/Low' : k === 'full' ? 'Full' : v.label }))}
-        />
+      <div className="space-y-2">
         {days && days.length > 1 && !pickMuscles && (
           <div className="flex gap-1.5">
             {days.map((d) => (
@@ -246,59 +252,33 @@ function BuilderCard() {
             ))}
           </div>
         )}
-        <Segmented label="Equipment" size="sm" value={filter} onChange={setFilter} options={Object.entries(EQUIP_FILTERS).map(([k, v]) => ({ value: k, label: k === 'dumbbells' ? 'Dumbbells' : v.label }))} />
-        <div className="rounded-2xl bg-pill px-4 py-3">
-          <div className="flex items-baseline justify-between">
-            <label htmlFor="duration" className="text-foot text-label2">
-              Session length
-            </label>
-            <span className="font-round text-sub font-bold tabular-nums">{s.sessionMinutes} min</span>
-          </div>
-          <input id="duration" type="range" min={20} max={90} step={5} value={s.sessionMinutes} onChange={(e) => set({ sessionMinutes: Number(e.target.value) })} className="mt-1 h-11 w-full accent-[#0A84FF]" />
+        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+          {adjust.map((t) => (
+            <button key={t} type="button" onClick={() => setMore(true)} aria-label={`${t}. Change workout settings`} className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-white/10 bg-pill px-3.5 text-foot font-semibold text-label2 active:scale-[0.97]">
+              {t} <ChevronDown size={13} aria-hidden />
+            </button>
+          ))}
         </div>
-        <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
-          <div className="py-2 pr-2">
-            <p className="flex items-center gap-1.5 text-body">
-              <Zap size={16} className="text-ember" aria-hidden /> Low-energy express mode
-            </p>
-            <p className="text-cap text-label2">Just the top 3 compound lifts</p>
-          </div>
-          <Toggle checked={s.expressMode} onChange={(v) => set({ expressMode: v })} label="Express mode" />
-        </div>
-        <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
-          <span className="text-body">Choose muscles myself</span>
-          <Toggle checked={pickMuscles} onChange={setPickMuscles} label="Choose muscles myself" />
-        </div>
-        {pickMuscles && (
-          <div className="flex flex-wrap gap-1.5">
-            {Object.keys(MUSCLES).map((m) => (
-              <Chip key={m} active={muscles.includes(m)} onClick={() => setMuscles((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : [...xs, m]))}>
-                {MUSCLES[m].label}
-              </Chip>
-            ))}
-          </div>
-        )}
-        {!s.expressMode && (
-          <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
-            <span className="text-body">Add a cardio finisher</span>
-            <Toggle checked={cardio} onChange={setCardio} label="Add a cardio finisher" />
-          </div>
-        )}
       </div>
 
       {plan && (
-        <div className="mt-4">
+        <div className="mt-3">
           {plan.items.length ? (
-            <ul className="space-y-1.5">
-              {plan.items.map((it, i) => {
+            <DragList
+              items={plan.items}
+              keyOf={(it) => it.uid}
+              label="Exercises in this workout"
+              onMove={(from, to) => setPlan({ ...plan, items: moveExercise(plan.items.map((x) => ({ ...x })), from, to) })}
+            >
+              {(it, i, grip) => {
                 const ex = getExercise(it.exId, state.customExercises);
                 const work = it.sets.filter((x) => x.type !== 'warmup');
                 const warm = it.sets.length - work.length;
                 const t = work[0] || {};
                 return (
-                  <li key={it.uid} className="flex items-center gap-1 rounded-2xl bg-pill pr-1">
-                    <span className="w-7 shrink-0 pl-3 font-round text-foot font-bold tabular-nums text-label3">{i + 1}</span>
-                    <button type="button" onClick={() => setDetail(ex)} className="min-h-[56px] min-w-0 flex-1 py-2 pl-1 text-left">
+                  <div className="flex items-center rounded-2xl bg-pill">
+                    {grip(ex.name)}
+                    <button type="button" onClick={() => setDetail(ex)} className="min-h-[56px] min-w-0 flex-1 py-2 text-left">
                       <span className="block truncate text-sub font-semibold">{ex.name}</span>
                       <span className="block truncate font-round text-cap tabular-nums text-label2">
                         {ex.mode === 'cardio' ? `${t.minutes || 12} min` : `${work.length} × ${t.reps ?? t.seconds ?? ''}${t.seconds ? 's' : ''}${t.weight ? ` @ ${t.weight} lb` : ''}`}
@@ -307,14 +287,14 @@ function BuilderCard() {
                     </button>
                     <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} filled={false} size={16} onClick={() => setSwapFor(it)} />
                     <IconBtn icon={Trash2} label={`Remove ${ex.name}`} filled={false} size={16} tone="text-label3" onClick={() => setPlan({ ...plan, items: plan.items.filter((x) => x.uid !== it.uid) })} />
-                  </li>
+                  </div>
                 );
-              })}
-            </ul>
+              }}
+            </DragList>
           ) : (
             <Empty icon={Building2} title="Nothing fits this gym" text="Add equipment to this gym or switch the equipment filter." />
           )}
-          <div className="mt-3 grid grid-cols-[auto_auto_auto_1fr] gap-2">
+          <div className="sticky z-10 -mx-2 mt-3 grid grid-cols-[auto_auto_auto_1fr] gap-2 rounded-full bg-[rgba(24,24,30,0.94)] p-2" style={{ bottom: `calc(env(safe-area-inset-bottom) + ${96 + floating * 68}px)` }}>
             <IconBtn icon={RefreshCw} label="Build a different workout" onClick={build} />
             <IconBtn icon={Plus} label="Add an exercise" onClick={() => setAdding(true)} />
             <IconBtn icon={BookmarkPlus} label="Save this workout to My workouts" onClick={() => openSaveWorkout(draftFrom(plan.title, plan.items))} disabled={!plan.items.length} />
@@ -360,8 +340,59 @@ function BuilderCard() {
         }}
       />
       <ExerciseSheet ex={detail} onClose={() => setDetail(null)} />
-      <Sheet open={more} onClose={() => setMore(false)} title="Workout settings">
+      <Sheet open={more} onClose={() => setMore(false)} title="Workout settings" footer={<Button variant="primary" full onClick={() => setMore(false)}>Done</Button>}>
         <div className="space-y-4">
+          <div className="space-y-3">
+            <Segmented
+              label="Split"
+              size="sm"
+              value={s.split}
+              onChange={(v) => {
+                setDay(null);
+                setPickMuscles(false);
+                set({ split: v });
+              }}
+              options={Object.entries(SPLITS).map(([k, v]) => ({ value: k, label: k === 'ppl' ? 'PPL' : k === 'ul' ? 'Up/Low' : k === 'full' ? 'Full' : v.label }))}
+            />
+            <Segmented label="Equipment" size="sm" value={filter} onChange={setFilter} options={Object.entries(EQUIP_FILTERS).map(([k, v]) => ({ value: k, label: k === 'dumbbells' ? 'Dumbbells' : v.label }))} />
+            <div className="rounded-2xl bg-pill px-4 py-3">
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="duration" className="text-foot text-label2">
+                  Session length
+                </label>
+                <span className="font-round text-sub font-bold tabular-nums">{s.sessionMinutes} min</span>
+              </div>
+              <input id="duration" type="range" min={20} max={90} step={5} value={s.sessionMinutes} onChange={(e) => set({ sessionMinutes: Number(e.target.value) })} className="mt-1 h-11 w-full accent-[#0A84FF]" />
+            </div>
+            <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+              <div className="py-2 pr-2">
+                <p className="flex items-center gap-1.5 text-body">
+                  <Zap size={16} className="text-ember" aria-hidden /> Low-energy express mode
+                </p>
+                <p className="text-cap text-label2">Just the top 3 compound lifts</p>
+              </div>
+              <Toggle checked={s.expressMode} onChange={(v) => set({ expressMode: v })} label="Express mode" />
+            </div>
+            <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+              <span className="text-body">Choose muscles myself</span>
+              <Toggle checked={pickMuscles} onChange={setPickMuscles} label="Choose muscles myself" />
+            </div>
+            {pickMuscles && (
+              <div className="flex flex-wrap gap-1.5">
+                {Object.keys(MUSCLES).map((m) => (
+                  <Chip key={m} active={muscles.includes(m)} onClick={() => setMuscles((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : [...xs, m]))}>
+                    {MUSCLES[m].label}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            {!s.expressMode && (
+              <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
+                <span className="text-body">Add a cardio finisher</span>
+                <Toggle checked={cardio} onChange={setCardio} label="Add a cardio finisher" />
+              </div>
+            )}
+          </div>
           <div>
             <p className="mb-1.5 text-foot font-semibold text-label2">Goal</p>
             <Segmented label="Training goal" size="sm" value={s.trainingGoal} onChange={(v) => set({ trainingGoal: v })} options={Object.entries(GOALS).map(([k, v]) => ({ value: k, label: v.label.split(' ')[0] }))} />
@@ -520,6 +551,7 @@ function ScoreTrend() {
 // ---------- history ----------
 
 export function HistoryCard() {
+  const { go } = useUI();
   const { state, updateMasterState } = useStore();
   const [month, setMonth] = useState(todayKey().slice(0, 7));
   const [open, setOpen] = useState(null);
@@ -547,7 +579,7 @@ export function HistoryCard() {
   };
   return (
     <Card>
-      <CardHeader icon={History} title="History" sub={`${ws.length} workouts logged`} />
+      <CardHeader icon={History} title="History" sub={`${ws.length} workouts logged`} action={<Button size="sm" onClick={() => go('life', 'agenda', 'back')}>Whole day</Button>} />
       <div className="mb-2 flex items-center justify-between">
         <Button size="sm" onClick={() => shift(-1)} aria-label="Previous month">
           {'‹'}
@@ -592,7 +624,7 @@ export function HistoryCard() {
   );
 }
 
-function WorkoutDetail({ workout, onClose }) {
+export function WorkoutDetail({ workout, onClose }) {
   const { state, updateMasterState } = useStore();
   const [draft, setDraft] = useState(null);
   useEffect(() => setDraft(workout ? structuredClone(workout) : null), [workout]);

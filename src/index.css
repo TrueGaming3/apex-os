@@ -15,6 +15,12 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Clip, not hidden: hidden on both html and body turns the body into its own
+   scroller, and then nothing inside it can stick to the screen. */
+body {
+  overflow-x: clip;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
   min-height: 100dvh;

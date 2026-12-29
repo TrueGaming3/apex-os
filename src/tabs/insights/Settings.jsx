@@ -7,7 +7,7 @@ import { Card, CardHeader, Button, IconBtn, Field, TextInput, NumInput, Select, 
 import { ACTIVITY_LEVELS, PHASES } from '../../state/defaults.js';
 import { testUsda } from '../../lib/pantry.js';
 import { isGeminiKey, testGemini } from '../../lib/social.js';
-import { MODELS, testConnection } from '../../lib/claude.js';
+import { CLAUDE_MODEL_LABEL, testConnection } from '../../lib/claude.js';
 import { healthShortcutURL, SHORTCUT_NAME, healthInstallLink, cleanShortcutLink, installShortcut, runHealthShortcut, openHealthShortcut } from '../../lib/health.js';
 import { pasteHealth } from '../../lib/healthPaste.js';
 import { ShortcutInstall } from '../../components/ShortcutInstall.jsx';
@@ -96,8 +96,8 @@ export function AICard() {
   const run = async () => {
     setTest({ busy: true });
     try {
-      const r = await testConnection(s.apiKey, s.model);
-      setTest({ ok: r.ok, msg: r.ok ? `Connected to ${MODELS.find((m) => m.id === s.model)?.label} in ${(r.ms / 1000).toFixed(1)}s` : 'Connected, but the reply looked off. Try again.' });
+      const r = await testConnection(s.apiKey);
+      setTest({ ok: r.ok, msg: r.ok ? `Connected to ${CLAUDE_MODEL_LABEL} in ${(r.ms / 1000).toFixed(1)}s` : 'Connected, but the reply looked off. Try again.' });
     } catch (e) {
       setTest({ ok: false, msg: e.message });
     }
@@ -129,17 +129,7 @@ export function AICard() {
             </button>
           </div>
         </Field>
-        <Segmented
-          label="Model"
-          value={s.model}
-          onChange={(v) =>
-            updateMasterState((d) => {
-              d.settings.model = v;
-            })
-          }
-          options={MODELS.map((m) => ({ value: m.id, label: m.label }))}
-        />
-        <p className="text-cap text-label2">{MODELS.find((m) => m.id === s.model)?.note}. Haiku costs a fraction of a cent per scan.</p>
+        <p className="text-cap text-label2">Everything runs on Claude {CLAUDE_MODEL_LABEL}, the cheapest model. A food scan usually costs a fraction of a cent.</p>
         <Button full onClick={run} disabled={!s.apiKey || test?.busy}>
           {test?.busy ? 'Testing…' : 'Test connection'}
         </Button>

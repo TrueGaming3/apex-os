@@ -57,6 +57,13 @@ function useKitchenAlerts(timers, now) {
   }, [timers, now]);
 }
 
+// How many timers float above the dock, so pinned buttons can sit above them.
+export function useFloatingCount() {
+  const { state } = useStore();
+  const { rest, timers } = useUI();
+  return (rest ? 1 : 0) + (state.activeFocus ? 1 : 0) + timers.length;
+}
+
 export function FloatingTimers() {
   const { state, updateMasterState } = useStore();
   const { rest, stopRest, addRest, go, timers, stopTimer, addTimer } = useUI();

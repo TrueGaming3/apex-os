@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy } from 'lucide-react';
+import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy, LayoutList, CalendarSearch } from 'lucide-react';
 import { useStore, ensureDay, getDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
@@ -8,9 +8,12 @@ import { SiriPastePill } from '../components/TellApex.jsx';
 import { TipsCard } from '../components/Autopilot.jsx';
 import { CalendarCard } from '../components/Calendar.jsx';
 import { GameCard } from '../components/Game.jsx';
+import { EaseBanner, EaseButton } from '../components/Ease.jsx';
+import { ArrangeHomeSheet, homeHidden, homeOrder } from './HomeLayout.jsx';
 import { gameOn } from '../lib/game.js';
 import { daySummary } from '../lib/autopilot.js';
 import { TaskRow, TaskSheet, sortTasks } from './today/PlanCard.jsx';
+import { ReplanButton } from './today/Replan.jsx';
 import { toggleTask } from '../lib/tasks.js';
 import { todayNeeds, toggleDose } from '../lib/life.js';
 import { markUpkeep } from './life/Upkeep.jsx';
@@ -54,6 +57,7 @@ export default function Home() {
   const hidden = useHideOnScroll();
   const [edit, setEdit] = useState(null);
   const [all, setAll] = useState(false);
+  const [arranging, setArranging] = useState(false);
   const day = getDay(state, today);
   const tasks = tasksOn(state, today).sort((a, b) => Number(!!b.priority) - Number(!!a.priority) || sortTasks(a, b));
   const open = tasks.filter((t) => !t.done);
@@ -93,34 +97,11 @@ export default function Home() {
     if (r === 'downloaded') toast('CSV downloaded. Move it to iCloud Drive from Files.');
   };
 
-  return (
-    <div className="space-y-4">
-      <div className={cx('pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto flex max-w-[430px] justify-end px-4 transition-transform duration-300', hidden && '-translate-y-[140px]')} style={{ paddingTop: 'calc(env(safe-area-inset-top) + 22px)' }}>
-        <IconBtn icon={Settings} label="Settings and more" size={21} className="pointer-events-auto border border-white/10 !bg-[#1b1b22]" onClick={() => go('more', 'index')} tabIndex={hidden ? -1 : 0} />
-      </div>
-      <header className="px-1 pr-14 pt-2">
-        <p className="text-foot font-semibold text-label2">{fmtDay(today)}</p>
-        <h1 className="text-[28px] font-bold leading-9">
-          {greeting()}
-          {state.profile.name ? `, ${state.profile.name}` : ''}
-        </h1>
-        {summary && <p className="mt-0.5 text-foot text-label2">{summary}</p>}
-      </header>
-
-      <SiriPastePill />
-      {(listOn || state.settings.apiKey) && <QuickAdd plain={m.inboxCapture ? 'inbox' : 'today'} smart />}
-
-      {m.fitbodWorkouts && state.activeWorkout && (
-        <button type="button" onClick={() => go('train', 'workout')} className="flex min-h-[56px] w-full items-center gap-3 rounded-full bg-signal px-5 text-left text-body font-semibold active:scale-[0.98]">
-          <Play size={18} fill="currentColor" aria-hidden />
-          <span className="flex-1">Back to your workout</span>
-          <ChevronRight size={18} aria-hidden />
-        </button>
-      )}
-
-      {game && <GameCard />}
-
-      {rings.length > 0 && (
+  // Each card by key; the order and what's hidden come from Arrange Home.
+  const cards = {
+    add: (listOn || state.settings.apiKey) && <QuickAdd plain={m.inboxCapture ? 'inbox' : 'today'} smart />,
+    game: game && <GameCard />,
+    rings: rings.length > 0 && (
         <Card className="!p-3">
           <div className="grid" style={{ gridTemplateColumns: `repeat(${rings.length}, minmax(0, 1fr))` }}>
             {rings.map((r) => (
@@ -134,9 +115,8 @@ export default function Home() {
             ))}
           </div>
         </Card>
-      )}
-
-      {needs.length > 0 && (
+      ),
+    needs: needs.length > 0 && (
         <Card>
           <h2 className="mb-2 px-1 text-headline">Needs you</h2>
           <ul className="space-y-1.5">
@@ -162,19 +142,17 @@ export default function Home() {
             </button>
           )}
         </Card>
-      )}
-
-      {m.calendarSync && <CalendarCard />}
-
-      <TipsCard />
-
-      {listOn && (
+      ),
+    calendar: m.calendarSync && <CalendarCard />,
+    tips: <TipsCard />,
+    plan: listOn && (
         <Card>
           <button type="button" onClick={() => go('life', 'agenda', 'agenda')} className="mb-2 flex min-h-[44px] w-full items-center px-1 text-left">
             <span className="flex-1 text-headline">Today&rsquo;s plan</span>
             <span className="text-foot text-label2">{tasks.length ? `${tasks.length - open.length} of ${tasks.length} done` : ''}</span>
             <ChevronRight size={18} className="text-label3" aria-hidden />
           </button>
+          <ReplanButton className="mb-1.5" />
           {open.length ? (
             <ul className="space-y-1.5">
               {open.slice(0, 4).map((x) => (
@@ -195,9 +173,8 @@ export default function Home() {
             </button>
           )}
         </Card>
-      )}
-
-      {!game && (
+      ),
+    streak: !game && (
       <div className={cx('grid gap-2', m.existAndGamification && 'grid-cols-2')}>
         <button type="button" onClick={() => go('more', 'insights')} className="liquid-glass flex min-h-[60px] items-center gap-2.5 px-4 text-left active:scale-[0.98]">
           <Flame size={20} className={st.current ? 'text-ember' : 'text-label3'} fill={st.current ? '#FF9F0A' : 'none'} aria-hidden />
@@ -218,18 +195,60 @@ export default function Home() {
           </button>
         )}
       </div>
-      )}
-
-      {m.daylioAndBearable && !day.mood && (
+      ),
+    mood: m.daylioAndBearable && !day.mood && (
         <button type="button" onClick={() => go('mind', 'journal')} className="flex min-h-[48px] w-full items-center justify-between rounded-full bg-pill px-5 text-sub font-semibold active:scale-[0.98]">
           How are you feeling? <ChevronRight size={18} className="text-label3" aria-hidden />
         </button>
-      )}
-      {readyToSave(state, today) && (
+      ),
+    save: readyToSave(state, today) && (
         <button type="button" onClick={save} className="flex min-h-[48px] w-full items-center justify-center rounded-full border border-white/15 bg-white/10 text-sub font-semibold active:scale-[0.97]">
           {'💾'} Save Today to iCloud (.csv)
         </button>
+      ),
+    ease: <EaseButton />,
+  };
+  const off = homeHidden(state);
+
+  return (
+    <div className="space-y-4">
+      <div className={cx('pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto flex max-w-[430px] justify-end px-4 transition-transform duration-300', hidden && '-translate-y-[140px]')} style={{ paddingTop: 'calc(env(safe-area-inset-top) + 22px)' }}>
+        <IconBtn icon={Settings} label="Settings and more" size={21} className="pointer-events-auto border border-white/10 !bg-[#1b1b22]" onClick={() => go('more', 'index')} tabIndex={hidden ? -1 : 0} />
+      </div>
+      <header className="px-1 pr-14 pt-2">
+        {listOn || m.calendarSync ? (
+          <button type="button" onClick={() => go('life', 'agenda', 'back')} aria-label={`${fmtDay(today)}. Look back at past days`} className="-my-2.5 flex min-h-[44px] items-center gap-1.5 text-foot font-semibold text-label2">
+            {fmtDay(today)}
+            <span className="flex items-center gap-1 rounded-full bg-pill px-2 py-0.5 text-cap text-signal">
+              <CalendarSearch size={12} aria-hidden /> Look back
+            </span>
+          </button>
+        ) : (
+          <p className="text-foot font-semibold text-label2">{fmtDay(today)}</p>
+        )}
+        <h1 className="text-[28px] font-bold leading-9">
+          {greeting()}
+          {state.profile.name ? `, ${state.profile.name}` : ''}
+        </h1>
+        {summary && <p className="mt-0.5 text-foot text-label2">{summary}</p>}
+      </header>
+
+      <SiriPastePill />
+      <EaseBanner />
+      {m.fitbodWorkouts && state.activeWorkout && (
+        <button type="button" onClick={() => go('train', 'workout')} className="flex min-h-[56px] w-full items-center gap-3 rounded-full bg-signal px-5 text-left text-body font-semibold active:scale-[0.98]">
+          <Play size={18} fill="currentColor" aria-hidden />
+          <span className="flex-1">Back to your workout</span>
+          <ChevronRight size={18} aria-hidden />
+        </button>
       )}
+
+      {homeOrder(state).map((k) => !off.has(k) && cards[k] && <React.Fragment key={k}>{cards[k]}</React.Fragment>)}
+
+      <button type="button" onClick={() => setArranging(true)} className="flex min-h-[44px] w-full items-center justify-center gap-2 text-foot font-semibold text-label2">
+        <LayoutList size={15} aria-hidden /> Arrange Home
+      </button>
+      <ArrangeHomeSheet open={arranging} onClose={() => setArranging(false)} />
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
     </div>
   );

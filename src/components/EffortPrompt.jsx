@@ -5,6 +5,7 @@ import { Chip } from './ui.jsx';
 import { CARDIO_KINDS, needsEffort } from '../lib/health.js';
 import { RunLogSheet, EffortScale, afterEffortToast } from './RunLog.jsx';
 import { getExercise } from '../data/exercises.js';
+import { useUI } from '../state/ui.jsx';
 import { relDay, dateKey } from '../lib/util.js';
 
 export { EffortScale };
@@ -23,6 +24,7 @@ const summary = (state, w) => {
 // Floating "how hard was it?" card for imported or quick-logged cardio.
 export function EffortHost() {
   const { state, updateMasterState } = useStore();
+  const { nav } = useUI();
   const [later, setLater] = useState(() => new Set());
   const [logOpen, setLogOpen] = useState(false);
   useEffect(() => {
@@ -50,7 +52,8 @@ export function EffortHost() {
   const s = w && summary(state, w);
   return (
     <>
-      {w && !state.activeWorkout && (
+      {/* Not over Train › Workout, where the pinned Start button lives. */}
+      {w && !state.activeWorkout && !(nav.cat === 'train' && nav.sub === 'workout') && (
         <div className="fixed inset-x-0 z-30 mx-auto max-w-[430px] px-3" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 92px)' }}>
           <div className="glass rounded-[24px] border border-white/15 bg-[rgba(22,22,30,0.92)] p-3.5 shadow-2xl backdrop-blur-xl" role="dialog" aria-label="How hard was your workout">
             <div className="flex items-start gap-2">

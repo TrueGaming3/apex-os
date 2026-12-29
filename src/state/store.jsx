@@ -3,6 +3,7 @@ import { STORAGE_KEY, SCHEMA_VERSION, defaultState, emptyDay } from './defaults.
 import { idbGetMaster, idbSetMaster, idbClearAll, lsSetMaster, lsClearAll, migrateSnapshots, putSnapshot, readSnapshots } from './persist.js';
 import { todayKey } from '../lib/util.js';
 import { normalizeGym } from '../data/gyms.js';
+import { CLAUDE_MODEL } from '../lib/claude.js';
 
 // ---------- persistence ----------
 
@@ -36,6 +37,9 @@ export function normalize(raw) {
     merged.gyms = fresh.gyms;
     merged.activeGymId = fresh.activeGymId;
   }
+  // APEX only uses Haiku: a model picked in an older version (or in a restored
+  // backup) is switched over. The field stays so older backups still load.
+  merged.settings.model = CLAUDE_MODEL;
   merged.version = SCHEMA_VERSION;
   return merged;
 }

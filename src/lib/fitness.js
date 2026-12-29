@@ -8,6 +8,7 @@
 // w.effort is 1 to 10 (null until answered). w.shoeId is optional.
 import { finishedWorkouts, workoutVolume, e1rm } from '../state/derive.js';
 import { getExercise } from '../data/exercises.js';
+import { easeOn, easedInWeek } from './ease.js';
 import { addDays, clamp, dateKey, daysBetween, parseKey, sum, todayKey, uid, weekStartKey } from './util.js';
 
 export const RUN_IDS = new Set(['outdoor-run', 'treadmill-run']);
@@ -168,8 +169,14 @@ export function weekStreak(state, goal = fitnessData(state).weeklyGoal) {
   let streak = thisMet ? 1 : 0;
   let wk = addDays(thisWeek, -7);
   let best = 0;
-  while (weekDaysTrained(state, wk, days) >= goal) {
-    streak++;
+  // A week cut short by easy days ("Not feeling 100%") holds the streak.
+  const held = (k) => {
+    const e = easedInWeek(state, k);
+    return e > 0 && weekDaysTrained(state, k, days) >= goal - e;
+  };
+  for (let i = 0; i < 520; i++) {
+    if (weekDaysTrained(state, wk, days) >= goal) streak++;
+    else if (!held(wk)) break;
     wk = addDays(wk, -7);
   }
   // Best streak over the last 2 years.
@@ -177,7 +184,7 @@ export function weekStreak(state, goal = fitnessData(state).weeklyGoal) {
   for (let i = 104; i >= 0; i--) {
     const k = addDays(thisWeek, -7 * i);
     if (weekDaysTrained(state, k, days) >= goal) best = Math.max(best, ++run);
-    else if (i > 0) run = 0;
+    else if (i > 0 && !held(k)) run = 0;
   }
   return { streak, best: Math.max(best, streak), thisMet };
 }
@@ -201,6 +208,7 @@ export function weekNudge(state) {
   const trainedToday = trainingDays(state).has(todayKey());
   const left = goal - done;
   if (left <= 0) return done > goal ? `Goal smashed: ${done} of ${goal} days. Anything more is a bonus.` : 'Weekly goal done. Your streak is safe.';
+  if (easeOn(state)) return 'Easing off. Your week streak is safe.';
   const slots = daysLeft - (trainedToday ? 1 : 0);
   if (left > slots) return `${left} more days would have been needed. New week, new streak on Monday.`;
   if (left === slots) return `${left} more ${left === 1 ? 'day' : 'days'}, and ${slots === 1 ? 'today is the last chance' : 'every day left counts'}.`;

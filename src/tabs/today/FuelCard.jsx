@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode, Copy, ListChecks, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, Toggle, toast } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
 import { DAY_KINDS, dayTotals, targets } from '../../state/derive.js';
+import { CopyMealsSheet, PickFoodsSheet, dayName } from './FoodSheets.jsx';
 import { ScannerOverlay } from '../horizons/Pantry.jsx';
 import { AlcoholSection } from '../../components/drinks.jsx';
 import { alcoholOn, isDrink } from '../../lib/alcohol.js';
@@ -17,9 +18,23 @@ const MACROS = [
   { key: 'f', target: 'fat', label: 'Fat', color: '#FF9F0A' },
 ];
 
+// Open Fuel on another day from anywhere (Look back). Used once, then today again.
+let openOn = null;
+export const openFuelOn = (key) => {
+  openOn = key;
+};
+
 export function FuelCard() {
   const { state, updateMasterState } = useStore();
-  const today = todayKey();
+  const now = todayKey();
+  // Which day's food is on screen. Empty means today, so it follows midnight.
+  const [picked, setPicked] = useState(() => (openOn && openOn !== now ? openOn : null));
+  useEffect(() => {
+    openOn = null;
+  }, []);
+  const today = picked || now;
+  const isToday = today === now;
+  const toDay = (k) => setPicked(k === now ? null : k);
   const day = getDay(state, today);
   const t = useMemo(() => targets(state, today), [state, today]);
   const tot = dayTotals(day);
@@ -33,9 +48,14 @@ export function FuelCard() {
   // Turned off, they fall back into the food list so nothing is hidden.
   const foods = alcoholOnOff ? day.food.filter((it) => !isDrink(it)) : day.food;
 
+  // Nothing logged here yet: offer the day before, copied onto this one.
+  const before = addDays(today, -1);
+  const prevFood = getDay(state, before).food.length;
+  const copyFrom = day.food.length ? { from: today, to: null } : { from: before, to: today };
+
   const setPhase = (ph) =>
     updateMasterState((d) => {
-      d.profile.phase = ph;
+      if (isToday) d.profile.phase = ph;
       ensureDay(d, today).phase = ph;
     });
 
@@ -49,6 +69,7 @@ export function FuelCard() {
   return (
     <Card>
       <CardHeader icon={Utensils} tone="text-vital" title="Fuel" sub={`${PHASES[t.phase]?.label}: ${PHASES[t.phase]?.note}`} action={<IconBtn icon={Info} label="How your targets are calculated" onClick={() => setSheet('why')} />} />
+      <DayPager day={today} now={now} onChange={toDay} />
       <Segmented
         label="Goal phase"
         size="sm"
@@ -79,7 +100,7 @@ export function FuelCard() {
       <div className="mt-2">
         <ProgressBar value={tot.kcal} max={t.kcal} color="#FFFFFF" height={10} over label="Calories eaten" />
       </div>
-      {t.day && <DayTarget t={t} onInfo={() => setSheet('why')} />}
+      {t.day && today <= now && <DayTarget t={t} isToday={isToday} onInfo={() => setSheet('why')} />}
       <div className="mt-4 grid grid-cols-3 gap-3">
         {MACROS.map((m) => (
           <div key={m.key}>
@@ -111,18 +132,28 @@ export function FuelCard() {
           +8oz water
         </Button>
       </div>
-      <p className="mt-1.5 text-center font-round text-cap tabular-nums text-label2">{day.waterOz || 0} oz water today</p>
+      <p className="mt-1.5 text-center font-round text-cap tabular-nums text-label2">{day.waterOz || 0} oz water{isToday ? ' today' : ''}</p>
 
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between px-1">
           <p className="text-foot font-semibold text-label2">Favorites</p>
+          <button type="button" onClick={() => setSheet('several')} className="-my-2 ml-auto flex min-h-[44px] items-center gap-1.5 px-2 text-foot font-semibold text-signal">
+            <ListChecks size={16} aria-hidden /> Log several
+          </button>
           {(state.favorites.length > 0 || state.favRecipes?.length > 0) && <IconBtn icon={Settings2} label="Manage favorites" filled={false} size={16} onClick={() => setSheet('favs')} />}
         </div>
-        <FavoriteChips />
+        <FavoriteChips dayKey={today} />
       </div>
 
       <div className="mt-4">
-        <p className="mb-2 px-1 text-foot font-semibold text-label2">Today&rsquo;s food log</p>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <p className="text-foot font-semibold text-label2">{isToday ? 'Today’s food log' : `Food log, ${dayName(today)}`}</p>
+          {(day.food.length > 0 || prevFood > 0) && (
+            <button type="button" onClick={() => setSheet('copy')} className="-my-2 flex min-h-[44px] items-center gap-1.5 px-2 text-foot font-semibold text-signal">
+              <Copy size={15} aria-hidden /> {day.food.length ? 'Copy to other days' : 'Copy the day before'}
+            </button>
+          )}
+        </div>
         {foods.length ? (
           <ul className="space-y-1.5">
             {foods.map((it) => (
@@ -169,15 +200,17 @@ export function FuelCard() {
             ))}
           </ul>
         ) : (
-          <Empty icon={Utensils} title={drinks.drinks.length && alcoholOnOff ? 'No food logged yet' : 'Nothing logged yet'} text={scanner ? 'Scan a meal, tap a favorite, or log it by hand.' : 'Tap a favorite or log it by hand.'} />
+          <Empty icon={Utensils} title={!isToday ? `Nothing logged ${today > now ? 'yet' : 'this day'}` : drinks.drinks.length && alcoholOnOff ? 'No food logged yet' : 'Nothing logged yet'} text={scanner ? 'Scan a meal, tap a favorite, or log it by hand.' : 'Tap a favorite or log it by hand.'} />
         )}
       </div>
 
-      {alcoholOnOff && <AlcoholSection onScan={scanner ? () => setSheet('scanDrink') : null} onBarcode={() => setSheet('barcode')} />}
+      {alcoholOnOff && <AlcoholSection dayKey={today} onScan={scanner ? () => setSheet('scanDrink') : null} onBarcode={() => setSheet('barcode')} />}
 
-      {scanner && <ScannerSheet open={sheet === 'scan' || sheet === 'scanDrink'} initialMode={sheet === 'scanDrink' ? 'drink' : null} onClose={() => setSheet(null)} />}
-      {sheet === 'barcode' && <ScannerOverlay purpose="log" onClose={() => setSheet(null)} />}
-      <FoodEntrySheet open={sheet === 'log'} item={editItem} onClose={() => setSheet(null)} />
+      {scanner && <ScannerSheet dayKey={today} open={sheet === 'scan' || sheet === 'scanDrink'} initialMode={sheet === 'scanDrink' ? 'drink' : null} onClose={() => setSheet(null)} />}
+      {sheet === 'barcode' && <ScannerOverlay purpose="log" dayKey={today} onClose={() => setSheet(null)} />}
+      <FoodEntrySheet dayKey={today} open={sheet === 'log'} item={editItem} onClose={() => setSheet(null)} />
+      <PickFoodsSheet open={sheet === 'several'} dayKey={today} onClose={() => setSheet(null)} />
+      <CopyMealsSheet open={sheet === 'copy'} from={copyFrom.from} to={copyFrom.to} onClose={() => setSheet(null)} />
       <FavoritesManager open={sheet === 'favs'} onClose={() => setSheet(null)} />
       <Sheet open={sheet === 'why'} onClose={() => setSheet(null)} title="How your targets are set">
         <div className="space-y-2 text-sub">
@@ -188,8 +221,8 @@ export function FuelCard() {
           {t.day ? (
             <>
               <Line k="Plain daily target" v={`${fmt(t.baseKcal)} kcal`} />
-              <Line k={`Today: ${DAY_KINDS[t.day.kind].label.toLowerCase()}${t.day.burn ? `, about ${fmt(t.day.burn)} kcal burned` : ''}`} v={`${t.day.delta >= 0 ? '+' : '−'}${fmt(Math.abs(t.day.delta))} kcal`} />
-              <Line k="Today's target" v={`${fmt(t.kcal)} kcal`} strong />
+              <Line k={`${dayName(today)}: ${DAY_KINDS[t.day.kind].label.toLowerCase()}${t.day.burn ? `, about ${fmt(t.day.burn)} kcal burned` : ''}`} v={`${t.day.delta >= 0 ? '+' : '−'}${fmt(Math.abs(t.day.delta))} kcal`} />
+              <Line k="The day's target" v={`${fmt(t.kcal)} kcal`} strong />
             </>
           ) : (
             <Line k="Daily target" v={`${fmt(t.kcal)} kcal`} strong />
@@ -205,12 +238,33 @@ export function FuelCard() {
   );
 }
 
+// Moves the whole Fuel screen to another day: log what you forgot, or plan ahead.
+function DayPager({ day, now, onChange }) {
+  const isToday = day === now;
+  const ahead = addDays(now, 14);
+  return (
+    <div className={`mb-3 flex items-center rounded-full ${isToday ? 'bg-pill' : 'bg-ember/15 ring-1 ring-inset ring-ember/40'}`}>
+      <IconBtn icon={ChevronLeft} label="Day before" filled={false} onClick={() => onChange(addDays(day, -1))} />
+      <label className="relative flex min-h-[44px] flex-1 items-center justify-center text-sub font-semibold">
+        {dayName(day)}
+        <input type="date" aria-label="Pick a day to log food on" value={day} max={ahead} onChange={(e) => e.target.value && onChange(e.target.value > ahead ? ahead : e.target.value)} onClick={(e) => e.currentTarget.showPicker?.()} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </label>
+      {!isToday && (
+        <button type="button" onClick={() => onChange(now)} className="min-h-[44px] px-2 text-foot font-semibold text-signal">
+          Back to today
+        </button>
+      )}
+      <IconBtn icon={ChevronRight} label="Day after" filled={false} disabled={day >= ahead} className="disabled:opacity-30" onClick={() => onChange(addDays(day, 1))} />
+    </div>
+  );
+}
+
 // "Rest day: 2,330 target" under the calorie bar, with what changes it.
-function DayTarget({ t, onInfo }) {
+function DayTarget({ t, onInfo, isToday }) {
   const d = t.day;
   const kind = DAY_KINDS[d.kind];
   let note;
-  if (d.kind === 'rest') note = d.ifTrain > t.kcal ? `Work out today and it goes up to about ${fmt(d.ifTrain)}.` : 'No workout logged yet today.';
+  if (d.kind === 'rest') note = !isToday ? 'No workout was logged, so the target sat a little lower.' : d.ifTrain > t.kcal ? `Work out today and it goes up to about ${fmt(d.ifTrain)}.` : 'No workout logged yet today.';
   else if (d.kind === 'active') note = `Your Watch shows an active day, so you get ${fmt(Math.max(0, d.delta))} more than a rest day would.`;
   else note = `Your training earned you ${fmt(Math.max(0, d.delta))} kcal more than your plain target. Fuel it.`;
   if (d.floored) note = `${note} Kept at your safe minimum.`;

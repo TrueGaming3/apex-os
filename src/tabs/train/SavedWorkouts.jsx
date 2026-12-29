@@ -53,6 +53,23 @@ function meta(state, t, st) {
   return { line: parts.join(' · '), names: names.join(', ') };
 }
 
+// ---------- favorites, one tap from the top of the screen ----------
+
+export function FavoriteStarts() {
+  const { state, updateMasterState } = useStore();
+  const favs = sortedTemplates(state).filter((t) => t.fav);
+  if (!favs.length) return null;
+  return (
+    <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="group" aria-label="Start a favorite workout">
+      {favs.map((t) => (
+        <button key={t.id} type="button" onClick={() => startSaved(state, updateMasterState, t)} aria-label={`Start ${t.name}`} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-ember/30 bg-ember/10 px-3.5 text-foot font-semibold active:scale-[0.97]">
+          <Play size={13} className="text-ember" fill="currentColor" aria-hidden /> {t.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ---------- the Train › Workout card ----------
 
 export function SavedWorkoutsCard() {

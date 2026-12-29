@@ -14,6 +14,7 @@ import { breakDownTask } from '../../lib/claude.js';
 import { unlockAudio } from '../../lib/sound.js';
 import { eventsOn } from '../../lib/calendar.js';
 import { CalendarSheet } from '../../components/Calendar.jsx';
+import { ReplanButton } from './Replan.jsx';
 import { ConnectCalendarRow, DateLine, EventLine, useAgendaExtras } from '../life/agendaParts.jsx';
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6 AM .. 11 PM
@@ -103,6 +104,8 @@ export function PlanCard() {
           <span className="font-round font-semibold tabular-nums">{fmtMinutes(planned)}</span> left, done by <span className="font-round tabular-nums">{finishTime(planned)}</span> if you start now.{planned > limit ? ` That’s more than your ${fmtMinutes(limit)} a day. Move something to tomorrow.` : ''}
         </p>
       )}
+
+      <ReplanButton className="mb-3" />
 
       {m.tickTickTimeline && (
         <div className="mb-3">
@@ -453,7 +456,7 @@ export function GuideSheet({ task, onClose }) {
     if (useAI) {
       setBusy(true);
       try {
-        const r = await breakDownTask({ apiKey: state.settings.apiKey, model: state.settings.model, task: title });
+        const r = await breakDownTask({ apiKey: state.settings.apiKey, task: title });
         result = (r.steps || []).slice(0, 3).map((s) => ({ id: uid(), text: s.text, minutes: Math.max(1, Math.round(s.minutes || 5)), done: false }));
         setNote(r.encouragement || '');
       } catch (e) {

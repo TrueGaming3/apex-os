@@ -1,13 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Plus, Minus, MoreHorizontal, ArrowLeftRight, Trash2, ArrowUp, ArrowDown, Link2, Timer, Trophy, Flag, X, TrendingUp, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Plus, Minus, MoreHorizontal, ArrowLeftRight, Trash2, ArrowUp, ArrowDown, Link2, Timer, Trophy, Flag, X, TrendingUp, Star, ChevronLeft, ChevronRight, ListOrdered } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
 import { Card, Button, IconBtn, Sheet, NumInput, Chip, Toggle, Field, TextInput, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
+import { Mannequin } from '../../components/Mannequin.jsx';
+import { DragList } from '../../components/DragList.jsx';
+import { useFloatingCount } from '../../components/Timers.jsx';
 import { MUSCLES, getExercise } from '../../data/exercises.js';
 import { detectPRs, workoutVolume, latestWeight, workoutScore } from '../../state/derive.js';
 import { EFFORT_WORDS, FEELS, FEEL_KEYS } from '../../lib/muscles.js';
-import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, platesPerSide, swapCandidates } from '../../lib/workout.js';
+import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, moveExercise, platesPerSide, swapCandidates } from '../../lib/workout.js';
 import { fmt, fmtClock, uid, vibrate } from '../../lib/util.js';
 import { unlockAudio } from '../../lib/sound.js';
 import { templateFrom } from '../../lib/saved.js';
@@ -28,6 +31,25 @@ export function ActiveWorkout() {
   const [adding, setAdding] = useState(false);
   const [detail, setDetail] = useState(null);
   const [finishing, setFinishing] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [curUid, setCurUid] = useState(null);
+  const floating = useFloatingCount();
+  const strip = useRef(null);
+  // One exercise at a time by default; the full list is one toggle away.
+  const single = state.settings.workoutView !== 'list' && w.exercises.length > 0;
+  const firstOpen = w.exercises.findIndex((x) => x.sets.some((s) => !s.done));
+  const found = w.exercises.findIndex((x) => x.uid === curUid);
+  const at = found >= 0 ? found : Math.max(0, firstOpen);
+  const show = (i) => {
+    const it = w.exercises[i];
+    if (!it) return;
+    setCurUid(it.uid);
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    const el = strip.current?.children[at];
+    if (el) strip.current.scrollTo({ left: el.offsetLeft - strip.current.clientWidth / 2 + el.offsetWidth / 2, behavior: 'smooth' });
+  }, [at, single]);
   const gym = state.gyms.find((g) => g.id === w.gymId) || activeGym(state);
   const elapsed = (now - new Date(w.startedAt).getTime()) / 1000;
   const doneSets = w.exercises.reduce((a, it) => a + it.sets.filter((s) => s.done).length, 0);
@@ -42,8 +64,9 @@ export function ActiveWorkout() {
       if (s.done && !('prs' in patch) && ['weight', 'reps', 'type'].some((k) => k in patch)) s.prs = prsFor(d, d.activeWorkout.exercises.find((x) => x.uid === itemUid).exId, s, w.id);
     });
 
-  const complete = (item, set, idx) => {
+  const complete = (item, set) => {
     unlockAudio();
+    setCurUid(item.uid);
     if (set.done) {
       patchSet(item.uid, set.id, { done: false, prs: [] });
       return;
@@ -115,7 +138,27 @@ export function ActiveWorkout() {
         </div>
       </Card>
 
+      {single && (
+        <div className="flex items-center gap-1.5">
+          <div ref={strip} className="no-scrollbar relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto" role="group" aria-label="Exercises">
+            {w.exercises.map((it, i) => {
+              const done = it.sets.length > 0 && it.sets.every((s) => s.done);
+              const n = it.sets.filter((s) => s.done).length;
+              return (
+                <button key={it.uid} type="button" aria-current={i === at ? 'step' : undefined} aria-label={`Exercise ${i + 1}, ${getExercise(it.exId, state.customExercises)?.name}, ${n} of ${it.sets.length} sets done`} onClick={() => show(i)} className={cx('grid h-11 min-w-[44px] shrink-0 place-items-center rounded-full font-round text-sub font-bold tabular-nums transition active:scale-[0.94]', i === at ? 'bg-signal text-white' : done ? 'bg-vital/20 text-vital' : n ? 'bg-white/[0.14] text-white' : 'bg-pill text-label2')}>
+                  {done && i !== at ? <Check size={17} strokeWidth={3} aria-hidden /> : i + 1}
+                </button>
+              );
+            })}
+          </div>
+          <Button size="sm" icon={ListOrdered} onClick={() => setListOpen(true)}>
+            List
+          </Button>
+        </div>
+      )}
+
       {w.exercises.map((item, i) => {
+        if (single && i !== at) return null;
         const ex = getExercise(item.exId, state.customExercises);
         if (!ex) return null;
         const last = lastSummary(state, ex.id);
@@ -130,14 +173,26 @@ export function ActiveWorkout() {
                 {linkedAbove ? ' (go straight into this)' : ''}
               </p>
             )}
-            <div className="flex items-start gap-2">
-              <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] min-w-0 flex-1 text-left">
-                <span className="block text-headline">{ex.name}</span>
-                <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
-                {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
-              </button>
-              <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
-              <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
+            <div className={cx('flex gap-2', single ? 'items-center' : 'items-start')}>
+              {single && (
+                <div className="relative -ml-1 w-[124px] shrink-0 rounded-[18px] bg-black/25">
+                  <div className="pointer-events-none [&>div>div.mt-2]:hidden" aria-hidden>
+                    <Mannequin key={ex.id} ex={ex} height={320} />
+                  </div>
+                  <button type="button" onClick={() => setDetail(ex)} aria-label={`How to do ${ex.name}`} className="absolute inset-0 rounded-[18px]" />
+                </div>
+              )}
+              <div className={cx('min-w-0 flex-1', !single && 'flex items-start gap-2')}>
+                <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] w-full min-w-0 flex-1 text-left">
+                  <span className="block text-headline">{ex.name}</span>
+                  <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
+                  {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
+                </button>
+                <div className={cx('flex shrink-0 gap-2', single && 'mt-1.5')}>
+                  <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
+                  <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
+                </div>
+              </div>
             </div>
 
             <div className="mt-2 rounded-2xl bg-pill px-3 py-2">
@@ -155,7 +210,7 @@ export function ActiveWorkout() {
 
             <div className="mt-2 space-y-1.5">
               {item.sets.map((s, si) => (
-                <SetRow key={s.id} askFeel={state.settings.askSetFeel !== false} ex={ex} item={item} set={s} index={item.sets.filter((x, k) => k <= si && x.type !== 'warmup').length} isNext={si === nextIdx} gym={gym} onPatch={(p) => patchSet(item.uid, s.id, p)} onDone={() => complete(item, s, si)} />
+                <SetRow key={s.id} askFeel={state.settings.askSetFeel !== false} ex={ex} item={item} set={s} index={item.sets.filter((x, k) => k <= si && x.type !== 'warmup').length} isNext={si === nextIdx} gym={gym} onPatch={(p) => patchSet(item.uid, s.id, p)} onDone={() => complete(item, s)} />
               ))}
             </div>
 
@@ -197,9 +252,75 @@ export function ActiveWorkout() {
         );
       })}
 
-      <Button full size="lg" icon={Plus} onClick={() => setAdding(true)}>
-        Add exercise
-      </Button>
+      {single ? (
+        <NextBar w={w} at={at} floating={floating} customExercises={state.customExercises} onLog={(set) => complete(w.exercises[at], set)} onShow={show} onFinish={() => setFinishing(true)} />
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Button icon={Plus} onClick={() => setAdding(true)}>
+            Add exercise
+          </Button>
+          <Button icon={ListOrdered} onClick={() => setListOpen(true)}>
+            Reorder
+          </Button>
+        </div>
+      )}
+
+      <Sheet open={listOpen} onClose={() => setListOpen(false)} title="This workout">
+        <p className="mb-2 text-foot text-label2">Tap one to go to it. Drag the grip to change the order.</p>
+        <DragList
+          items={w.exercises}
+          keyOf={(it) => it.uid}
+          label="Exercises in this workout"
+          onMove={(from, to) =>
+            updateMasterState((d) => {
+              moveExercise(d.activeWorkout.exercises, from, to);
+            })
+          }
+        >
+          {(it, i, grip) => {
+            const ex = getExercise(it.exId, state.customExercises);
+            const n = it.sets.filter((s) => s.done).length;
+            return (
+              <div className={cx('flex items-center rounded-2xl pr-1', i === at && single ? 'bg-signal/20' : 'bg-pill')}>
+                {grip(ex?.name || 'exercise')}
+                <button
+                  type="button"
+                  className="min-h-[56px] min-w-0 flex-1 py-2 text-left"
+                  onClick={() => {
+                    setListOpen(false);
+                    if (single) show(i);
+                  }}
+                >
+                  <span className="block truncate text-sub font-semibold">{ex?.name || 'Removed exercise'}</span>
+                  <span className={cx('block font-round text-cap tabular-nums', n && n === it.sets.length ? 'text-vital' : 'text-label2')}>
+                    {n} of {it.sets.length} {it.sets.length === 1 ? 'set' : 'sets'}
+                    {it.group ? ` · Superset ${groupLetter[it.group]}` : ''}
+                  </span>
+                </button>
+                <IconBtn icon={MoreHorizontal} label={`More options for ${ex?.name}`} filled={false} onClick={() => { setListOpen(false); setMenu({ item: it, view: 'menu' }); }} />
+              </div>
+            );
+          }}
+        </DragList>
+        <Button full className="mt-3" icon={Plus} onClick={() => { setListOpen(false); setAdding(true); }}>
+          Add exercise
+        </Button>
+        <div className="mt-2 flex items-center justify-between rounded-2xl bg-pill pl-4">
+          <div className="py-2 pr-2">
+            <p className="text-body">One exercise at a time</p>
+            <p className="text-cap text-label2">Off shows every exercise on one long page</p>
+          </div>
+          <Toggle
+            checked={state.settings.workoutView !== 'list'}
+            label="One exercise at a time"
+            onChange={(v) =>
+              updateMasterState((d) => {
+                d.settings.workoutView = v ? 'one' : 'list';
+              })
+            }
+          />
+        </div>
+      </Sheet>
 
       <LibrarySheet
         open={adding}
@@ -210,6 +331,7 @@ export function ActiveWorkout() {
           updateMasterState((d) => {
             d.activeWorkout.exercises.push(item);
           });
+          if (!w.exercises.length || firstOpen < 0) setCurUid(item.uid);
           setAdding(false);
           toast(`${ex.name} added`);
         }}
@@ -217,6 +339,43 @@ export function ActiveWorkout() {
       <ExerciseSheet ex={detail} onClose={() => setDetail(null)} />
       <ItemMenu menu={menu} onClose={() => setMenu(null)} gym={gym} />
       <FinishSheet open={finishing} onClose={() => setFinishing(false)} />
+    </div>
+  );
+}
+
+// The one button you need between sets, pinned where your thumb is: log this
+// set, then go to the next exercise, then finish.
+function NextBar({ w, at, floating, customExercises, onLog, onShow, onFinish }) {
+  const item = w.exercises[at];
+  if (!item) return null;
+  const ex = getExercise(item.exId, customExercises);
+  const open = (it) => !!it && it.sets.some((s) => !s.done);
+  const set = item.sets.find((s) => !s.done);
+  const nth = item.sets.filter((s) => s.type !== 'warmup').indexOf(set) + 1;
+  // Superset partners take turns: after your set here, go to the one with fewer sets done.
+  const doneN = (it) => it.sets.filter((s) => s.done && s.type !== 'warmup').length;
+  const partner = item.group && set?.type !== 'warmup' ? w.exercises.map((it, i) => ({ it, i })).filter(({ it, i }) => i !== at && it.group === item.group && open(it) && doneN(it) < doneN(item) + (i < at ? 1 : 0)).sort((a, b) => doneN(a.it) - doneN(b.it))[0] : null;
+  const after = [...w.exercises.keys()].map((k) => (at + 1 + k) % w.exercises.length).find((i) => i !== at && open(w.exercises[i]));
+  const name = (i) => getExercise(w.exercises[i].exId, customExercises)?.name || 'next exercise';
+
+  let main;
+  if (partner) main = { label: `Superset: ${name(partner.i)}`, icon: ChevronRight, variant: 'primary', run: () => onShow(partner.i) };
+  else if (set) {
+    const wt = set.weight ?? set.target?.weight;
+    const reps = set.reps ?? set.target?.reps;
+    const sec = set.seconds ?? set.target?.seconds;
+    const what = ex?.mode === 'cardio' ? (set.minutes ? `${set.minutes} min` : '') : ex?.mode === 'time' ? (sec ? `${sec} sec` : '') : wt ? `${wt} × ${reps ?? '?'}` : reps ? `${reps} reps` : '';
+    main = { label: `Log ${set.type === 'warmup' ? 'warm-up' : ex?.mode === 'cardio' ? '' : `set ${nth}`}${what ? `${ex?.mode === 'cardio' ? '' : ': '}${what}` : ''}`, icon: Check, variant: 'vital', run: () => onLog(set) };
+  } else if (after != null) main = { label: `Next: ${name(after)}`, icon: ChevronRight, variant: 'primary', run: () => onShow(after) };
+  else main = { label: 'Finish workout', icon: Flag, variant: 'vital', run: onFinish };
+
+  return (
+    <div className="sticky z-20 flex items-center gap-2 rounded-full bg-[rgba(24,24,30,0.94)] p-2" style={{ bottom: `calc(env(safe-area-inset-bottom) + ${96 + floating * 68}px)` }}>
+      <IconBtn icon={ChevronLeft} label="Previous exercise" disabled={at === 0} className="disabled:opacity-30" onClick={() => onShow(at - 1)} />
+      <Button variant={main.variant} size="lg" icon={main.icon} onClick={main.run} className="min-w-0 flex-1 !px-3 font-round tabular-nums">
+        <span className="truncate">{main.label}</span>
+      </Button>
+      <IconBtn icon={ChevronRight} label="Next exercise" disabled={at === w.exercises.length - 1} className="disabled:opacity-30" onClick={() => onShow(at + 1)} />
     </div>
   );
 }
@@ -385,7 +544,7 @@ function ItemMenu({ menu, onClose, gym }) {
       const arr = d.activeWorkout.exercises;
       const j = i + dir;
       if (j < 0 || j >= arr.length) return;
-      [arr[i], arr[j]] = [arr[j], arr[i]];
+      moveExercise(arr, i, j);
     });
 
   return (

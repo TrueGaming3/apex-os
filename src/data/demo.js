@@ -251,6 +251,7 @@ export function loadDemo(d) {
   // of 7,900 was typed against a synced 15,200 (removed with the demo).
   if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   addAgendaDemo(d, today, tag);
+  addPlanningDemo(d, today, tag);
   // What the demo wrote on each day, so removing it later keeps your own logs.
   tag.base = Object.fromEntries(tag.days.map((k) => [k, { ...structuredClone(d.days[k]), food: [] }]));
   d.meta.demo = tag;
@@ -379,6 +380,33 @@ function addAgendaDemo(d, today, tag) {
   tag.bdaySeen = Object.keys(d.calendar.bdaySeen || {}).filter((k) => !before.has(k));
 }
 
+// Batch one of the top 25 features: a saved week menu, two sick days last week
+// that held the streak, tomorrow's lunch already logged (copied ahead, the way
+// meal prep works) and two timed tasks that slipped, so Replan my day shows.
+function addPlanningDemo(d, today, tag) {
+  const at = new Date().toISOString();
+  d.weekMenus = d.weekMenus || [];
+  if (!d.weekMenus.some((m) => m.id === 'demo-menu'))
+    d.weekMenus.push({ id: 'demo-menu', name: 'High protein week', weekday: 1, createdAt: at, meals: [[0, 'lib-teriyaki-chicken-meal-prep-bowls', 4], [2, 'lib-sheet-pan-salmon-with-asparagus-and-potatoes', 2], [4, 'lib-keto-egg-roll-in-a-bowl', 4], [5, 'lib-butter-basted-cast-iron-ribeye', 2]].map(([day, recipeId, servings]) => ({ day, recipeId, servings })) });
+  d.easeOff = d.easeOff || [];
+  const from = addDays(today, -7);
+  const to = addDays(today, -6);
+  if (!d.easeOff.some((e) => e.from <= to && e.to >= from)) d.easeOff.push({ id: 'demo-ease', reason: 'sick', from, to });
+  const next = addDays(today, 1);
+  if (!d.days[next]) {
+    d.days[next] = { ...emptyDay(), demo: true, food: [{ id: `demo-f-${next}-0`, ...FOODS[1], qty: 1, time: '12:00', grade: null, source: 'demo', portion: '1 serving' }] };
+    tag.days.push(next);
+  }
+  // Two timed tasks an hour or so ago (none right after midnight).
+  const now = new Date();
+  const slot = (h) => `${String(h).padStart(2, '0')}:00`;
+  const h = now.getHours();
+  if (h >= 2)
+    [['demo-late1', 'Laundry', h - 2, 30], ['demo-late2', 'Pay the electric bill', h - 1, 10]].forEach(([id, title, hour, minutes]) => {
+      if (!d.tasks.some((t) => t.id === id)) d.tasks.push({ id, title, date: today, time: slot(hour), minutes, priority: false, goalId: null, milestoneId: null, repeat: null, area: '', done: false, doneAt: null, createdAt: at, steps: [] });
+    });
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) {
@@ -388,6 +416,8 @@ export function removeDemo(d) {
     else delete d.days[k];
   }
   const notDemo = (x) => !String(x.id || '').startsWith('demo-');
+  d.weekMenus = (d.weekMenus || []).filter(notDemo);
+  d.easeOff = (d.easeOff || []).filter(notDemo);
   d.focus = d.focus.filter(notDemo);
   d.tasks = d.tasks.filter(notDemo);
   d.journal = d.journal.filter(notDemo);
