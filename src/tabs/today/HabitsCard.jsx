@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play, Check, Award } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, Empty, Select, ProgressBar, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, haptic, withUndo } from '../../components/gestures.jsx';
@@ -30,6 +31,7 @@ export function HabitsCard() {
   const summary = habitsDone(state, today);
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
+  useOpenItem('habit', (id) => setDetail(state.habits.find((x) => x.id === id) || null));
 
   const gridValue = useMemo(() => {
     const cache = {};

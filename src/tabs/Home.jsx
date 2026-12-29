@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy, LayoutList, CalendarSearch } from 'lucide-react';
+import { Settings, Pill, Wrench, CalendarHeart, Users, Flame, ChevronRight, Check, CircleCheck, Inbox, Play, Trophy, LayoutList, CalendarSearch, Search } from 'lucide-react';
 import { useStore, ensureDay, getDay } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Card, IconBtn, Ring, toast, cx } from '../components/ui.jsx';
 import { QuickAdd } from '../components/QuickAdd.jsx';
 import { SiriPastePill } from '../components/TellApex.jsx';
+import { openSearch } from '../components/Search.jsx';
 import { TipsCard } from '../components/Autopilot.jsx';
 import { CalendarCard } from '../components/Calendar.jsx';
 import { GameCard } from '../components/Game.jsx';
@@ -212,10 +213,11 @@ export default function Home() {
 
   return (
     <div className="space-y-4">
-      <div className={cx('pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto flex max-w-[430px] justify-end px-4 transition-transform duration-300', hidden && '-translate-y-[140px]')} style={{ paddingTop: 'calc(env(safe-area-inset-top) + 22px)' }}>
+      <div className={cx('pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto flex max-w-[430px] justify-end gap-2 px-4 transition-transform duration-300', hidden && '-translate-y-[140px]')} style={{ paddingTop: 'calc(env(safe-area-inset-top) + 22px)' }}>
+        <IconBtn icon={Search} label="Search everything" size={20} className="pointer-events-auto border border-white/10 !bg-[#1b1b22]" onClick={openSearch} tabIndex={hidden ? -1 : 0} />
         <IconBtn icon={Settings} label="Settings and more" size={21} className="pointer-events-auto border border-white/10 !bg-[#1b1b22]" onClick={() => go('more', 'index')} tabIndex={hidden ? -1 : 0} />
       </div>
-      <header className="px-1 pr-14 pt-2">
+      <header className="px-1 pr-[104px] pt-2">
         {listOn || m.calendarSync ? (
           <button type="button" onClick={() => go('life', 'agenda', 'back')} aria-label={`${fmtDay(today)}. Look back at past days`} className="-my-2.5 flex min-h-[44px] items-center gap-1.5 text-foot font-semibold text-label2">
             {fmtDay(today)}

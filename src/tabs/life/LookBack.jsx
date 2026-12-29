@@ -2,6 +2,7 @@
 // everything logged on it, with quick ways to fix or add to that day.
 import React, { useMemo, useRef, useState } from 'react';
 import { CalendarSearch, ChevronLeft, ChevronRight, Dumbbell, Utensils, Repeat, Smile, ListTodo, NotebookPen, CalendarDays, Check, Wine } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore, ensureDay, getDay } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, ProgressBar, cx } from '../../components/ui.jsx';
@@ -48,6 +49,11 @@ export function LookBackView() {
   const [show, setShow] = useState('all');
   const swipe = useRef(null);
   const detail = useRef(null);
+  useOpenItem('day', (k) => {
+    setPicked(k);
+    setMonth(monthOf(k));
+    setTimeout(() => detail.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+  });
 
   const trained = useMemo(() => {
     const t = new Map();

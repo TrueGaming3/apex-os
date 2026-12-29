@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pill, Plus, Trash2, CalendarPlus, Clock3, PackageCheck } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Chip, CheckCircle, Sheet, Field, TextInput, NumInput, Toggle, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -16,6 +17,7 @@ const agoText = (iso) => {
 export function MedsCard() {
   const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
+  useOpenItem('med', (id) => setEdit(state.meds.find((x) => x.id === id) || null));
   const today = todayKey();
   const doses = dosesOn(state, today);
   const meds = state.meds.filter((m) => !m.archived);

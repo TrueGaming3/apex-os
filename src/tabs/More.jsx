@@ -14,7 +14,7 @@ import { HealthImportCard } from '../components/HealthImport.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
 import { GameSettings } from '../components/Game.jsx';
 
-const PAGES = [
+export const PAGES = [
   ['insights', 'Insights', 'Trends, patterns, streak and XP', ChartLine, '#0A84FF'],
   ['game', 'Game mode', 'Levels, quests, bosses and what slacking costs', Gamepad2, '#FFD60A'],
   ['archive', 'Journal archive', 'Search everything you wrote', NotebookPen, '#FFD60A'],

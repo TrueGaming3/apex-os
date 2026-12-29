@@ -227,6 +227,11 @@ export function loadDemo(d) {
     d.goals.push({ id: 'demo-g2', title: 'Launch side project', horizon: 'month', kind: 'milestone', target: 0, unit: '', perTask: 1, manual: 0, milestones: [{ id: 'demo-m1', text: 'Write the plan', done: true }, { id: 'demo-m2', text: 'Build the first version', done: false }, { id: 'demo-m3', text: 'Share with 5 people', done: false }], archived: false, anchor: today, createdAt: tag.at });
   }
   if (!d.badHabits.some((b) => b.id === 'demo-b1')) d.badHabits.push({ id: 'demo-b1', name: 'Late-night scrolling', replacement: 'Read 5 pages in bed', icon: 'Smartphone', startedAt: new Date(Date.now() - 6.4 * 864e5).toISOString(), bestMs: 9 * 864e5, resets: [] });
+  // A routine with pinned steps, to try "Short on time" on.
+  if (!d.routines.some((r) => r.id === 'demo-rt1')) {
+    const st = (n, text, min, keep = false) => ({ id: `demo-rt1-${n}`, text, seconds: min * 60, keep });
+    d.routines.push({ id: 'demo-rt1', name: 'Out the door', icon: 'Timer', steps: [st(1, 'Shower', 8, true), st(2, 'Skincare', 3), st(3, 'Make breakfast', 10), st(4, 'Pack gym bag', 4, true), st(5, 'Tidy the kitchen', 6), st(6, 'Check today’s plan', 2)] });
+  }
   if (!d.favorites.some((f) => f.id === 'demo-fav1')) d.favorites.push({ id: 'demo-fav1', name: 'Protein shake', portion: '1 scoop + milk', kcal: 250, p: 40, c: 10, f: 5 });
   // A second, detailed gym so the gym editor has something to show: a pinned
   // location, a machine out of order, notes and per-machine weight settings.
@@ -490,6 +495,7 @@ export function removeDemo(d) {
   d.workouts = d.workouts.filter(notDemo);
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
+  d.routines = d.routines.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
   d.templates = (d.templates || []).filter(notDemo);
   const favByDemo = new Set(d.meta.demo?.favRecipes || []);

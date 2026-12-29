@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Plus, Star, Trash2 } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, ProgressBar, Sheet, Field, TextInput, TextArea, NumInput, Empty, confirmAsk, toast } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -21,6 +22,7 @@ export function BooksCard() {
   const { state, updateMasterState } = useStore();
   const [tab, setTab] = useState('reading');
   const [edit, setEdit] = useState(null);
+  useOpenItem('book', (id) => setEdit(state.books.find((x) => x.id === id) || null));
   const [log, setLog] = useState(null);
   const year = todayKey().slice(0, 4);
   const finished = state.books.filter((b) => b.status === 'done' && b.doneAt?.startsWith(year)).length;

@@ -32,6 +32,7 @@ import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 import { shareBackup } from './lib/backup.js';
 import { readLive } from './lib/live.js';
+import { SearchHost } from './components/Search.jsx';
 import { lookOf } from './lib/unlocks.js';
 
 function Orbs() {
@@ -240,6 +241,7 @@ function Shell() {
       {unlocked && <PlanRecipeHost />}
       {unlocked && <EaseHost />}
       {unlocked && <GuidedHost />}
+      {unlocked && <SearchHost />}
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
       {unlocked && <CalendarHost />}
