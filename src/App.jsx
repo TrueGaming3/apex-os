@@ -5,7 +5,8 @@ import { Dock } from './components/Dock.jsx';
 import { ToastHost, ConfirmHost, toast } from './components/ui.jsx';
 import { FloatingTimers, FlashHost } from './components/Timers.jsx';
 import { PinGate } from './components/PinGate.jsx';
-import { parseHealth, applyHealth, countNewWorkouts } from './lib/health.js';
+import { parseHealth, applyHealth, countNewWorkouts, takeAwait, HEALTH_AWAIT } from './lib/health.js';
+import { pasteHealth } from './lib/healthPaste.js';
 import { EffortHost } from './components/EffortPrompt.jsx';
 import { buildCSV } from './state/derive.js';
 import { download, todayKey } from './lib/util.js';
@@ -19,6 +20,7 @@ import { SavedWorkoutHost } from './tabs/train/SavedWorkouts.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
 import { loadLibrary } from './lib/recipes.js';
+import { loadBody } from './lib/body3d.js';
 import { TellHost } from './components/TellApex.jsx';
 import { AutopilotHost } from './components/Autopilot.jsx';
 import { CalendarHost } from './components/Calendar.jsx';
@@ -112,42 +114,18 @@ function useLaunchLinks() {
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
-      let since = 0;
-      try {
-        since = Number(sessionStorage.getItem('apex_await_health') || 0);
-      } catch {
-        /* ignore */
-      }
-      if (!since || Date.now() - since > 5 * 60 * 1000) return;
-      try {
-        sessionStorage.removeItem('apex_await_health');
-      } catch {
-        /* ignore */
-      }
+      if (!takeAwait(HEALTH_AWAIT)) return;
       toast('Back from Health. Paste the numbers it copied?', {
         sticky: true,
-        action: {
-          label: 'Paste',
-          onClick: async () => {
-            try {
-              const text = await navigator.clipboard.readText();
-              const parsed = parseHealth(text);
-              if (!parsed.has) {
-                toast('Nothing to paste: the clipboard didn’t have Health numbers.');
-                return;
-              }
-              const added = countNewWorkouts(stateRef.current, parsed.workouts);
-              updateMasterState((d) => applyHealth(d, parsed.values, parsed.date, parsed.workouts));
-              toast(added ? `✅ Synced from Apple Health, with ${added} workout${added > 1 ? 's' : ''}` : '✅ Synced from Apple Health');
-            } catch {
-              toast('Paste was blocked. Allow pasting when iPhone asks.');
-            }
-          },
-        },
+        action: { label: 'Paste', onClick: () => pasteHealth(() => stateRef.current, updateMasterState) },
       });
     };
+    const first = setTimeout(onVis, 800); // iPhone may have closed APEX meanwhile, so this can be a fresh start
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [updateMasterState]);
 }
 
@@ -177,7 +155,12 @@ function Shell() {
   // is cached for offline use.
   useEffect(() => {
     const t = setTimeout(() => loadLibrary().catch(() => {}), 1200);
-    return () => clearTimeout(t);
+    // The 3D body for the exercise figure, for the same reasons.
+    const b = setTimeout(() => loadBody().catch(() => {}), 2500);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(b);
+    };
   }, []);
   const hiddenAt = useRef(0);
   useLaunchLinks();

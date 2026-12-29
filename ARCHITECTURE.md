@@ -129,6 +129,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `healthInstallLink(state)` = `settings.shortcutLinks.health` if set, else the built-in `HEALTH_SHORTCUT_LINK`. `cleanShortcutLink(text)` extracts and normalizes an `https://www.icloud.com/shortcuts/<32 hex>` link. `installShortcut(link)` opens it.
 - Unsigned `.shortcut` files can't be imported on iOS, and signing needs a Mac signed into iCloud, so APEX can't generate the shortcut file itself.
 
+## Health sync paste (`lib/health.js`, `lib/healthPaste.js`)
+- `pasteHealth(getState, updateMasterState)` is the only paste path (sync message, Readiness, Settings). It reports missing fields (`missingFrom`) and why a paste was empty (`healthClipProblem`).
+- `setAwait(key)` / `takeAwait(key)` remember "a shortcut was just started" in localStorage for 15 minutes (`apex_await_health`, and Calendar's key), checked on start and on return.
+- The shortcut's text grows on the clipboard field by field, so it can end early; `parseHealth` accepts any subset, any key case, thousands separators, units and `h:mm:ss` sleep.
+
 ## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
 - One shortcut (APEX Health Sync) carries everything: `steps, weight, sleep, active_cal` plus `wmin, wmi, wkcal` (exercise minutes, walking+running miles and active energy summed over the last 1 day, because Shortcuts' filter has no hours option). `parseWorkouts` turns `wmin >= 10` into an item flagged `window: true`; `importWindow` (in `importWorkouts`) subtracts every workout that ended in the 24 hours before the sync, keeps at most one `healthWindow: true` workout per day (`healthId: window:<date>`, grown on re-sync, never shrunk), ignores under 10 minutes left over, skips while a workout is in progress, drops distance when the pace isn't believable (then the kind is `walk`), and stores no calories. `countNewWorkouts(state, list)` previews how many a paste adds, for toasts.
 - `parseWorkouts(text | URLSearchParams)` also still reads the older `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
@@ -208,3 +213,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `birthdayFromEvent(ev)` reads a name, day and optional age from an all-day event with a birthday word, a Google `type: 'BIRTHDAY'`, or a calendar named like "Birthdays". Parties, dinners, "call", "buy" and "My birthday" are skipped.
 - `importBirthdays(draft, events)` runs inside `storeEvents` (every Google sync and iPhone paste) and on the weekly 12-month scan. It only adds people or fills an empty `birthday`; it never changes a typed one. `calendar.bdaySeen["name|MM-DD"]` remembers every birthday seen so a deleted person isn't re-added. New people get `birthdayFrom: 'google' | 'apple' | 'demo'`. Sample events never change real people. Off when `calendar.birthdays === false` or People is switched off.
 - Script v5 answers `?birthdays=1` with birthday events for the next 367 days (cached 1 h). `birthdayScanDue` runs it once every 7 days after a sync (`calendar.bdayScanAt`), only for v5 scripts. Older scripts still get birthdays through the normal 45-day sync.
+
+## Graphics
+- **Exercise figure**: `lib/figure.js` holds the motion only (poses to joints, gait, `buildProps` for what is held or sat on). `lib/body3d.js` draws it: `loadBody()` fetches `assets/body.bin` once (App.jsx preloads it 2.5 s after launch so it is cached offline), `solve()` puts the mesh's 25 bones plus helper bones on the pose, and `drawFigure(canvas, {...})` renders a frame. One hidden WebGL canvas is shared by all figures because iOS limits how many can exist. No 3D library.
+- `components/Mannequin.jsx` owns the controls and animation (it draws to the canvas directly, without React renders). `FlatFigure` in the same file is the backup when WebGL2 or DecompressionStream is missing, and shows until the body has loaded.
+- New poses go in `data/poses.js` as before. A new prop needs a `shape` in `buildProps` (`plate` or `box`) to be solid in 3D; plain lines become rods.
+- **Muscle map**: `components/BodyMap.jsx` with shapes in `data/bodyArt.js`, grouped into the 19 muscles of `lib/muscles.js`. `recoveryColor` and `weekColor` are the scales.
+- **Game art**: `components/GameArt.jsx` has `RankEmblem`, `BossArt` (looked up by the boss names in `lib/game.js`; an unknown name gets the Warden), `BadgeMedal` (metal per badge id in `TIERS`), `Coin` and `Burst`.
+- **Licenses**: `body.bin` and `bodyArt.js` are CC BY-SA 4.0 and need the credit in Settings > About. Rebuild steps are in `scripts/body/README.md`.

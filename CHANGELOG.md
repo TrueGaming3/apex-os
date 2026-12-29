@@ -2,13 +2,43 @@
 
 Newest first. Dates are when the change was made.
 
-## 2026-12-28: Claude Haiku only
+## 2026-12-29: Claude Haiku only
 **Changed**
 - Every Claude feature now runs on Haiku 5.5. Recipe imports (links, screenshots, pasted text) and "write the full recipe" in Pantry always used Sonnet 5.5 before, whatever Settings said.
 - Settings › AI no longer has a model switch, since there is only one model. The cost notes in Kitchen and Pantry say Haiku.
 
 **Data (backward compatible)**
 - If Sonnet was picked on your phone or in an old backup, it switches to Haiku on its own. Nothing else changes.
+
+## 2026-12-29: New graphics
+**Changed**
+- **Exercise demos** show a real 3D human body doing the lift, with proper lighting, shadows, a gripping hand and solid bars, plates, dumbbells and benches. Working muscles light up orange (main) and blue (helpers) on the body itself. Drag to spin it any way, including up and down; the view buttons now glide. Every exercise uses it.
+- **Muscle maps** (Recovery, This week and "Muscles it works") are drawn from real anatomy, larger, with easier taps. Recovery colors run red, orange, yellow, green.
+- **Game mode**: all 8 weekly bosses have their own portrait, which cracks at half health and gets stamped when beaten. Each rank has its own emblem (stars, wings, laurels, then a crown). Badges are bronze, silver, gold or purple medals by how hard they are. New coin, light rays and confetti for level-ups, and a clearer stats chart.
+- Rings and progress bars across the app have more depth.
+- Lat pulldowns, rows and face pulls now show a bar between the hands.
+
+**Unchanged**
+- Saved data, XP, quests, recovery numbers and every setting. The demo data already shows the new art (a boss, badges, recovery), so it needed no change.
+- Phones that can't draw 3D get the old flat figure. The 3D body is one 277 KB download, saved for offline use after the first launch.
+
+## 2026-12-29: Health sync that doesn't lose your numbers
+**Fixed**
+- The Paste message could never show up after a sync, because iPhone often closes APEX while Shortcuts is open. APEX now remembers it for 15 minutes, even after a restart. Same fix for iPhone Calendar.
+- Steps written with a comma ("5,234") were saved as 5. Sleep written as a clock ("7:32:10") came in wrong.
+- A sleep value of 0 (no data) no longer counts as a night without sleep.
+
+**Added**
+- A Paste button next to Sync from Health on Readiness, and Sync now and Paste in Settings › Apple Health.
+- When a paste has no numbers, APEX says why (Health access is off, or the shortcut stopped early). When some are missing, it says which.
+- Settings › Apple Health › "Not working?" with the usual fixes.
+
+**Changed**
+- Setup steps: the shortcut now copies each number as soon as it reads it, so a missing one (no sleep, no weight) can't lose the rest. Shortcuts built the old way still work.
+- The morning automation tip now uses "App is opened" instead of a set time, since Health is locked while the iPhone is locked.
+
+**Data (backward compatible)**
+- No saved data changes. Demo data is unchanged: nothing new is stored.
 
 ## 2026-12-28: Bug fixes from the AI test round
 **Fixed: things that could lose your data**
