@@ -94,6 +94,7 @@ export function liftRanks(state) {
   const hit = cache.get(state);
   if (hit) return hit;
   const best = {};
+  const goldAt = {}; // the first day each lift reached Gold
   const bwOn = {};
   for (const w of finishedWorkouts(state)) {
     const bw = (bwOn[w.date] ??= latestWeight(state, w.date) || 180);
@@ -102,11 +103,13 @@ export function liftRanks(state) {
       if (!ex) continue;
       for (const s of it.sets || []) {
         const score = scoreSet(ex, s, bw, state.profile?.sex);
+        if (score >= LIFT_RANKS[3].at && (!goldAt[ex.id] || w.date < goldAt[ex.id])) goldAt[ex.id] = w.date;
         if (score && score > (best[ex.id]?.score || 0)) best[ex.id] = { ex, score, weight: Number(s.weight) || null, reps: Number(s.reps) || 0, date: w.date };
       }
     }
   }
   const list = Object.values(best).map((b) => build(b.ex, b, state)).filter(Boolean);
+  for (const r of list) r.goldAt = goldAt[r.exId] || null;
   list.sort((a, b) => b.main - a.main || (a.main ? MAIN_LIFTS.indexOf(a.exId) - MAIN_LIFTS.indexOf(b.exId) : b.score - a.score));
   cache.set(state, list);
   return list;

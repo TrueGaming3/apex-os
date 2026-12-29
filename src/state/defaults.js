@@ -122,6 +122,10 @@ export const gameDefaults = () => ({
   bosses: {},
   rewards: [],
   redeemed: [],
+  // Unlocks (lib/unlocks.js): the background look in use, and the badge or
+  // rank worn as a title ('' = your rank).
+  look: 'midnight',
+  title: '',
   seen: { level: 0, badges: {}, bosses: {} },
 });
 

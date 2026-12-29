@@ -174,6 +174,13 @@ export function loadDemo(d) {
     d.game.bosses[lastWk] = { name: 'Sugar Wraith', lore: 'Haunts the snack drawer after 9 PM.', parts: [{ key: 'workouts', target: 3 }, { key: 'quests', target: 10 }] };
     tag.game.boss = lastWk;
   }
+  // A background and a title you'd have unlocked by now, only if you haven't
+  // picked your own.
+  if (d.game.look === 'midnight' && !d.game.title) {
+    d.game.look = 'violet';
+    d.game.title = 'w10';
+    tag.game.unlocks = true;
+  }
   const rewards = [
     ['demo-rw-1', 'Cheat meal', 300],
     ['demo-rw-2', 'Movie night', 200],
@@ -492,6 +499,10 @@ export function removeDemo(d) {
     if (tg) {
       for (const k of tg.quests || []) delete d.game.quests[k];
       if (tg.boss) delete d.game.bosses[tg.boss];
+      if (tg.unlocks) {
+        if (d.game.look === 'violet') d.game.look = 'midnight';
+        if (d.game.title === 'w10') d.game.title = '';
+      }
       if ('startedAt' in tg) d.game.startedAt = tg.startedAt;
     }
     d.game.rewards = (d.game.rewards || []).filter(notDemo);

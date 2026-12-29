@@ -32,14 +32,18 @@ import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 import { shareBackup } from './lib/backup.js';
 import { readLive } from './lib/live.js';
+import { lookOf } from './lib/unlocks.js';
 
 function Orbs() {
+  // The colors are a look you unlock in Game mode (lib/unlocks.js).
+  const { state } = useStore();
+  const { a, b } = lookOf(state);
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" style={{ transform: 'translateZ(0)' }} aria-hidden>
-      <div className="ambient-orb" style={{ top: '-55vmax', left: '-55vmax', background: 'radial-gradient(circle at center, rgba(10,132,255,0.14) 0%, rgba(10,132,255,0.05) 35%, rgba(10,132,255,0) 62%)' }} aria-hidden />
+      <div className="ambient-orb" style={{ top: '-55vmax', left: '-55vmax', background: `radial-gradient(circle at center, rgba(${a},0.14) 0%, rgba(${a},0.05) 35%, rgba(${a},0) 62%)` }} aria-hidden />
       <div
         className="ambient-orb"
-        style={{ bottom: '-60vmax', right: '-60vmax', animationDuration: '34s', animationDirection: 'alternate-reverse', background: 'radial-gradient(circle at center, rgba(48,209,88,0.10) 0%, rgba(48,209,88,0.04) 35%, rgba(48,209,88,0) 62%)' }}
+        style={{ bottom: '-60vmax', right: '-60vmax', animationDuration: '34s', animationDirection: 'alternate-reverse', background: `radial-gradient(circle at center, rgba(${b},0.10) 0%, rgba(${b},0.04) 35%, rgba(${b},0) 62%)` }}
         aria-hidden
       />
     </div>
@@ -235,7 +239,7 @@ function Shell() {
       {unlocked && <RecipeHost />}
       {unlocked && <PlanRecipeHost />}
       {unlocked && <EaseHost />}
-        {unlocked && <GuidedHost />}
+      {unlocked && <GuidedHost />}
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
       {unlocked && <CalendarHost />}
