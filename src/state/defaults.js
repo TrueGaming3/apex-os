@@ -213,6 +213,7 @@ export const defaultState = () => {
     staples: [],
     basics: null, // things you always have (salt, butter, oil); null = the starter list in lib/pantry.js DEFAULT_BASICS
     mealPlan: {},
+    weekMenus: [], // saved weeks of meals: { id, name, weekday, meals: [{ day 0-6, recipeId, servings }], createdAt } (WeekMenus.jsx)
     gyms: [home],
     activeGymId: home.id,
     workouts: [],
