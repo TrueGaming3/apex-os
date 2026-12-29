@@ -16,6 +16,8 @@ import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, MUSCLE_GROUPS, getExercise, allExercises, isAvailable } from '../../data/exercises.js';
 import { detectPRs, muscleRecovery, workoutScore, weeklyEffective, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
 import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym, moveExercise } from '../../lib/workout.js';
+import { easeOn } from '../../lib/ease.js';
+import { EaseBanner, EaseButton } from '../../components/Ease.jsx';
 import { addDays, dateKey, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
 
 export function WorkoutScreen() {
@@ -42,9 +44,11 @@ export function WorkoutScreen() {
         <ActiveWorkout />
       ) : (
         <>
+          <EaseBanner />
           <FavoriteStarts />
           <BuilderCard />
           <SavedWorkoutsCard />
+          <EaseButton />
           <button type="button" onClick={openCardioLog} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
             <Footprints size={15} className="shrink-0 text-vital" aria-hidden />
             <span className="truncate">Log run or ride</span>
@@ -190,6 +194,8 @@ function BuilderCard() {
   const [detail, setDetail] = useState(null);
   const auto = nextSplitDay(state, s.split);
   const activeDay = day || auto;
+  // "Not feeling 100%": same weights, 2 sets each, 4 exercises at most.
+  const eased = !!easeOn(state);
 
   const set = (patch) =>
     updateMasterState((d) => {
@@ -197,7 +203,7 @@ function BuilderCard() {
     });
 
   const build = () => {
-    const p = generateWorkout(state, { split: s.split, day: pickMuscles ? 'custom' : activeDay, goal: s.trainingGoal, minutes: s.sessionMinutes, express: s.expressMode, filter, muscles: pickMuscles ? muscles : null });
+    const p = generateWorkout(state, { split: s.split, day: pickMuscles ? 'custom' : activeDay, goal: s.trainingGoal, minutes: s.sessionMinutes, express: s.expressMode, filter, muscles: pickMuscles ? muscles : null, easy: eased });
     if (pickMuscles) p.title = `Custom: ${muscles.map((m) => MUSCLES[m].label).join(', ')}`;
     if (cardio && !s.expressMode) {
       const g = effectiveGym(state, filter);
@@ -211,7 +217,7 @@ function BuilderCard() {
   useEffect(() => {
     if (!pickMuscles || muscles.length) build();
     else setPlan(null);
-  }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio, eased]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = () => {
     if (!plan?.items.length) return;

@@ -14,6 +14,7 @@
 import { activeHabits, dayTotals, e1rm, finishedWorkouts, focusMinutesOn, habitsDone, isActiveDay, levelInfo, dayXP, allActivityKeys, targets, tasksOn } from '../state/derive.js';
 import { getExercise } from '../data/exercises.js';
 import { gameDefaults } from '../state/defaults.js';
+import { easeOn, easedInWeek } from './ease.js';
 import { addDays, clamp, daysBetween, sum, todayKey, weekStartKey } from './util.js';
 
 export const GAME_EVENT = 'apex-open-game';
@@ -244,8 +245,12 @@ const available = (state) => Object.keys(QUESTS).filter((id) => QUESTS[id].on(st
 // Three quests for a day, chosen from what happened before it: a body quest
 // (train, or recover after back-to-back training), one for your weakest stat
 // this week, and one more for variety.
+const HARD_QUESTS = ['train', 'recover', 'cardio', 'steps', 'habits', 'calories', 'protein', 'top3', 'tasks', 'focus', 'routine'];
+
 export function pickQuests(state, key, ctx = {}, salt = '') {
-  const pool = available(state);
+  // On an easy day, only quests that don't ask for effort.
+  const easy = easeOn(state, key);
+  const pool = available(state).filter((id) => !easy || !HARD_QUESTS.includes(id));
   if (!pool.length) return [];
   const rnd = seeded(`${key}:${salt}`);
   const out = [];
@@ -255,7 +260,8 @@ export function pickQuests(state, key, ctx = {}, salt = '') {
   };
   const y = addDays(key, -1);
   const lifted = (k) => (state.workouts || []).some((w) => w.endedAt && w.date === k && !isCardio(w));
-  if (pool.includes('train')) take(lifted(y) ? ['recover', 'cardio'] : ['train']);
+  if (easy) take(['water', 'sleep', 'checkin', 'meals', 'journal']);
+  else if (pool.includes('train')) take(lifted(y) ? ['recover', 'cardio'] : ['train']);
   else take(['steps', 'cardio']);
   const recent = ctx.recent || {};
   const weakest = [...STATS].sort((a, b) => (recent[a.key] || 0) - (recent[b.key] || 0)).map((s) => s.key);
@@ -385,6 +391,7 @@ function run(original, today) {
     const isToday = k === today;
     const fed = Object.fromEntries(STATS.map((s) => [s.key, 0]));
     const day = state.days[k];
+    const eased = easeOn(state, k); // "Not feeling 100%": nothing is taken away today
 
     // --- base XP (the XP APEX has always given), mapped to stats ---
     const dx = dayXP(state, k);
@@ -493,6 +500,7 @@ function run(original, today) {
       if (!isToday && quests.length) {
         const missed = quests.length - doneQ.length;
         if (clear) hp = Math.min(100, hp + 15);
+        else if (missed && eased) log(k, 'ease', 'Easy day: no HP lost.');
         else if (missed) {
           hp -= missed * c.hpMiss;
           log(k, 'hp', `Missed ${missed} quest${missed > 1 ? 's' : ''}: −${missed * c.hpMiss} HP`);
@@ -522,7 +530,7 @@ function run(original, today) {
         shields++;
         log(k, 'shield', `${streakN}-day streak: earned a Streak Shield.`);
       }
-    } else if (!isToday) {
+    } else if (!isToday && !eased) {
       idle++;
       if (streakN > 0) {
         if (live && shields > 0) {
@@ -562,13 +570,20 @@ function run(original, today) {
           log(k, 'boss', `Beat ${b.name}: +${XP.boss} XP, +${COINS.boss} coins.`);
         } else if (k === end && !isToday) {
           b.escaped = true;
-          const stolen = Math.floor(coins * c.steal);
-          coins -= stolen;
-          hp = Math.max(c.ko ? 0 : 1, hp - 20);
-          log(k, 'boss-lost', `${b.name} escaped and stole ${stolen} coins. −20 HP.`);
+          if (easedInWeek(state, wk)) {
+            log(k, 'ease', `${b.name} left without taking anything. You were easing off.`);
+          } else {
+            const stolen = Math.floor(coins * c.steal);
+            coins -= stolen;
+            hp = Math.max(c.ko ? 0 : 1, hp - 20);
+            log(k, 'boss-lost', `${b.name} escaped and stole ${stolen} coins. −20 HP.`);
+          }
         }
       }
     }
+
+    // Easy days don't count toward rust: every stat's clock stops.
+    if (eased) for (const s of STATS) if (lastFed[s.key] && lastFed[s.key] < k) lastFed[s.key] = addDays(lastFed[s.key], 1);
 
     // --- rust (only on finished days) ---
     if (live && !isToday) {
@@ -747,7 +762,7 @@ export const rewardId = () => 'rw-' + Math.random().toString(36).slice(2, 9);
 // What the evening nudge says, or null.
 export function nudge(state, now = new Date()) {
   if (!gameOn(state) || state.game.nudge === false) return null;
-  if (now.getHours() < 18) return null;
+  if (now.getHours() < 18 || easeOn(state)) return null;
   const sim = simulate(state);
   const left = sim.quests.filter((q) => !q.done);
   if (!left.length) return null;

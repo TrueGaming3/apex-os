@@ -184,6 +184,7 @@ export const defaultState = () => {
       expressMode: false,
       warmups: true,
       askSetFeel: true,
+      home: { order: [], hidden: [] }, // Arrange Home (tabs/HomeLayout.jsx); empty = the built-in layout
       workoutView: 'one', // workout in progress: 'one' exercise at a time or the full 'list'
       mobility: false,
       autoGym: false,
@@ -213,6 +214,7 @@ export const defaultState = () => {
     staples: [],
     basics: null, // things you always have (salt, butter, oil); null = the starter list in lib/pantry.js DEFAULT_BASICS
     mealPlan: {},
+    easeOff: [], // "Not feeling 100%" stretches: { id, reason: sick|sore|busy, from, to } (lib/ease.js)
     weekMenus: [], // saved weeks of meals: { id, name, weekday, meals: [{ day 0-6, recipeId, servings }], createdAt } (WeekMenus.jsx)
     gyms: [home],
     activeGymId: home.id,
