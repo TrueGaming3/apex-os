@@ -173,24 +173,26 @@ export function ActiveWorkout() {
                 {linkedAbove ? ' (go straight into this)' : ''}
               </p>
             )}
-            {single && (
-              <div className="relative -mx-2 -mt-2 mb-1 rounded-[18px] bg-black/20">
-                <div className="pointer-events-none [&>div>div.mt-2]:hidden" aria-hidden>
-                  <Mannequin key={ex.id} ex={ex} height={150} />
+            <div className={cx('flex gap-2', single ? 'items-center' : 'items-start')}>
+              {single && (
+                <div className="relative -ml-1 w-[124px] shrink-0 rounded-[18px] bg-black/25">
+                  <div className="pointer-events-none [&>div>div.mt-2]:hidden" aria-hidden>
+                    <Mannequin key={ex.id} ex={ex} height={320} />
+                  </div>
+                  <button type="button" onClick={() => setDetail(ex)} aria-label={`How to do ${ex.name}`} className="absolute inset-0 rounded-[18px]" />
                 </div>
-                <button type="button" onClick={() => setDetail(ex)} aria-label={`How to do ${ex.name}`} className="absolute inset-0 flex items-end justify-end rounded-[18px] p-2">
-                  <span className="rounded-full bg-black/50 px-2.5 py-1 text-cap font-semibold text-label2">How to</span>
+              )}
+              <div className={cx('min-w-0 flex-1', !single && 'flex items-start gap-2')}>
+                <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] w-full min-w-0 flex-1 text-left">
+                  <span className="block text-headline">{ex.name}</span>
+                  <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
+                  {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
                 </button>
+                <div className={cx('flex shrink-0 gap-2', single && 'mt-1.5')}>
+                  <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
+                  <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
+                </div>
               </div>
-            )}
-            <div className="flex items-start gap-2">
-              <button type="button" onClick={() => setDetail(ex)} className="min-h-[44px] min-w-0 flex-1 text-left">
-                <span className="block text-headline">{ex.name}</span>
-                <span className="block text-cap text-label2">{ex.primary.map((m) => MUSCLES[m]?.label).join(', ')}</span>
-                {machineFor(ex, gym)?.note && <span className="block text-cap text-signal">{machineFor(ex, gym).note}</span>}
-              </button>
-              <IconBtn icon={ArrowLeftRight} label={`Swap ${ex.name}`} onClick={() => setMenu({ item, view: 'swap' })} />
-              <IconBtn icon={MoreHorizontal} label={`More options for ${ex.name}`} onClick={() => setMenu({ item, view: 'menu' })} />
             </div>
 
             <div className="mt-2 rounded-2xl bg-pill px-3 py-2">

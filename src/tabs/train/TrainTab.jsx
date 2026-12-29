@@ -27,13 +27,17 @@ export function WorkoutScreen() {
     autoPickGym(state, updateMasterState);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const gymButton = (
+    <button type="button" onClick={() => setGymOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
+      <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
+      <span className="truncate">{gym.name}</span>
+      <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
+    </button>
+  );
+
   return (
     <div className="space-y-4">
-      <button type="button" onClick={() => setGymOpen(true)} className="flex min-h-[44px] w-full items-center gap-2 rounded-full bg-pill px-4 text-foot font-semibold active:scale-[0.98]">
-        <Building2 size={15} className="shrink-0 text-signal" aria-hidden />
-        <span className="truncate">{gym.name}</span>
-        <ChevronDown size={15} className="ml-auto shrink-0 text-label2" aria-hidden />
-      </button>
+      {!state.activeWorkout && gymButton}
       {state.activeWorkout ? (
         <ActiveWorkout />
       ) : (
@@ -48,6 +52,7 @@ export function WorkoutScreen() {
           </button>
         </>
       )}
+      {state.activeWorkout && gymButton}
       <LibraryCard />
       <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} />
     </div>
