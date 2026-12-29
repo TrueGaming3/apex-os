@@ -11,7 +11,7 @@ import { addDays, avg, daysBetween, lastNDays, parseKey, sum, timeNow, todayKey,
 import { nextDate } from './recur.js';
 import { makeTask, loadMinutes } from './tasks.js';
 import { addIngredientsToGrocery, groceryKey, guessAisle, isOut } from './kitchen.js';
-import { basicsOf, findInPantry, makePantryItem, missingStaples, restock, usablePantry, isStaple, isStapleItem } from './pantry.js';
+import { basicsOf, findInPantry, makePantryItem, missingStaples, restock, shopSkipShared, usablePantry, isStaple, isStapleItem } from './pantry.js';
 import { dosesOn, refill, upcomingDates, nextYearly, sleepDebt, bedtimePlan, upkeepStatus, SLOTS } from './life.js';
 import { findRecipe, isLibraryId, myRecipes } from './recipes.js';
 import { nudge as gameNudge } from './game.js';
@@ -121,6 +121,7 @@ const AUTO = {
       }
       if (!missed) continue;
       const old = t.date;
+      t.due = t.due || old; // the schedule keeps counting from here
       t.date = today;
       out.push({ text: `“${t.title}” had ${missed + 1} missed repeats. Kept just one, due today`, undo: [['taskDate', t.id, old, t.rolled ?? null]] });
     }
@@ -128,10 +129,17 @@ const AUTO = {
   },
 
   rollover(d, { today }) {
-    const moved = d.tasks.filter((t) => !t.done && t.date && t.date < today);
+    const stale = (t) => t.expires && t.expires < today; // a gift task after the birthday
+    const moved = d.tasks.filter((t) => !t.done && t.date && t.date < today && !stale(t));
     if (!moved.length) return [];
-    const undo = moved.map((t) => ['taskDate', t.id, t.date, t.rolled ?? null]);
+    const undo = moved.map((t) => ['taskDate', t.id, t.date, t.rolled ?? null, t.time || null]);
     for (const t of moved) {
+      if (t.repeat) t.due = t.due || t.date;
+      // A 2 PM appointment from another day isn't at 2 PM today.
+      if (t.time) {
+        t.missedTime = t.time;
+        t.time = null;
+      }
       t.date = today;
       t.rolled = (t.rolled || 0) + 1;
     }
@@ -164,7 +172,9 @@ const AUTO = {
     const pantry = usablePantry(d.pantry || []);
     // Your basics (salt, butter, oil...) are assumed to be at home, unless you
     // also track one as always in stock, which restocks it separately.
-    const skip = (ing) => !!findInPantry(pantry, ing.item) || (isStaple(ing, basicsOf(d)) && !isStapleItem(d.staples || [], ing.item));
+    const skip = shopSkipShared(pantry, basicsOf(d), (ing) => isStaple(ing, basicsOf(d)) && !isStapleItem(d.staples || [], ing.item));
+    // Meals already shopped for have first claim on what's in the pantry.
+    for (let i = 0; i < 7; i++) for (const { e, r } of planned(d, addDays(today, i))) if (e.shopped && !isOut(r)) for (const ing of r.ingredients || []) if (!ing.have) skip(ing, ing.qty == null ? null : (ing.qty * (e.servings || 1)) / (r.servings || 1));
     const out = [];
     for (let i = 0; i < 7; i++) {
       const k = addDays(today, i);
@@ -272,7 +282,7 @@ const AUTO = {
       if (d.autopilot.once[k]) continue;
       d.autopilot.once[k] = today;
       const date = n.days > 4 ? addDays(n.date, -4) : today;
-      const t = makeTask({ title: `Get something for ${p.name}’s birthday`, date, minutes: 20, source: 'autopilot' });
+      const t = makeTask({ title: `Get something for ${p.name}’s birthday`, date, minutes: 20, source: 'autopilot', expires: n.date });
       d.tasks.push(t);
       out.push({ text: `${p.name}’s birthday is in ${n.days} days. Added a gift task`, undo: [['remove', 'tasks', t.id], ['once', k]] });
     }
@@ -395,6 +405,8 @@ export function undoEntry(d, entry) {
       const t = d.tasks.find((x) => x.id === a);
       if (t && !t.done) {
         t.date = b;
+        if (e) t.time = e;
+        delete t.missedTime;
         if (c == null) delete t.rolled;
         else t.rolled = c;
       }

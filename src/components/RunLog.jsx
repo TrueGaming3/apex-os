@@ -11,7 +11,7 @@ import { Button, Sheet, NumInput, Chip, Field, TextInput, DateInput, Select, toa
 import { haptic } from './gestures.jsx';
 import { RouteMap } from './Strava.jsx';
 import { CARDIO_KINDS, WORKOUT_SHORTCUT_NAME, parseHealth, applyHealth, countNewWorkouts, absorbWatchDay } from '../lib/health.js';
-import { cardioSessions, fitnessData, fmtDuration, fmtPace, makeRunWorkout, newRunRecords, parseClock, solveRun, RUN_IDS } from '../lib/fitness.js';
+import { cardioSessions, fitnessData, fmtDuration, fmtPace, makeRunWorkout, newRunRecords, cardioItem, isMixed, removeCardio, parseClock, solveRun, RUN_IDS } from '../lib/fitness.js';
 import { EFFORT_WORDS, DETAIL } from '../lib/muscles.js';
 import { muscleRecovery } from '../state/derive.js';
 import { getExercise } from '../data/exercises.js';
@@ -93,14 +93,16 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      const it = editing.exercises?.[0];
-      const set = it?.sets?.[0] || {};
+      const it = cardioItem(editing);
+      const done = (it?.sets || []).filter((s) => s.done);
+      const total = (k) => done.reduce((a, s) => a + (Number(s[k]) || 0), 0) || null;
+      const set = { ...(done[0] || {}), minutes: total('minutes'), distance: total('distance'), kcal: total('kcal') };
       setF({
         ...blank(it?.exId || startKind),
         miles: set.distance || null,
         time: set.minutes ? fmtDuration(set.minutes) : '',
         hr: editing.avgHr || set.hr || null,
-        kcal: editing.kcal || set.kcal || null,
+        kcal: (isMixed(editing) ? null : editing.kcal) || set.kcal || null,
         when: 'pick',
         pick: localInput(new Date(editing.endedAt)),
         effort: editing.effort ?? null,
@@ -164,6 +166,14 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
         const i = d.workouts.findIndex((w) => w.id === editing.id);
         if (i < 0) return;
         const old = d.workouts[i];
+        if (isMixed(old)) {
+          // Lifts and cardio in one workout: change only the cardio part.
+          const it = cardioItem(old);
+          const set = { ...(it.sets.find((s) => s.done) || it.sets[0]), ...fresh.exercises[0].sets[0] };
+          saved = { ...old, avgHr: hr ?? old.avgHr ?? null, effort: f.effort, shoeId: fresh.shoeId, notes: fresh.notes, exercises: old.exercises.map((x) => (x === it ? { ...x, exId: f.kind, sets: [set] } : x)) };
+          d.workouts[i] = saved;
+          return;
+        }
         // Keep the id and any plan link; a fixed Watch entry becomes yours, so syncs leave it alone.
         saved = { ...old, ...fresh, id: old.id, planSession: old.planSession || null, title: old.planSession ? old.title : fresh.title, source: 'manual', healthId: old.healthId || null, healthWindow: false, kindGuessed: false };
         d.workouts[i] = saved;
@@ -180,8 +190,8 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
 
   const remove = async () => {
     if (!editing) return;
-    if (!(await confirmAsk({ title: 'Delete this session?', message: 'It comes out of your history, miles and records.', confirm: 'Delete', danger: true }))) return;
-    updateMasterState((d) => void (d.workouts = d.workouts.filter((w) => w.id !== editing.id)));
+    if (!(await confirmAsk({ title: 'Delete this session?', message: isMixed(editing) ? 'Only the cardio part is removed. Your lifts from that workout stay.' : 'It comes out of your history, miles and records.', confirm: 'Delete', danger: true }))) return;
+    updateMasterState((d) => removeCardio(d, editing.id));
     toast('Deleted.');
     onClose();
   };
@@ -250,10 +260,11 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
         )}
 
         <div className={cx('grid gap-2', showDistance ? 'grid-cols-2' : 'grid-cols-1')}>
-          <Field label="Time" hint="28:45 or 1:02:30">
+          <Field label="Time" hint="Type 2845 for 28:45">
             <TextInput
               value={f.lastTyped === 'pace' && minutes ? fmtDuration(minutes) : f.time}
               onChange={(e) => setF((x) => ({ ...x, time: e.target.value, lastTyped: 'time' }))}
+              onBlur={() => typedMin && setF((x) => ({ ...x, time: fmtDuration(typedMin) }))}
               placeholder="30:00"
               inputMode="decimal"
               aria-label="Time, minutes and seconds"
@@ -265,6 +276,7 @@ export function RunLogSheet({ open, onClose, editId = null, kind: startKind = 'o
               <TextInput
                 value={f.lastTyped === 'time' && pace && solved.miles ? fmtPace(pace) : f.pace}
                 onChange={(e) => setF((x) => ({ ...x, pace: e.target.value, lastTyped: 'pace' }))}
+                onBlur={() => typedPace && setF((x) => ({ ...x, pace: fmtPace(typedPace) }))}
                 placeholder="10:00"
                 inputMode="decimal"
                 aria-label="Pace, minutes and seconds per mile"

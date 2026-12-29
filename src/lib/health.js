@@ -24,10 +24,12 @@ function toNumber(raw, whole = false) {
   return Number.isFinite(x) ? x : undefined;
 }
 
-// Sleep can come as hours, minutes, seconds or a clock like "7:32:10" (hours).
+// Sleep can come as hours, minutes, seconds or a clock like "7:32:10", or "7 hr 30 min".
 function sleepHours(raw) {
   const clock = String(raw ?? '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (clock) return Number(clock[1]) + Number(clock[2]) / 60 + Number(clock[3] || 0) / 3600;
+  const words = String(raw ?? '').match(/(\d{1,2})\s*h[a-z]*\.?\s*(\d{1,2})\s*m/i);
+  if (words) return Number(words[1]) + Number(words[2]) / 60;
   const x = toNumber(raw);
   if (x === undefined) return undefined;
   if (x > 1440) return x / 3600; // seconds from Shortcuts -> hours
@@ -78,19 +80,23 @@ export function parseHealth(input) {
     }
   }
   params = lowerKeys(params);
-  const n = (k, whole) => toNumber(params.get(k), whole);
+  const n = (k, whole) => {
+    const x = toNumber(params.get(k), whole);
+    return x >= 0 ? x : undefined;
+  };
   const values = {};
   const steps = n('steps', true);
   const stepsY = n('steps_y', true) ?? n('stepsyesterday', true);
   const weight = n('weight');
   const sleep = sleepHours(params.get('sleep'));
   const activeCal = n('active_cal', true) ?? n('activecal', true) ?? n('active', true);
-  if (steps !== undefined) values.steps = Math.round(steps);
-  if (stepsY !== undefined) values.stepsYesterday = Math.round(stepsY);
+  if (steps !== undefined && steps <= 200000) values.steps = Math.round(steps);
+  if (stepsY !== undefined && stepsY <= 200000) values.stepsYesterday = Math.round(stepsY);
   if (weight !== undefined && weight > 0) values.weight = Math.round(weight * 10) / 10;
-  if (sleep > 0) values.sleep = Math.round(sleep * 10) / 10; // 0 means nothing recorded, not a night without sleep
+  if (sleep > 0 && sleep <= 24) values.sleep = Math.round(sleep * 10) / 10; // 0 means nothing recorded, not a night without sleep
   if (activeCal !== undefined) values.activeCal = Math.round(activeCal);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayKey();
+  const asked = params.get('date') || '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= todayKey() && !Number.isNaN(new Date(`${asked}T12:00:00`).getTime()) ? asked : todayKey();
   const workouts = parseWorkouts(input instanceof URLSearchParams ? input : String(input || ''));
   return { values, workouts, date, autosave: params.get('autosave') === '1', has: Object.keys(values).length > 0 || workouts.length > 0 };
 }

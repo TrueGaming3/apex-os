@@ -270,7 +270,7 @@ function RoutineRunner({ routine, onClose }) {
   const now = useNow(!!routine && !finished && pausedLeft == null, 250);
 
   useEffect(() => {
-    if (!routine) return;
+    if (!routine) return setEndsAt(null);
     setIdx(0);
     setFinished(false);
     setPausedLeft(null);
@@ -280,7 +280,7 @@ function RoutineRunner({ routine, onClose }) {
 
   if (!routine) return <Sheet open={false} onClose={onClose} title="" />;
   const step = routine.steps[idx];
-  const left = pausedLeft != null ? pausedLeft : endsAt ? (endsAt - now) / 1000 : 0;
+  const left = pausedLeft != null ? pausedLeft : endsAt ? (endsAt - now) / 1000 : step?.seconds || 60;
 
   const goTo = (i) => {
     if (i >= routine.steps.length) {
@@ -296,7 +296,7 @@ function RoutineRunner({ routine, onClose }) {
     setEndsAt(Date.now() + (routine.steps[Math.max(0, i)].seconds || 60) * 1000);
   };
 
-  if (!finished && step && left <= 0 && alerted.current !== idx && pausedLeft == null) {
+  if (!finished && step && endsAt && left <= 0 && alerted.current !== idx && pausedLeft == null) {
     alerted.current = idx;
     setTimeout(() => {
       if (idx < routine.steps.length - 1) alertDone('#BF5AF2');

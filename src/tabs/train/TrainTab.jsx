@@ -12,7 +12,7 @@ import { openCardioLog } from '../../components/EffortPrompt.jsx';
 import { GymSheet, autoPickGym } from './GymSheet.jsx';
 import { LibrarySheet, ExerciseSheet } from './Library.jsx';
 import { MUSCLES, MUSCLE_GROUPS, getExercise, allExercises, isAvailable } from '../../data/exercises.js';
-import { muscleRecovery, workoutScore, weeklyEffective, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
+import { detectPRs, muscleRecovery, workoutScore, weeklyEffective, strengthScores, weeklySetsByGroup, finishedWorkouts, workoutVolume } from '../../state/derive.js';
 import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym } from '../../lib/workout.js';
 import { addDays, dateKey, fmt, fmtDay, parseKey, relDay, todayKey, uid } from '../../lib/util.js';
 
@@ -600,7 +600,23 @@ function WorkoutDetail({ workout, onClose }) {
   const save = () => {
     updateMasterState((d) => {
       const i = d.workouts.findIndex((x) => x.id === draft.id);
-      if (i >= 0) d.workouts[i] = { ...draft, volume: workoutVolume(draft) };
+      if (i < 0) return;
+      // Records are worked out again against what came before this workout, so a fixed typo doesn't keep its PRs.
+      const before = { ...d, workouts: d.workouts.filter((x) => x.endedAt && x.endedAt < draft.endedAt) };
+      const old = d.workouts[i];
+      const key = (s) => `${s.weight}|${s.reps}|${s.type}`;
+      const was = new Map((old.exercises || []).flatMap((it) => it.sets.map((s) => [s.id, key(s)])));
+      let changed = false;
+      const exercises = draft.exercises.map((it) => ({
+        ...it,
+        sets: it.sets.map((s) => {
+          if (was.get(s.id) === key(s)) return s;
+          changed = true;
+          return { ...s, prs: s.done && s.type !== 'warmup' && getExercise(it.exId, d.customExercises)?.mode !== 'cardio' ? detectPRs(before, it.exId, s, draft.id) : [] };
+        }),
+      }));
+      const prCount = changed ? exercises.reduce((a, it) => a + new Set(it.sets.flatMap((s) => s.prs || [])).size, 0) : draft.prCount;
+      d.workouts[i] = { ...draft, exercises, prCount, volume: workoutVolume(draft) };
     });
     toast('Workout updated');
     onClose();

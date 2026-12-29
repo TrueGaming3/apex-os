@@ -54,8 +54,11 @@ export function fmtPace(minPerMile) {
 // Reads a time typed the way people say it: "28:45", "1:02:30", "30" or
 // "30.5" (minutes). Returns minutes, or null when it can't.
 export function parseClock(text) {
-  const t = String(text ?? '').trim().replace(/[^\d:.,]/g, '').replace(',', '.');
+  let t = String(text ?? '').trim().replace(/[^\d:.,]/g, '').replace(/,/g, '.');
   if (!t) return null;
+  // The iPhone number pad has no colon, so 2845 and 28.45 both mean 28:45.
+  if (/^\d{3,6}$/.test(t)) t = `${t.slice(0, -4) ? `${t.slice(0, -4)}:` : ''}${t.slice(-4, -2)}:${t.slice(-2)}`;
+  else if (/^\d+\.\d{2}(\.\d{2})?$/.test(t)) t = t.replace(/\./g, ':');
   if (!t.includes(':')) {
     const n = Number(t);
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -65,6 +68,18 @@ export function parseClock(text) {
   const [h, m, s] = parts.length === 3 ? parts : [0, ...parts];
   const min = h * 60 + m + s / 60;
   return min > 0 ? min : null;
+}
+
+// A workout can hold lifts and a cardio finisher. Editing or deleting "the run"
+// must only touch its cardio part.
+export const cardioItem = (w) => (w?.exercises || []).find((it) => getExercise(it.exId)?.mode === 'cardio') || w?.exercises?.[0] || null;
+export const isMixed = (w) => (w?.exercises || []).length > 1;
+export function removeCardio(d, id) {
+  const w = d.workouts.find((x) => x.id === id);
+  if (w && isMixed(w)) {
+    const it = cardioItem(w);
+    w.exercises = w.exercises.filter((x) => x !== it);
+  } else d.workouts = d.workouts.filter((x) => x.id !== id);
 }
 
 // Any two of distance, time and pace give the third. Pace is minutes per mile.

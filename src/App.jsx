@@ -28,6 +28,7 @@ import { GameHost } from './components/Game.jsx';
 import { MenuHost } from './components/gestures.jsx';
 import { useEdgeSwipeBack, usePullToRefresh } from './components/AppGestures.jsx';
 import { shareBackup } from './lib/backup.js';
+import { readLive } from './lib/live.js';
 
 function Orbs() {
   return (
@@ -127,9 +128,24 @@ function useLaunchLinks() {
   }, [updateMasterState]);
 }
 
+function useToday() {
+  const [today, setToday] = useState(todayKey());
+  useEffect(() => {
+    const check = () => setToday(todayKey());
+    const id = setInterval(check, 5000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  return today;
+}
+
 function Shell() {
   const { state } = useStore();
   const { nav, go, rest, timers } = useUI();
+  useToday(); // redraws everything at midnight, so taps never land on yesterday
   const mods = state.settings.enabledModules;
   const pinOn = state.settings.pinEnabled && /^\d{4}$/.test(state.settings.pin || '');
   const [unlocked, setUnlocked] = useState(!pinOn);
@@ -142,6 +158,10 @@ function Shell() {
   }, []);
   const hiddenAt = useRef(0);
   useLaunchLinks();
+  // A voice-coach run was going when iPhone closed APEX: go straight back to it.
+  useEffect(() => {
+    if (readLive('run')) go('train', 'run');
+  }, [go]);
 
   // Re-lock after 5 minutes in the background.
   useEffect(() => {

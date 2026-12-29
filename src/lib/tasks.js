@@ -16,7 +16,7 @@ export function toggleTask(draft, id) {
   if (t.done) {
     const today = todayKey();
     // Undated and overdue tasks count on the day you finish them.
-    const due = t.date || today;
+    const due = t.due || t.date || today;
     if (!t.date || t.date < today) {
       t.wasDate = t.date;
       t.date = today;
@@ -26,16 +26,24 @@ export function toggleTask(draft, id) {
       let guard = 0;
       while (next && next <= today && guard++ < 400) next = nextDate(t.repeat, next);
       if (next) {
-        const n = makeTask({ title: t.title, date: next, time: t.time || null, minutes: t.minutes || null, goalId: t.goalId || null, repeat: t.repeat, area: t.area || '', steps: (t.steps || []).map((s) => ({ ...s, id: uid(), done: false })) });
+        const n = makeTask({ title: t.title, date: next, time: t.time || t.missedTime || null, minutes: t.minutes || null, goalId: t.goalId || null, repeat: t.repeat, area: t.area || '', steps: (t.steps || []).map((s) => ({ ...s, id: uid(), done: false })) });
         draft.tasks.push(n);
         t.nextId = n.id;
       }
     }
     if (t.goalId && t.milestoneId) {
       const ms = draft.goals.find((g) => g.id === t.goalId)?.milestones?.find((m) => m.id === t.milestoneId);
-      if (ms) ms.done = true;
+      if (ms && !ms.done) {
+        ms.done = true;
+        t.didMilestone = true;
+      }
     }
   } else {
+    if (t.didMilestone) {
+      const ms = draft.goals.find((g) => g.id === t.goalId)?.milestones?.find((m) => m.id === t.milestoneId);
+      if (ms) ms.done = false;
+      delete t.didMilestone;
+    }
     if (t.wasDate !== undefined) {
       t.date = t.wasDate;
       delete t.wasDate;

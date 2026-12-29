@@ -78,6 +78,8 @@ const QS = [
   ['next', 'What’s the one thing for next week?'],
 ];
 
+const reviewDrafts = {};
+
 export function ReviewCard() {
   const { state, updateMasterState } = useStore();
   const today = todayKey();
@@ -86,7 +88,9 @@ export function ReviewCard() {
   const ws = weekStartKey(dow <= 1 ? addDays(today, -7) : today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)).filter((k) => k <= today);
   const saved = state.reviews[ws] || {};
-  const [f, setF] = useState(saved);
+  // Kept while APEX is open, so switching screens doesn't lose half an answer.
+  const [f, setLocal] = useState(reviewDrafts[ws] || saved);
+  const setF = (v) => setLocal((reviewDrafts[ws] = v));
   const stats = useMemo(() => {
     const tasks = state.tasks.filter((t) => t.done && t.date >= ws && t.date <= addDays(ws, 6)).length;
     const hs = days.map((k) => habitsDone(state, k)).filter((x) => x.total);
@@ -109,6 +113,7 @@ export function ReviewCard() {
     updateMasterState((d) => {
       d.reviews[ws] = { ...f, at: new Date().toISOString() };
     });
+    delete reviewDrafts[ws];
     toast('Weekly review saved');
   };
   const past = Object.entries(state.reviews).filter(([k]) => k !== ws).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 8);
@@ -126,7 +131,10 @@ export function ReviewCard() {
       {(loose.length > 0 || state.inbox.length > 0) && (
         <div className="mt-3 space-y-2">
           {loose.length > 0 && (
-            <Button full icon={ArrowRight} onClick={() => { updateMasterState((d) => { d.tasks.forEach((t) => { if (!t.done && t.date && t.date < today) t.date = today; }); }); toast(`Moved ${loose.length} to today`); }}>
+            <Button full icon={ArrowRight} onClick={() => { updateMasterState((d) => { d.tasks.forEach((t) => { if (!t.done && t.date && t.date < today) {
+          if (t.repeat) t.due = t.due || t.date;
+          t.date = today;
+        } }); }); toast(`Moved ${loose.length} to today`); }}>
               Move {loose.length} unfinished to today
             </Button>
           )}

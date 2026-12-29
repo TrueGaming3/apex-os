@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './net.js';
 // Direct browser calls to the Claude API with the user's own key (stored only on
 // this device). Raw HTTP per the spec, no SDK bundle.
 const API = 'https://api.anthropic.com/v1/messages';
@@ -67,9 +68,10 @@ export async function askClaude({ apiKey, model, system, content, schema, tools,
     }
     let res;
     try {
-      res = await fetch(API, { method: 'POST', headers, body: JSON.stringify(body), signal });
+      res = await fetchWithTimeout(API, { timeout: 150000, method: 'POST', headers, body: JSON.stringify(body), signal });
     } catch (e) {
       if (e?.name === 'AbortError') throw new ClaudeError('Stopped.', 'aborted');
+    if (e?.name === 'TimeoutError') throw new ClaudeError(e.message, 'network');
       throw new ClaudeError('No connection. Check your internet and try again.', 'network');
     }
     return res;
@@ -278,9 +280,10 @@ async function postRaw(apiKey, body, beta, signal) {
   };
   if (beta.length) headers['anthropic-beta'] = beta.join(',');
   try {
-    return await fetch(API, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    return await fetchWithTimeout(API, { timeout: 150000, method: 'POST', headers, body: JSON.stringify(body), signal });
   } catch (e) {
     if (e?.name === 'AbortError') throw new ClaudeError('Stopped.', 'aborted');
+    if (e?.name === 'TimeoutError') throw new ClaudeError(e.message, 'network');
     throw new ClaudeError('No connection. Check your internet and try again.', 'network');
   }
 }

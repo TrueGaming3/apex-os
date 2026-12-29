@@ -1,6 +1,7 @@
 // Pantry: what's in the kitchen, where it's kept, when to use it, and which
 // recipes it covers. Product details come from Open Food Facts (free, open
 // data, no key); only the barcode number is sent.
+import { fetchWithTimeout } from './net.js';
 import { addDays, daysBetween, todayKey, uid } from './util.js';
 import { convert, guessAisle, groceryKey } from './kitchen.js';
 import { pieceOf } from './portions.js';
@@ -175,6 +176,28 @@ export const isStaple = (ing, basics = DEFAULT_BASICS) => !!ing.have || isBasic(
 // What to leave off a shopping trip: basics, and anything already in the
 // pantry. When the pantry has some but not enough (1 lb of salmon, recipe
 // needs 2), returns { qty } so only the rest goes on the list.
+// For several recipes at once: pantry food used by one recipe is gone for the
+// next, so 2 lb of chicken isn't counted for two dinners. isHome decides which
+// basics are assumed to be at home.
+export function shopSkipShared(pantry, basics, isHome = (ing) => isStaple(ing, basics)) {
+  const left = (pantry || []).map((p) => ({ ...p }));
+  return (ing, need) => {
+    if (isHome(ing)) return true;
+    const p = findInPantry(left, ing.item);
+    if (!p) return false;
+    if (need == null || p.qty == null) return true;
+    const have = convertFor(p, p.qty, p.unit || '', ing.unit || '');
+    if (have == null) return true;
+    if (have >= need * 0.95) {
+      p.qty = have ? Math.max(0, p.qty * (1 - need / have)) : 0;
+      return true;
+    }
+    p.qty = 0;
+    if (have <= 0) return false;
+    return { qty: ing.unit ? need - have : Math.ceil(need - have - 0.05) };
+  };
+}
+
 export const shopSkip = (pantry, basics) => (ing, need) => {
   if (isStaple(ing, basics)) return true;
   const p = findInPantry(pantry, ing.item);
@@ -216,7 +239,7 @@ const OFF_FIELDS = 'code,product_name,generic_name,brands,quantity,product_quant
 async function offLookup(clean, signal) {
   let res;
   try {
-    res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=${OFF_FIELDS}`, { signal });
+    res = await fetchWithTimeout(`https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=${OFF_FIELDS}`, { signal });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     throw new Error('No connection. You can still add the item by typing its name.');
@@ -260,7 +283,7 @@ export async function lookupBarcode(code, { signal, usdaKey = '' } = {}) {
 const sameCode = (a, b) => String(a).replace(/\D/g, '').replace(/^0+/, '') === String(b).replace(/\D/g, '').replace(/^0+/, '');
 
 async function usdaSearch(query, key, signal) {
-  return fetch('https://api.nal.usda.gov/fdc/v1/foods/search', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ query, dataType: ['Branded'], pageSize: 10 }), signal });
+  return fetchWithTimeout('https://api.nal.usda.gov/fdc/v1/foods/search', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ query, dataType: ['Branded'], pageSize: 10 }), signal });
 }
 
 export async function testUsda(key) {
