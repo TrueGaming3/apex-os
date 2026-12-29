@@ -39,7 +39,7 @@ const GUIDES = [
     when: 'Once, about 10 minutes, then 2 taps a day',
     steps: [
       <>A Shortcut reads steps, sleep, weight and active calories from Health and copies them. Back in APEX, tap <T>Paste</T> on the message at the top.</>,
-      <>Run it from Train › Body › Readiness, <T>Sync from Health</T>. You can also add a daily Shortcuts automation that runs it each morning.</>,
+      <>Run it from Train › Body › Readiness, <T>Sync from Health</T>. You can also add a Shortcuts automation that runs it when you open an app you use every morning. A set time often fails, because Health is locked while your iPhone is locked.</>,
     ],
     open: ['health', 'Open the Health setup steps'],
   },

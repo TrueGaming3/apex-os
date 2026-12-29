@@ -10,6 +10,57 @@ import { getExercise } from '../data/exercises.js';
 // the part not already logged into one "Watch workout" per day (importWorkouts).
 export const SHORTCUT_NAME = 'APEX Health Sync';
 
+// A number as Shortcuts may write it: "8123", "8,123 count", "1.234,5", "82,5 kg".
+// whole: steps and calories, where "5,234" and "5.234" are thousands.
+function toNumber(raw, whole = false) {
+  const m = String(raw ?? '').replace(/[\s\u00a0\u202f](?=\d{3}(?!\d))/g, '').match(/-?\d[\d.,]*/);
+  if (!m) return undefined;
+  let s = m[0].replace(/[.,]+$/, '');
+  const dec = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  const mixed = s.includes('.') && s.includes(',');
+  if (!mixed && (whole ? /^-?\d{1,3}([.,]\d{3})+$/ : /^-?\d{1,3}([.,]\d{3}){2,}$/).test(s)) s = s.replace(/[.,]/g, '');
+  else if (dec >= 0) s = `${s.slice(0, dec).replace(/[.,]/g, '')}.${s.slice(dec + 1)}`;
+  const x = Number(s);
+  return Number.isFinite(x) ? x : undefined;
+}
+
+// Sleep can come as hours, minutes, seconds or a clock like "7:32:10" (hours).
+function sleepHours(raw) {
+  const clock = String(raw ?? '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (clock) return Number(clock[1]) + Number(clock[2]) / 60 + Number(clock[3] || 0) / 3600;
+  const x = toNumber(raw);
+  if (x === undefined) return undefined;
+  if (x > 1440) return x / 3600; // seconds from Shortcuts -> hours
+  return x > 24 ? x / 60 : x; // minutes -> hours
+}
+
+// Field names in any case ("Steps=" typed by hand works too).
+const lowerKeys = (params) => {
+  const out = new URLSearchParams();
+  for (const [k, v] of params) out.append(k.trim().toLowerCase(), v);
+  return out;
+};
+
+const FIELDS = [
+  ['steps', 'steps', 'steps'],
+  ['sleep', 'sleep', 'sleep'],
+  ['weight', 'weight', 'weight'],
+  ['active_cal', 'activeCal', 'active calories'],
+];
+
+// The numbers the shortcut tried to send but that came through empty.
+export function missingFrom(text, values) {
+  return FIELDS.filter(([k, v]) => new RegExp(`(?:^|[?&;\\n])\\s*${k}=`, 'i').test(String(text)) && values[v] == null).map((f) => f[2]);
+}
+
+// Why a paste had no Health numbers, in words that say what to do next.
+export function healthClipProblem(text) {
+  const s = String(text || '').trim();
+  if (/(?:^|[?&;\n])\s*(steps|sleep|weight|active_cal)=/i.test(s))
+    return 'The shortcut ran, but Health gave it nothing. On your iPhone open Settings › Privacy & Security › Health › Shortcuts and turn everything on, then sync again.';
+  return 'No Health numbers were copied, so the shortcut stopped early. In APEX, Settings › Apple Health › “Not working?” shows how to fix it.';
+}
+
 export function parseHealth(input) {
   let params;
   if (input instanceof URLSearchParams) params = input;
@@ -26,26 +77,18 @@ export function parseHealth(input) {
       params = new URLSearchParams(text.replace(/^.*\?/, '').replace(/[;\n]/g, '&'));
     }
   }
-  const n = (k) => {
-    const v = params.get(k);
-    if (v == null || v === '') return undefined;
-    const x = Number(String(v).replace(',', '.').replace(/[^\d.-]/g, ''));
-    return Number.isFinite(x) ? x : undefined;
-  };
+  params = lowerKeys(params);
+  const n = (k, whole) => toNumber(params.get(k), whole);
   const values = {};
-  const steps = n('steps');
-  const stepsY = n('steps_y') ?? n('stepsYesterday');
+  const steps = n('steps', true);
+  const stepsY = n('steps_y', true) ?? n('stepsyesterday', true);
   const weight = n('weight');
-  let sleep = n('sleep');
-  const activeCal = n('active_cal') ?? n('activeCal') ?? n('active');
+  const sleep = sleepHours(params.get('sleep'));
+  const activeCal = n('active_cal', true) ?? n('activecal', true) ?? n('active', true);
   if (steps !== undefined) values.steps = Math.round(steps);
   if (stepsY !== undefined) values.stepsYesterday = Math.round(stepsY);
   if (weight !== undefined && weight > 0) values.weight = Math.round(weight * 10) / 10;
-  if (sleep !== undefined) {
-    if (sleep > 1440) sleep = sleep / 3600; // seconds from Shortcuts -> hours
-    else if (sleep > 24) sleep = sleep / 60; // minutes -> hours
-    values.sleep = Math.round(sleep * 10) / 10;
-  }
+  if (sleep > 0) values.sleep = Math.round(sleep * 10) / 10; // 0 means nothing recorded, not a night without sleep
   if (activeCal !== undefined) values.activeCal = Math.round(activeCal);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayKey();
   const workouts = parseWorkouts(input instanceof URLSearchParams ? input : String(input || ''));
@@ -81,12 +124,30 @@ export function applyHealth(draft, values, key = todayKey(), workouts = []) {
   return draft;
 }
 
-export function runHealthShortcut() {
+// "A shortcut was just started from APEX." Kept in localStorage, because iPhone
+// often closes a Home Screen app while Shortcuts is on top and sessionStorage
+// is gone when it reopens. takeAwait answers once, within 15 minutes.
+export const HEALTH_AWAIT = 'apex_await_health';
+export function setAwait(key) {
   try {
-    sessionStorage.setItem('apex_await_health', String(Date.now()));
+    localStorage.setItem(key, String(Date.now()));
   } catch {
     /* ignore */
   }
+}
+export function takeAwait(key, now = Date.now()) {
+  try {
+    const at = Number(localStorage.getItem(key) || 0);
+    if (!at) return false;
+    localStorage.removeItem(key);
+    return now - at < 15 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
+export function runHealthShortcut() {
+  setAwait(HEALTH_AWAIT);
   window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
 }
 
@@ -167,19 +228,18 @@ export function guessKind(type, minutes, miles) {
   return 'outdoor-run';
 }
 
-const num = (v) => {
-  if (v == null || v === '') return null;
-  const x = Number(String(v).replace(',', '.').replace(/[^\d.-]/g, ''));
-  return Number.isFinite(x) && x >= 0 ? x : null;
+const num = (v, whole) => {
+  const x = toNumber(v, whole);
+  return x >= 0 ? x : null;
 };
 
 function oneWorkout(fields) {
-  let minutes = num(fields.min ?? fields.minutes ?? fields.duration);
+  let minutes = num(fields.min ?? fields.minutes ?? fields.duration, true);
   if (minutes != null && minutes > 600) minutes = minutes / 60; // seconds from Shortcuts
   let miles = num(fields.mi ?? fields.miles ?? fields.distance);
   const km = num(fields.km);
   if (miles == null && km != null) miles = km * 0.6214;
-  const kcal = num(fields.kcal ?? fields.cal ?? fields.energy);
+  const kcal = num(fields.kcal ?? fields.cal ?? fields.energy, true);
   if (!minutes && !miles) return null;
   if (!minutes) minutes = Math.round(miles * 10);
   const endRaw = fields.end || fields.date;
@@ -216,7 +276,7 @@ export function parseWorkouts(input) {
   // The single Health shortcut: last day of exercise minutes/distance/energy.
   // Filtered properly (what's already logged, under 10 min) in importWorkouts.
   const q = params || new URLSearchParams(text.replace(/^[^?]*\?/, '').replace(/[;\n]/g, '&'));
-  const wmin = num(q.get('wmin'));
+  const wmin = num(q.get('wmin'), true);
   if (wmin != null && (wmin > 600 ? wmin / 60 : wmin) >= WINDOW_MIN_MINUTES) {
     const w = oneWorkout({ type: q.get('wtype') || '', min: q.get('wmin'), mi: q.get('wmi'), kcal: q.get('wkcal') });
     if (w) out.push({ ...w, window: true, guessed: true });

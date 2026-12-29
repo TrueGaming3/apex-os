@@ -125,6 +125,11 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `healthInstallLink(state)` = `settings.shortcutLinks.health` if set, else the built-in `HEALTH_SHORTCUT_LINK`. `cleanShortcutLink(text)` extracts and normalizes an `https://www.icloud.com/shortcuts/<32 hex>` link. `installShortcut(link)` opens it.
 - Unsigned `.shortcut` files can't be imported on iOS, and signing needs a Mac signed into iCloud, so APEX can't generate the shortcut file itself.
 
+## Health sync paste (`lib/health.js`, `lib/healthPaste.js`)
+- `pasteHealth(getState, updateMasterState)` is the only paste path (sync message, Readiness, Settings). It reports missing fields (`missingFrom`) and why a paste was empty (`healthClipProblem`).
+- `setAwait(key)` / `takeAwait(key)` remember "a shortcut was just started" in localStorage for 15 minutes (`apex_await_health`, and Calendar's key), checked on start and on return.
+- The shortcut's text grows on the clipboard field by field, so it can end early; `parseHealth` accepts any subset, any key case, thousands separators, units and `h:mm:ss` sleep.
+
 ## Apple Watch workouts (`lib/health.js`, `components/EffortPrompt.jsx`)
 - One shortcut (APEX Health Sync) carries everything: `steps, weight, sleep, active_cal` plus `wmin, wmi, wkcal` (exercise minutes, walking+running miles and active energy summed over the last 1 day, because Shortcuts' filter has no hours option). `parseWorkouts` turns `wmin >= 10` into an item flagged `window: true`; `importWindow` (in `importWorkouts`) subtracts every workout that ended in the 24 hours before the sync, keeps at most one `healthWindow: true` workout per day (`healthId: window:<date>`, grown on re-sync, never shrunk), ignores under 10 minutes left over, skips while a workout is in progress, drops distance when the pace isn't believable (then the kind is `walk`), and stores no calories. `countNewWorkouts(state, list)` previews how many a paste adds, for toasts.
 - `parseWorkouts(text | URLSearchParams)` also still reads the older `APEX-WORKOUT:` lines and `workout=Type|min|mi|kcal|end` params; `parseHealth` returns them as `parsed.workouts` and `applyHealth(draft, values, date, workouts)` imports them.
