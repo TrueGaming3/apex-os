@@ -17,6 +17,7 @@ import More from './tabs/More.jsx';
 import { Screen } from './tabs/Screens.jsx';
 import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { SavedWorkoutHost } from './tabs/train/SavedWorkouts.jsx';
+import { GuidedHost } from './components/Guided.jsx';
 import { EaseHost } from './components/Ease.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
@@ -234,6 +235,7 @@ function Shell() {
       {unlocked && <RecipeHost />}
       {unlocked && <PlanRecipeHost />}
       {unlocked && <EaseHost />}
+        {unlocked && <GuidedHost />}
       {unlocked && <TellHost />}
       {unlocked && <AutopilotHost />}
       {unlocked && <CalendarHost />}

@@ -14,6 +14,10 @@ import { activeGym, buildItem, estimateCalories, lastSummary, machineFor, moveEx
 import { fmt, fmtClock, uid, vibrate } from '../../lib/util.js';
 import { unlockAudio } from '../../lib/sound.js';
 import { templateFrom } from '../../lib/saved.js';
+import { rankUp } from '../../lib/ranks.js';
+import { secText, speak } from '../../lib/voice.js';
+import { WarmupNudge, startMobility, stretchFor } from '../../components/Mobility.jsx';
+import { VoiceToggle } from './TrainTab.jsx';
 
 const TYPES = ['working', 'warmup', 'drop', 'failure'];
 const TYPE_LABEL = { warmup: 'W', drop: 'D', failure: 'F' };
@@ -80,12 +84,17 @@ export function ActiveWorkout() {
     const prs = prsFor(state, item.exId, { ...set, ...filled }, w.id);
     patchSet(item.uid, set.id, { ...filled, done: true, prs, doneAt: new Date().toISOString() });
     vibrate(15);
-    if (prs.length) toast(`🏆 New PR on ${ex?.name}: ${prs[0].toLowerCase()}`);
+    const up = rankUp(state, item.exId, { ...set, ...filled });
+    if (up) toast(`🏅 ${ex.name} is now ${up.name} rank!${prs.length ? ' New PR, too.' : ''}`, { duration: 4500 });
+    else if (prs.length) toast(`🏆 New PR on ${ex?.name}: ${prs[0].toLowerCase()}`);
     // In a superset, rest only after the last exercise of the pair.
     const i = w.exercises.findIndex((x) => x.uid === item.uid);
     const next = w.exercises[i + 1];
     const inSuperset = item.group && next && next.group === item.group;
-    if (!inSuperset) startRest(set.type === 'warmup' ? 60 : item.rest || 90);
+    const restFor = set.type === 'warmup' ? 60 : item.rest || 90;
+    const last = !w.exercises.some((it) => it.sets.some((s) => !s.done && s.id !== set.id));
+    if (!inSuperset && !(last && state.settings.liftVoice)) startRest(restFor);
+    if (state.settings.liftVoice) speak(last ? 'That was the last set. Great work.' : inSuperset ? `Straight into ${getExercise(next.exId, state.customExercises)?.name}.` : `Rest ${secText(restFor)}.`);
   };
 
   const addSet = (item) =>
@@ -137,6 +146,8 @@ export function ActiveWorkout() {
           <div className="h-full rounded-full bg-vital transition-[width] duration-500" style={{ width: `${totalSets ? (doneSets / totalSets) * 100 : 0}%` }} />
         </div>
       </Card>
+
+      <WarmupNudge workout={w} />
 
       {single && (
         <div className="flex items-center gap-1.5">
@@ -319,6 +330,9 @@ export function ActiveWorkout() {
               })
             }
           />
+        </div>
+        <div className="mt-2">
+          <VoiceToggle />
         </div>
       </Sheet>
 
@@ -661,7 +675,7 @@ function FinishSheet({ open, onClose }) {
       d.activeWorkout = null;
     });
     stopRest();
-    toast(`${sc.score >= 78 ? '🔥' : '💪'} ${sc.label}! Score ${sc.score}. +${50 + prs.length * 20 + bonus} XP${prs.length ? ` with ${prs.length} PR${prs.length > 1 ? 's' : ''}` : ''}`);
+    toast(`${sc.score >= 78 ? '🔥' : '💪'} ${sc.label}! Score ${sc.score}. +${50 + prs.length * 20 + bonus} XP${prs.length ? ` with ${prs.length} PR${prs.length > 1 ? 's' : ''}` : ''}`, trimmed.exercises.length > 1 ? { duration: 6500, action: { label: 'Stretch', onClick: () => startMobility(stretchFor(w.splitDay)) } } : {});
     onClose();
     go('train', 'workout');
   };

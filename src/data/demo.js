@@ -7,6 +7,7 @@ import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 import { makePantryItem } from '../lib/pantry.js';
+import { catchUp, makeProgram, programSessions } from '../lib/programs.js';
 import * as CAL from '../lib/calendar.js';
 const { storeEvents } = CAL;
 
@@ -252,6 +253,7 @@ export function loadDemo(d) {
   if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   addAgendaDemo(d, today, tag);
   addPlanningDemo(d, today, tag);
+  addTrainingDemo(d, today, tag);
   // What the demo wrote on each day, so removing it later keeps your own logs.
   tag.base = Object.fromEntries(tag.days.map((k) => [k, { ...structuredClone(d.days[k]), food: [] }]));
   d.meta.demo = tag;
@@ -407,6 +409,63 @@ function addPlanningDemo(d, today, tag) {
     });
 }
 
+// The rest of the top 25: five months of lighter days further back (so the year
+// of moods, the lifetime habit counts and the learned calorie target have
+// something to show), a push/pull/legs program the demo workouts count toward
+// with one day that slipped by, stretch sessions, and today's soreness.
+function addTrainingDemo(d, today, tag) {
+  for (let i = 14; i <= 150; i++) {
+    const k = addDays(today, -i);
+    if (d.days[k] && dayHasOwn(d.days[k])) continue;
+    // A few days with nothing on them, the way real months look.
+    if (i > 40 && i % 11 === 0) continue;
+    const swing = Math.sin(i / 9) * 0.9;
+    const day = { ...emptyDay(), ...(d.days[k] || {}), demo: true, mood: Math.max(1, Math.min(5, Math.round(3.5 + swing + r(-0.9, 0.9)))) };
+    day.energy = Math.max(1, Math.min(5, day.mood + pick([-1, 0, 0, 1])));
+    if (Math.random() > 0.25) day.habits = { 'h-caffeine': true };
+    if (i <= 36) {
+      day.weight = Math.round((182.4 + (i - 13) * 0.08 + r(-0.5, 0.5)) * 10) / 10;
+      day.food = [
+        ['Eggs, oats and berries', 620, 38, 62, 22, '8:00'],
+        ['Chicken burrito bowl', 820, 58, 84, 25, '12:30'],
+        ['Protein shake and a banana', 360, 42, 38, 5, '16:00'],
+        ['Steak, rice and greens', ri(740, 960), 60, 70, 34, '19:00'],
+      ].map(([name, kcal, p, c, f, time], j) => ({ id: `demo-f-${k}-${j}`, name, kcal, p, c, f, qty: 1, time, grade: null, source: 'demo', portion: '1 serving' }));
+    }
+    d.days[k] = day;
+    tag.days.push(k);
+  }
+  const f = d.fitness;
+  const at = (k, t) => new Date(`${k}T${t}:00`).toISOString();
+  f.sessions = f.sessions || [];
+  [['Leg day warm-up', 'warmup', 5, 2, '17:20'], ['After legs', 'stretch', 6, 2, '18:35'], ['Morning wake-up', 'stretch', 5, 1, '07:10'], ['Tabata', 'interval', 4, 4, '12:10']].forEach(([name, kind, minutes, ago, t], j) => {
+    const k = addDays(today, -ago);
+    f.sessions.push({ id: `demo-ses-${j}`, date: k, at: at(k, t), kind, name, minutes });
+  });
+  f.planned = f.planned || [];
+  f.planned.push({ id: 'demo-plan-1', date: addDays(today, 6), title: 'Hotel gym 30', templateId: 'demo-tpl-hotel' });
+  if (!f.program) {
+    f.program = { ...makeProgram('ppl', [0, 1, 2, 3, 4, 5], weekStartKey(addDays(today, -13))), key: 'demo-program', demo: true };
+    const open = programSessions(d);
+    d.workouts
+      .filter((w) => String(w.id).startsWith('demo-w-'))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .forEach((w) => {
+        const s = open.find((x) => !x.used && x.splitDay === w.splitDay);
+        if (!s) return;
+        s.used = true;
+        w.programKey = 'demo-program';
+        w.programSession = s.id;
+      });
+    catchUp(d, today);
+    const next = programSessions(d).filter((s) => !s.done);
+    if (next[0]) f.program.moved[next[0].id] = addDays(today, -1);
+    if (next[1]) f.program.moved[next[1].id] = today;
+  }
+  const day = d.days[today];
+  if (day?.demo) day.sore = { quads: 2, hamstrings: 1, chest: 0, back: 0, shoulders: 0, biceps: 0, triceps: 0, core: 0, glutes: 1, calves: 0 };
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) {
@@ -445,6 +504,8 @@ export function removeDemo(d) {
   if (d.fitness) {
     for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
     if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
+    if (d.fitness.program?.demo) d.fitness.program = null;
+    for (const k of ['sessions', 'planned']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
   }
   // Kitchen: only what the demo added. Recipes you saved yourself stay saved.
   const savedByDemo = new Set(d.meta.demo?.savedLibrary || []);

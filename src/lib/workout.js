@@ -3,6 +3,7 @@
 import { MUSCLES, allExercises, getExercise, isAvailable } from '../data/exercises.js';
 import { exerciseHistory, finishedWorkouts, recovery, latestWeight } from '../state/derive.js';
 import { clamp, dateKey, uid } from './util.js';
+import { adjustForSoreness } from './soreness.js';
 import { EQUIPMENT_BY_ID, KB_STANDARD } from '../data/gyms.js';
 
 export const GOALS = {
@@ -266,7 +267,8 @@ export function buildItem(state, ex, { goal, gym, warmup = false, sets: forceSet
     for (let i = 0; i < n; i++) sets.push({ id: uid(), type: 'working', weight: t.weight, reps: t.reps ?? null, seconds: t.seconds ?? null, done: false, target: { weight: t.weight, reps: t.reps, seconds: t.seconds } });
   }
   const restPref = state.exPrefs?.[ex.id]?.restSec;
-  return { uid: uid(), exId: ex.id, sets, rest: restPref || (ex.compound ? g.rest : Math.min(g.rest, 90)), note: t.note, group: null };
+  const item = { uid: uid(), exId: ex.id, sets, rest: restPref || (ex.compound ? g.rest : Math.min(g.rest, 90)), note: t.note, group: null };
+  return adjustForSoreness(state, item, ex, (w) => roundLoad(w, ex, gym));
 }
 
 // ---------- generator ----------

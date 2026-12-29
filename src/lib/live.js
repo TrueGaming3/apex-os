@@ -1,9 +1,9 @@
-// Things in progress right now (a voice-coach run, cook mode, kitchen timers).
+// Things in progress right now (a voice-coach run, a guided stretch or interval session, cook mode, kitchen timers).
 // iPhone can close a web app in the background at any moment, so these are
 // written down as they change and picked up on the next open. They are not part
 // of your saved data and expire by themselves.
 const KEY = (name) => `apex_live_${name}`;
-const NAMES = ['run', 'cook', 'timers'];
+const NAMES = ['run', 'cook', 'timers', 'guided'];
 
 export function saveLive(name, value) {
   try {

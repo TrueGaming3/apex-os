@@ -144,6 +144,7 @@ export const emptyDay = () => ({
   meds: {},
   skips: {},
   prompts: {},
+  sore: {}, // how sore each muscle is that day: { chest: 1-3 } (lib/soreness.js)
 });
 
 export const defaultState = () => {
@@ -184,6 +185,11 @@ export const defaultState = () => {
       expressMode: false,
       warmups: true,
       askSetFeel: true,
+      liftVoice: false, // voice coach while lifting: says when rest is over and what's next
+      guidedVoice: true, // voice in stretch, warm-up and interval sessions
+      interval: null, // the interval timer's last own settings { work, rest, rounds, warm, exId }
+      learnedFrom: null, // date the learned calorie target was switched on, null = off (derive.js learnedBurn)
+      weather: null, // { name, lat, lon } for the forecast, null = off (lib/weather.js)
       home: { order: [], hidden: [] }, // Arrange Home (tabs/HomeLayout.jsx); empty = the built-in layout
       workoutView: 'one', // workout in progress: 'one' exercise at a time or the full 'list'
       mobility: false,
@@ -259,7 +265,12 @@ export const defaultState = () => {
     // photos: [{ id, date, pose }] (the images live in IndexedDB as "photo:<id>");
     // liftGoals: [{ id, exId, weight, reps, start, createdAt, doneAt }];
     // runPlan: { goal, start, days, done: { sessionId: workoutId } } or null;
-    // shoes: [{ id, name, startMiles, limit, default, retired, added }].
-    fitness: { weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [] },
+    // shoes: [{ id, name, startMiles, limit, default, retired, added }];
+    // program: the lifting program being followed (lib/programs.js) or null;
+    // planned: one-off planned workouts (lib/schedule.js);
+    // sessions: finished stretch, warm-up and interval sessions
+    // [{ id, date, at, kind: stretch|warmup|interval, name, minutes }].
+    // runPlan and program can also hold moved: { sessionId: date } and skipped.
+    fitness: { weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [], program: null, planned: [], sessions: [] },
   };
 };

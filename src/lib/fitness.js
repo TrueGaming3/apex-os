@@ -23,7 +23,7 @@ export const MEASURES = [
   { key: 'bodyFat', label: 'Body fat', unit: '%', down: true },
 ];
 
-export const fitnessData = (state) => ({ weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [], ...(state.fitness || {}) });
+export const fitnessData = (state) => ({ weeklyGoal: 4, mileGoal: 10, measurements: [], photos: [], liftGoals: [], runPlan: null, shoes: [], program: null, planned: [], sessions: [], ...(state.fitness || {}) });
 
 // ---------- runs ----------
 
@@ -402,8 +402,9 @@ export function planSessions(plan) {
     for (let n = 1; n <= g.perWeek; n++) {
       const s = session(plan.goal, wk, n, g.weeks);
       const dow = days[n - 1] ?? Math.min(6, (n - 1) * 2);
-      s.date = addDays(plan.start, (wk - 1) * 7 + dow);
+      s.date = plan.moved?.[s.id] || addDays(plan.start, (wk - 1) * 7 + dow); // moved: from the training calendar
       s.done = plan.done?.[s.id] || null;
+      s.skipped = !s.done && !!plan.skipped?.[s.id];
       out.push(s);
     }
   }
@@ -414,11 +415,11 @@ export function planStatus(plan) {
   const all = planSessions(plan);
   if (!all.length) return null;
   const today = todayKey();
-  const next = all.find((s) => !s.done);
+  const next = all.find((s) => !s.done && !s.skipped);
   const doneN = all.filter((s) => s.done).length;
   const week = clamp(Math.floor(daysBetween(plan.start, today) / 7) + 1, 1, RUN_GOALS[plan.goal].weeks);
   const thisWeek = all.filter((s) => s.week === week);
-  return { all, next, doneN, total: all.length, week, weeks: RUN_GOALS[plan.goal].weeks, thisWeek, today: all.find((s) => s.date === today && !s.done) || null, finished: !next };
+  return { all, next, doneN, total: all.length, week, weeks: RUN_GOALS[plan.goal].weeks, thisWeek, today: all.find((s) => s.date === today && !s.done && !s.skipped) || null, finished: !next };
 }
 
 export const STEP_LABEL = { warm: 'Warm up: brisk walk', run: 'Run', walk: 'Walk', cool: 'Cool down: walk', easy: 'Easy run', fast: 'Fast', jog: 'Easy jog', tempo: 'Tempo: comfortably hard', race: 'Race pace' };

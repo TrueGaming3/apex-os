@@ -105,6 +105,19 @@ export const relDay = (k) => {
   return fmtDay(k, { short: true });
 };
 
+const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// A day the way you'd say it mid-sentence, forward or back: "today",
+// "tomorrow", "Friday" (next six days), "Jan 4".
+export const dayWord = (k) => {
+  const ahead = daysBetween(todayKey(), k);
+  if (ahead === 0) return 'today';
+  if (ahead === 1) return 'tomorrow';
+  if (ahead === -1) return 'yesterday';
+  if (ahead > 1 && ahead < 7) return DOW_LONG[parseKey(k).getDay()];
+  return fmtDay(k, { short: true });
+};
+export const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export const greeting = () => {
   const h = new Date().getHours();
   if (h < 5) return 'Up late';

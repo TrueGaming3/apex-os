@@ -4,6 +4,8 @@ import { useStore } from '../state/store.jsx';
 import { useNow, useUI } from '../state/ui.jsx';
 import { alertDone } from '../lib/sound.js';
 import { dateKey, fmtClock, uid } from '../lib/util.js';
+import { nextSetLine } from '../lib/liftVoice.js';
+import { speak } from '../lib/voice.js';
 import { FOCUS_CATEGORIES } from '../state/defaults.js';
 
 export function focusRemaining(f, now) {
@@ -84,6 +86,9 @@ export function FloatingTimers() {
       restAlerted.current = true;
       setRestDone(true);
       alertDone('#0A84FF');
+      // The lifting voice coach (off by default): after the chime, what's next.
+      const line = state.settings.liftVoice && state.activeWorkout ? nextSetLine(state) : null;
+      if (line) setTimeout(() => speak(line), 700);
       const t = setTimeout(stopRest, 3500);
       return () => clearTimeout(t);
     }

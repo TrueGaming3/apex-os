@@ -4,7 +4,7 @@ import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, Toggle, toast } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { ScannerSheet, FoodEntrySheet, FavoriteChips, FavoritesManager, GradeBadge } from '../../components/food.jsx';
-import { DAY_KINDS, dayTotals, targets } from '../../state/derive.js';
+import { DAY_KINDS, LEARN, dayTotals, learnedBurn, targets } from '../../state/derive.js';
 import { CopyMealsSheet, PickFoodsSheet, dayName } from './FoodSheets.jsx';
 import { ScannerOverlay } from '../horizons/Pantry.jsx';
 import { AlcoholSection } from '../../components/drinks.jsx';
@@ -215,8 +215,14 @@ export function FuelCard() {
       <Sheet open={sheet === 'why'} onClose={() => setSheet(null)} title="How your targets are set">
         <div className="space-y-2 text-sub">
           <Line k="Resting burn (Mifflin-St Jeor)" v={`${fmt(t.bmr)} kcal`} />
-          <Line k={`Activity: ${ACTIVITY_LEVELS[state.profile.activity]?.label}`} v={`x ${t.mult}`} />
-          <Line k="Maintenance" v={`${fmt(t.tdee)} kcal`} />
+          {t.learned ? (
+            <Line k="Maintenance, learned from your food and weight" v={`${fmt(t.tdee)} kcal`} />
+          ) : (
+            <>
+              <Line k={`Activity: ${ACTIVITY_LEVELS[state.profile.activity]?.label}`} v={`x ${t.mult}`} />
+              <Line k="Maintenance" v={`${fmt(t.tdee)} kcal`} />
+            </>
+          )}
           <Line k={`Phase: ${PHASES[t.phase]?.label}`} v={`${t.adj >= 0 ? '+' : ''}${Math.round(t.adj * 100)}%`} />
           {t.day ? (
             <>
@@ -231,6 +237,7 @@ export function FuelCard() {
           <Line k="Fat: 27% of calories (at least 0.3 g/lb), steady every day" v={`${t.fat} g`} />
           <Line k="Carbs: the rest" v={`${t.carbs} g`} />
           <p className="pt-2 text-foot text-label2">Weight comes from your latest weigh-in. Change age, height, activity and protein in Settings (gear on Home).</p>
+          <LearnedSection />
           <AdaptiveSection t={t} />
         </div>
       </Sheet>
@@ -310,10 +317,63 @@ function AdaptiveSection({ t }) {
             ))}
           </div>
           <p className="pt-2 text-foot text-label2">
-            Your activity level assumes about {fmt(t.day.typical)} kcal of exercise a day. APEX takes that out and adds back what you really did: logged workouts and runs, or your Watch&rsquo;s active calories above a normal rest day (whichever is bigger). Protein and fat stay the same; carbs move. A rest day never drops more than 15%, and the target never goes under {fmt(t.day.floor)} kcal.
+            {t.learned ? 'Your learned number includes' : 'Your activity level assumes'} about {fmt(t.day.typical)} kcal of exercise a day. APEX takes that out and adds back what you really did: logged workouts and runs, or your Watch&rsquo;s active calories above a normal rest day (whichever is bigger). Protein and fat stay the same; carbs move. A rest day never drops more than 15%, and the target never goes under {fmt(t.day.floor)} kcal.
           </p>
         </>
       )}
+    </div>
+  );
+}
+
+// What you really burn, learned from your own food log and weigh-ins, next to
+// what the formula guesses. Off until you switch it on.
+function LearnedSection() {
+  const { state, updateMasterState } = useStore();
+  const L = useMemo(() => learnedBurn(state), [state]);
+  const on = !!state.settings.learnedFrom;
+  const set = (v) => {
+    updateMasterState((d) => {
+      d.settings.learnedFrom = v ? todayKey() : null;
+    });
+    toast(v ? (L.ready ? `Targets now use ${fmt(L.tdee)}, what you really burn` : 'On. It takes over as soon as there’s enough to go on') : 'Back to the formula');
+  };
+  const diff = L.ready ? Math.round((L.tdee - L.formula) / 10) * 10 : 0;
+  const trend = !L.ready ? '' : Math.abs(L.perWeek) < 0.15 ? 'your weight held steady' : `you ${L.perWeek < 0 ? 'lost' : 'gained'} about ${Math.abs(L.perWeek)} lb a week`;
+  return (
+    <div className="pt-3">
+      <div className="rounded-2xl bg-pill">
+        <div className="flex items-center justify-between gap-3 pl-3.5">
+          <span className="py-2">
+            <span className="block text-sub font-semibold">Learn what I really burn</span>
+            <span className="block text-foot text-label2">From your food log and weigh-ins</span>
+          </span>
+          <Toggle checked={on} label="Learn what I really burn" onChange={set} />
+        </div>
+        {L.ready ? (
+          <div className="px-3.5 pb-3">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-vital/10 p-2.5">
+                <p className="text-cap text-label2">You really burn</p>
+                <p className="font-round text-[24px] font-bold tabular-nums text-vital">{fmt(L.tdee)}</p>
+              </div>
+              <div className="rounded-xl bg-white/[0.05] p-2.5">
+                <p className="text-cap text-label2">The formula says</p>
+                <p className="font-round text-[24px] font-bold tabular-nums">{fmt(L.formula)}</p>
+              </div>
+            </div>
+            <p className="mt-2 text-foot text-label2">
+              You averaged {fmt(L.eaten)} kcal over {L.foodDays} logged days and {trend}. {Math.abs(diff) < 60 ? 'The formula has you about right.' : `So you burn about ${fmt(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the formula thinks.`} {on ? 'It updates every Monday.' : 'Switch it on to use it for your targets.'}
+            </p>
+          </div>
+        ) : (
+          <div className="px-3.5 pb-3">
+            <ProgressBar value={Math.min(L.foodDays / LEARN.foodDays, 1) + Math.min(L.weighIns / LEARN.weighIns, 1)} max={2} color="#30D158" height={6} label="How close it is to knowing" />
+            <p className="mt-2 text-foot text-label2">
+              Over the last four full weeks: {Math.min(L.foodDays, LEARN.foodDays)} of {LEARN.foodDays} well-logged days and {Math.min(L.weighIns, LEARN.weighIns)} of {LEARN.weighIns} weigh-ins{L.weighIns >= LEARN.weighIns && L.span < LEARN.span ? ', but the weigh-ins need to cover two weeks' : ''}. Until then the formula stays in charge.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
