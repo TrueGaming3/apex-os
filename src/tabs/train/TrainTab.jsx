@@ -747,7 +747,7 @@ export function HistoryCard() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sub font-semibold">{w.title}</p>
                 <p className="font-round text-cap tabular-nums text-label2">
-                  {relDay(w.date)}, {w.durationMin ?? '–'} min, {fmt(w.volume || workoutVolume(w))} lb{w.prCount ? `, ${w.prCount} PR` : ''}, score {workoutScore(state, w).score}
+                  {relDay(w.date)}, {w.durationMin ?? '–'} min{w.volume || workoutVolume(w) ? `, ${fmt(w.volume || workoutVolume(w))} lb` : ''}{w.prCount ? `, ${w.prCount} PR` : ''}, score {workoutScore(state, w).score}
                 </p>
               </div>
             </Row>
