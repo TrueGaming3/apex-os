@@ -26,8 +26,8 @@ const MAX_EVENTS = 600;
 export const SOURCES = { google: 'Google', apple: 'iPhone', demo: 'Sample' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT_VERSION = 5;
-export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 5. Read-only: it never changes your calendars or Strava.
+export const GOOGLE_SCRIPT_VERSION = 6;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 6. Read-only: it never changes your calendars or Strava.
 // 1. Calendar feed for APEX's Home screen and Agenda, plus everyone's birthday
 //    for the next 12 months so APEX can fill in People › Birthdays.
 // 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
@@ -72,7 +72,7 @@ function doGet(e) {
       });
     });
   });
-  var text = JSON.stringify({ apex: 5, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 6, tz: tz, events: out.slice(0, 800) });
   if (text.length < 100000) cache.put(key, text, 300);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
@@ -103,7 +103,7 @@ function birthdays() {
       out.push({ id: ev.getId(), cal: cal.getName(), title: ev.getTitle(), allDay: true, type: t, start: Utilities.formatDate(ev.getAllDayStartDate(), tz, 'yyyy-MM-dd'), end: Utilities.formatDate(ev.getAllDayEndDate(), tz, 'yyyy-MM-dd') });
     });
   });
-  var res = { apex: 5, events: out.slice(0, 1500) };
+  var res = { apex: 6, events: out.slice(0, 1500) };
   var text = JSON.stringify(res);
   if (text.length < 100000) cache.put('apex-bdays', text, 3600);
   return res;
@@ -273,20 +273,22 @@ function geminiError(res, out) {
   var c = res.getResponseCode();
   if (c < 400) return false;
   var t = res.getContentText();
-  out.error = c === 429 ? 'busy' : /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(t) ? 'badkey' : 'gemini';
+  out.error = c === 429 || c >= 500 ? 'busy' : /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(t) ? 'badkey' : 'gemini';
   out.detail = t.slice(0, 300);
   return true;
 }
 
 function askGemini(part, key, out) {
   var prompt = WATCH_PROMPT + (out.caption ? '\n\nThe post caption, for context:\n' + out.caption : '');
-  var models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+  // When one model is busy or retired, the next one is tried.
+  var models = ['gemini-flash-latest', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
   for (var i = 0; i < models.length; i++) {
     var res = UrlFetchApp.fetch(GEMINI + '/v1beta/models/' + models[i] + ':generateContent', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
       payload: JSON.stringify({ contents: [{ parts: [part, { text: prompt }] }] })
     });
-    if (res.getResponseCode() === 404) continue;
+    var code = res.getResponseCode();
+    if (i < models.length - 1 && (code === 404 || code === 429 || code >= 500)) continue;
     if (geminiError(res, out)) return '';
     var j = JSON.parse(res.getContentText());
     var parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
@@ -455,6 +457,7 @@ export async function fetchGoogle(url, { timeout = GOOGLE_TIMEOUT_MS } = {}) {
   } finally {
     if (timer) clearTimeout(timer);
   }
+  if (res.status === 429 || res.status >= 500) throw Object.assign(new Error('Google is busy right now. APEX keeps your last events and tries again in a few minutes.'), { slow: true });
   const text = await res.text();
   let data;
   try {

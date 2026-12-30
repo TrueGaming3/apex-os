@@ -12,13 +12,30 @@ export const parseKey = (k) => {
   return new Date(y, m - 1, d);
 };
 
-export const addDays = (k, n) => {
-  const d = parseKey(k);
-  d.setDate(d.getDate() + n);
-  return dateKey(d);
+// Every date as a day number, remembered both ways: Game mode replays the whole
+// history and asks for the same dates over and over. Counted in UTC, so clock
+// changes can't shift a day.
+const dayNums = new Map();
+const numKeys = new Map();
+const dayNum = (k) => {
+  let n = dayNums.get(k);
+  if (n === undefined) {
+    const [y, m, d] = k.split('-').map(Number);
+    n = Date.UTC(y, m - 1, d) / 864e5;
+    dayNums.set(k, n);
+  }
+  return n;
+};
+const numKey = (n) => {
+  if (!Number.isFinite(n)) return 'NaN-NaN-NaN'; // a broken date never crashes a screen
+  let k = numKeys.get(n);
+  if (k === undefined) numKeys.set(n, (k = new Date(n * 864e5).toISOString().slice(0, 10)));
+  return k;
 };
 
-export const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 864e5);
+export const addDays = (k, n) => numKey(dayNum(k) + Math.trunc(Number(n) || 0));
+
+export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
 
 export const lastNDays = (n, endKey = todayKey()) => {
   const out = [];
@@ -27,10 +44,8 @@ export const lastNDays = (n, endKey = todayKey()) => {
 };
 
 export const weekStartKey = (k = todayKey()) => {
-  const d = parseKey(k);
-  const dow = (d.getDay() + 6) % 7; // Monday = 0
-  d.setDate(d.getDate() - dow);
-  return dateKey(d);
+  const n = dayNum(k);
+  return numKey(n - ((((n + 3) % 7) + 7) % 7)); // Monday first; day 0 was a Thursday
 };
 
 export const monthStartKey = (k = todayKey()) => k.slice(0, 8) + '01';
