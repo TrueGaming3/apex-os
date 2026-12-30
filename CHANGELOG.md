@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-29: Ask Claude for meals and swaps
+**Added**
+- "What should I eat now?" has an optional **Ask Claude** for new meal ideas from your pantry and what you have left today. It can write the full recipe.
+- Ingredient swaps have an optional **Ask Claude** that looks at the exact dish. You can say what matters, like dairy-free. With a key saved, Swap also shows on ingredients the built-in list doesn't cover.
+
+**Changed**
+- Asking for ideas again gives different ones, and closing the sheet keeps the last answer so you don't pay twice.
+
+**Data (backward compatible)**
+- No new saved fields. The built-in options work without a key. Both use Claude Haiku and only when tapped, so the demo data is unchanged.
+
 ## 2026-12-30: Instagram reels that hide their video
 **Fixed**
 - Google script version 7: when Instagram's embed page leaves a reel's video out (common now), the script asks Instagram a second way, the same way Instagram's own website does, before giving up.

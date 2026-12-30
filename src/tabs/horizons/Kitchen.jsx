@@ -493,7 +493,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
     const note = pieces ? (sc.note || '').split(/;\s*|,\s*/).filter((c) => c && !/\babout\b/i.test(c)).join(', ') : sc.note;
     const inPantry = pantryState(ing);
     // Offered for what you don't have, and always on something you swapped.
-    const canSwap = !!ing.swapFrom || (!inPantry.inPantry && !inPantry.basic && hasSwaps(ing));
+    const canSwap = !!ing.swapFrom || (!inPantry.inPantry && !inPantry.basic && (hasSwaps(ing) || !!state.settings.apiKey));
     return { ...sc, note, pieces, ...inPantry, canSwap };
   });
   // The most servings your pantry covers for the ingredients it has amounts for.

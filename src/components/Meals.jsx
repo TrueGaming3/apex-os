@@ -5,6 +5,7 @@ import { useStore } from '../state/store.jsx';
 import { useUI } from '../state/ui.jsx';
 import { Button, Card, Empty, Sheet, cx } from './ui.jsx';
 import { withUndo } from './gestures.jsx';
+import { ClaudeIdeas } from './ClaudeIdeas.jsx';
 import { eatOptions, eatPrepped, preppedMeals } from '../lib/eat.js';
 import { useByStatus } from '../lib/pantry.js';
 import { fmtMinutes, useLibrary } from '../lib/recipes.js';
@@ -111,9 +112,11 @@ export function EatNowHost() {
   const eat = useEatPrepped();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [ask, setAsk] = useState(false);
   useEffect(() => {
     const on = () => {
       setPage(0);
+      setAsk(false);
       setOpen(true);
     };
     const off = () => setOpen(false);
@@ -188,6 +191,15 @@ export function EatNowHost() {
           }
         />
       )}
+      <div className="mt-4">
+        {ask ? (
+          <ClaudeIdeas open={open} onClose={() => setOpen(false)} />
+        ) : (
+          <button type="button" onClick={() => setAsk(true)} className="flex min-h-[44px] w-full items-center justify-center gap-1.5 text-foot font-semibold text-signal">
+            <Sparkles size={15} aria-hidden /> Want something new? Ask Claude
+          </button>
+        )}
+      </div>
     </Sheet>
   );
 }
