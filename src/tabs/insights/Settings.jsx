@@ -237,7 +237,7 @@ export function GeminiCard() {
       {test && !test.busy && <p className={cx('mt-3 rounded-2xl p-3 text-foot', test.ok ? 'bg-vital/10 text-vital' : 'bg-flare/10 text-flare')}>{test.msg}</p>}
       {key && (!hasScript || !v4) && (
         <p className="mt-3 rounded-2xl bg-ember/10 p-3 text-foot text-label2">
-          {hasScript ? 'One more step: update your Google script to version 4 in Settings › Calendar (copy, paste, deploy).' : 'One more step: set up the free Google helper script in Settings › Calendar. It opens the video for Gemini.'}
+          {hasScript ? 'One more step: update your Google script in Settings › Calendar (copy, paste, deploy).' : 'One more step: set up the free Google helper script in Settings › Calendar. It opens the video for Gemini.'}
         </p>
       )}
     </Card>

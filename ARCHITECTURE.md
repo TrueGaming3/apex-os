@@ -196,13 +196,13 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - Edit food (`FoodEntrySheet` in `components/food.jsx`) shows the total for the servings live, and a recipe's portion text follows the servings.
 - `servingText(q)` lives in `lib/kitchen.js`.
 
-## Recipe videos (Gemini, `watchPost` in `lib/social.js`, `watchVideo` in the Google script v4)
+## Recipe videos (Gemini, `watchPost` in `lib/social.js`, `watchVideo` in the Google script v4+)
 - Import order for a social link: caption (oEmbed or script `?post=`) → if no recipe and `settings.geminiKey` is set, `watchPost` → Claude web search (`findRecipeText`) → `SocialHelp`.
-- `watchPost` POSTs `{ watch: url, gk: key }` as text/plain to J's Apps Script (`doPost`). The script finds the video file (Instagram embed pages: `video_url`, `<video src>`, `og:video`; TikTok `playAddr`; Facebook `playable_url`), only from `VIDEO_HOSTS`, downloads it (≤45 MB), uploads it to the Gemini Files API, asks `gemini-flash-latest` (fallback `gemini-2.5-flash`) to write the recipe from what's said and shown, then deletes the file. YouTube links go to Gemini directly.
-- Errors come back as codes (`nokey`, `badkey`, `busy`, `novideo`, `toolarge`, `upload`, `gemini`, `update`, `offline`); `WATCH_ERRORS` has the plain words. An old script (no `doPost`) → `update`.
+- `watchPost` POSTs `{ watch: url, gk: key }` as text/plain to J's Apps Script (`doPost`). The script finds the video file (Instagram embed pages: `video_url`, `<video src>`, `og:video`; TikTok `playAddr`; Facebook `playable_url`), then, for Instagram, `igGraphql` (POST `instagram.com/graphql/query`, `doc_id` 8845758582119845, `X-IG-App-ID` header; v7+), only from `VIDEO_HOSTS`, downloads it (≤45 MB), uploads it to the Gemini Files API, asks `gemini-flash-latest` (fallback `gemini-2.5-flash`) to write the recipe from what's said and shown, then deletes the file. YouTube links go to Gemini directly.
+- Errors come back as codes (`nokey`, `badkey`, `busy`, `novideo`, `toolarge`, `upload`, `gemini`, `update`, `offline`); `WATCH_ERRORS` has the plain words. An old script (no `doPost`) → `update`. v7 also returns `detail` (each try and its HTTP status, e.g. `embed 200, graphql 401`), shown under the error as "What happened".
 - The transcript plus caption go to `rewriteRecipe`; the recipe gets `source.kind = 'video'` and shows "Written from the video by Google Gemini".
 - `settings.geminiKey`: Settings › API keys (`GeminiCard`, `testGemini`). Left out of backups like the other keys.
-- Script version is 6 (`GOOGLE_SCRIPT_VERSION`; 6 only adds backup Gemini models, so its note shows just to people with a Gemini key); Settings › Calendar shows the update guide for older ones.
+- Script version is 7 (`GOOGLE_SCRIPT_VERSION`; 6 adds backup Gemini models, 7 the Instagram GraphQL fallback, so their note shows just to people with a Gemini key). If Instagram changes `doc_id`, `igGraphql` answers `graphql 200 empty` or 400: update the id; Settings › Calendar shows the update guide for older ones.
 
 ## Navigation (`lib/nav.js`, `state/ui.jsx`)
 - `CATEGORIES` lists the bottom-bar categories and their screens. Plan and Life were merged into one category, key `life`: `agenda`, `goals`, `people`, `upkeep`, `meds`, `lists`.
