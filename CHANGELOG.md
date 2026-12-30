@@ -2,6 +2,13 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-30: Bottom bar no longer floats mid-screen
+**Fixed**
+- After the keyboard closed, an iPhone bug could leave the bottom bar and background glow about a keyboard's height too high, on any screen. APEX now notices when no field is in use and makes the iPhone measure the screen again, keeping your scroll position.
+
+**Data (backward compatible)**
+- No saved fields changed. Nothing new to show in the demo data.
+
 ## 2026-12-29: Ask Claude for meals and swaps
 **Added**
 - "What should I eat now?" has an optional **Ask Claude** for new meal ideas from your pantry and what you have left today. It can write the full recipe.

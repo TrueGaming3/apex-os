@@ -24,6 +24,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
 - `tabs/`: screens. `Home.jsx`, `Screens.jsx` (category screens), `More.jsx` (settings), with folders per area (`today`, `train`, `horizons` = food and kitchen, `mind`, `plan`, `life`, `insights`). The `plan` and `life` folders both feed the one **Life** tab (see Navigation).
 - `components/`: shared UI (`ui.jsx`: cards, sheets, toasts), the dock, timers, `QuickAdd.jsx` and `TellApex.jsx`.
 - `lib/`: logic without UI. `claude.js` holds every Claude API call. `tell.js` is Tell APEX. Also `quickadd.js` (offline plain-words parser), `workout.js`, `kitchen.js`, `pantry.js`, `tasks.js`, `recur.js`, `health.js` (Apple Health links), `net.js` (`fetchWithTimeout`, use it for every network call) and `util.js`.
+- `lib/viewportHeal.js` (installed in `main.jsx`): workaround for the iPhone Home Screen bug where the viewport stays shrunk or shifted after the keyboard closes and pinned things float too high. When no field is in use and things are still, it hides and re-shows `#root` for one layout pass and restores every scroll position. At most 3 tries until a field is used again. Does nothing in a browser tab.
 - `data/`: built-in content: exercises, starter recipes (`meals.js`, with `visibleMeals(state)` to hide removed ones and eating-out guides), the recipe library (`data/library/`), gyms, poses and demo data.
 
 ## AI
