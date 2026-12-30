@@ -84,7 +84,8 @@ export function ik(a, target, l1, l2, pole) {
   let p = sub(pole, mul(dir, dot(pole, dir)));
   if (len(p) < 1e-4) p = Math.abs(dir[1]) < 0.9 ? cross(dir, [0, 1, 0]) : cross(dir, [1, 0, 0]);
   p = norm(p);
-  return { mid: add(a, add(mul(dir, l1 * cosA), mul(p, l1 * sinA))), end: t, pole: p };
+  // `hinge` is the joint's own axis. It stays put however far the joint folds.
+  return { mid: add(a, add(mul(dir, l1 * cosA), mul(p, l1 * sinA))), end: t, pole: p, hinge: cross(dir, p), miss: len(sub(target, t)) };
 }
 
 const mirror = (v) => [-v[0], v[1], v[2]];
@@ -103,6 +104,9 @@ function resolve(raw, extra = {}) {
     if (spec.m === 'world') return unorientP(v, f.orient);
     return v;
   };
+  const aim = (d) => (d?.m === 'world' ? rotX(rotZ(d.v, -f.orient.roll), -f.orient.pitch) : d);
+  // 1 when that hand rests on the floor or a bench.
+  const plant = (spec) => (spec?.m === 'world' && spec.v[1] < 0.55 ? 1 : 0);
   return {
     pelvis: f.pelvis,
     lean: f.lean,
@@ -111,25 +115,54 @@ function resolve(raw, extra = {}) {
     head: f.head || 0,
     handR: target(f.hand, 1, false),
     handL: f.handL ? target(f.handL, -1, false) : target(f.hand, -1, true),
+    plantR: plant(f.hand),
+    plantL: plant(f.handL || f.hand),
     elR: f.elbow,
     elL: f.elbowL || mirror(f.elbow),
     footR: target(f.foot, 1, false),
     footL: f.footL ? target(f.footL, -1, false) : target(f.foot, -1, true),
     knR: f.knee,
     knL: f.kneeL || mirror(f.knee),
-    toeR: f.toe,
-    toeL: f.toeL || f.toe,
+    grip: f.grip,
+    toeR: aim(f.toe),
+    toeL: aim(f.toeL) || mirror(aim(f.toe)),
     orient: f.orient,
   };
 }
 
-function blend(a, b, t) {
+// Limbs that swing (curls, raises, leg extensions) move on an arc around their
+// own joint: the direction turns and the elbow or knee folds evenly. A straight
+// line between two hand positions would drag the elbow around instead.
+function swingTo(from, a, b, t, l1, l2) {
+  const da = Math.min(len(a), l1 + l2);
+  const db = Math.min(len(b), l1 + l2);
+  const fold = (d) => Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));
+  const d = Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos(lerp(fold(da), fold(db), t)));
+  const u = norm(a);
+  const v = norm(b);
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(u, v))));
+  const k = cross(u, v);
+  const dir = ang < 1e-3 ? u : len(k) < 1e-3 ? norm(lerpV(u, v, t)) : rotAxis(u, norm(k), (ang * t * 180) / Math.PI);
+  return add(from, mul(dir, d));
+}
+
+function blend(a, b, t, arc) {
   const out = {};
   for (const k of Object.keys(a)) {
     if (k === 'orient') {
       out.orient = { pitch: lerp(a.orient.pitch, b.orient.pitch, t), roll: lerp(a.orient.roll, b.orient.roll, t), pivot: lerpV(a.orient.pivot, b.orient.pivot, t), t: lerpV(a.orient.t, b.orient.t, t) };
     } else if (Array.isArray(a[k])) out[k] = lerpV(a[k], b[k], t);
     else out[k] = lerp(a[k], b[k], t);
+  }
+  if (arc === 'arm') {
+    const [ta, tb, tt] = [a, b, out].map(torso);
+    for (const s of ['R', 'L']) out[`hand${s}`] = swingTo(tt[`sh${s}`], sub(a[`hand${s}`], ta[`sh${s}`]), sub(b[`hand${s}`], tb[`sh${s}`]), t, 0.27, 0.36);
+  }
+  if (arc === 'leg') {
+    for (const [s, x] of [['R', 0.108], ['L', -0.108]]) {
+      const hip = (f) => add(f.pelvis, [x, 0, 0]);
+      out[`foot${s}`] = swingTo(hip(out), sub(a[`foot${s}`], hip(a)), sub(b[`foot${s}`], hip(b)), t, 0.434, 0.447);
+    }
   }
   return out;
 }
@@ -145,15 +178,18 @@ function gaitFrame(kind, t, base = {}) {
     const lift = run ? 0.28 : 0.1;
     const stride = run ? 0.32 : 0.24;
     const f = {
-      pelvis: [0.014 * s, (run ? 0.92 : 0.95) + (run ? 0.03 : 0.012) * Math.abs(c), 0],
+      pelvis: [0.014 * s, (run ? 0.89 : 0.915) + (run ? 0.03 : 0.012) * Math.abs(s), 0],
       lean: base.lean ?? (run ? 8 : 3),
       twist: (run ? 9 : 5) * c,
       foot: [0.11, 0.09 + lift * Math.max(0, s), stride * c],
       footL: [-0.11, 0.09 + lift * Math.max(0, -s), -stride * c],
+      // Heel first in front, off the toes behind.
+      toe: [0, -0.25 + 0.25 * c - 0.5 * Math.max(0, s), 1],
+      toeL: [0, -0.25 - 0.25 * c - 0.5 * Math.max(0, -s), 1],
       knee: [0, 0, 1],
-      hand: run ? [0.2, 1.05, 0.1 - 0.22 * c] : [0.21, 0.88, 0.04 - 0.14 * c],
-      handL: run ? [-0.2, 1.05, 0.1 + 0.22 * c] : [-0.21, 0.88, 0.04 + 0.14 * c],
-      elbow: run ? [0.1, -0.5, -1] : [0.2, 0, -1],
+      hand: run ? [0.28, 1.1, 0.14 - 0.2 * c] : [0.32, 0.86, 0.05 - 0.14 * c],
+      handL: run ? [-0.28, 1.1, 0.14 + 0.2 * c] : [-0.32, 0.86, 0.05 + 0.14 * c],
+      elbow: run ? [0.3, -0.6, -1] : [0.2, 0, -1],
     };
     if (base.hand) {
       f.hand = base.hand;
@@ -164,18 +200,19 @@ function gaitFrame(kind, t, base = {}) {
   if (kind === 'bike') {
     const cr = [0, 0.36, 0.3];
     return {
-      pelvis: [0, 0.98, -0.12],
-      lean: 32,
-      foot: [0.13, cr[1] + 0.17 * s, cr[2] + 0.17 * c],
-      footL: [-0.13, cr[1] - 0.17 * s, cr[2] - 0.17 * c],
-      knee: [0, 0.3, 1],
-      hand: [0.22, 1.12, 0.56],
-      elbow: [0.3, -1, -0.2],
+      pelvis: [0, 1.0, -0.12],
+      lean: 22,
+      foot: [0.12, cr[1] + 0.15 * s, cr[2] + 0.15 * c],
+      footL: [-0.12, cr[1] - 0.15 * s, cr[2] - 0.15 * c],
+      knee: [0.1, 0.3, 1],
+      hand: [0.24, 1.14, 0.54],
+      elbow: [0.5, -1, -0.2],
+      grip: 60,
     };
   }
   if (kind === 'rope') {
     const hop = 0.07 * Math.abs(Math.sin(ph * 2));
-    return { pelvis: [0, 0.95 + hop, 0], foot: [0.08, 0.08 + hop, 0.02], hand: [0.3, 0.98, 0.08], elbow: [0.2, 0, -1], toe: [0, -0.6, 0.8] };
+    return { pelvis: [0, 0.97 + hop, 0], foot: [0.09, 0.14 + hop, 0], hand: [0.36, 1.0, 0.14], elbow: [0.3, -0.3, -1], toe: [0, -0.6, 0.8] };
   }
   if (kind === 'boxing') {
     const r = Math.max(0, s);
@@ -184,9 +221,11 @@ function gaitFrame(kind, t, base = {}) {
       foot: [0.13, 0.08, 0.2],
       footL: [-0.13, 0.08, -0.2],
       twist: -16 * s,
-      hand: lerpV([0.13, 1.45, 0.16], [0.08, 1.47, 0.68], r),
-      handL: lerpV([-0.13, 1.45, 0.16], [-0.08, 1.47, 0.68], l),
+      pelvis: [0, 0.91, 0],
+      hand: lerpV([0.19, 1.45, 0.29], [0.06, 1.38, 0.6], r),
+      handL: lerpV([-0.19, 1.45, 0.29], [-0.06, 1.38, 0.6], l),
       elbow: [0.6, -1, 0],
+      grip: 40,
     };
   }
   return {};
@@ -196,25 +235,31 @@ function framesAtRaw(spec, t) {
   if (spec.gait) return [resolve(gaitFrame(spec.gait, t, spec), {}), 0.5 + 0.5 * Math.sin(t * Math.PI * 2)];
   const frames = spec.frames.map((f) => resolve(f, spec.lean != null ? { lean: spec.lean } : {}));
   if (frames.length === 1) return [frames[0], 0.5 + 0.5 * Math.sin(t * Math.PI * 2)];
+  // Through every keyframe in turn, k from 0 to 1.
+  const along = (k) => {
+    const x = k * (frames.length - 1);
+    const i = Math.min(frames.length - 2, Math.floor(x));
+    return blend(frames[i], frames[i + 1], x - i, spec.arc);
+  };
   if (spec.loop === 'wave') {
     const k = (1 - Math.cos(t * Math.PI * 2)) / 2;
-    return [blend(frames[0], frames[1], k), k];
+    return [along(k), k];
   }
   if (spec.loop === 'cycle') {
     const n = frames.length;
     const x = t * n;
     const i = Math.floor(x) % n;
-    return [blend(frames[i], frames[(i + 1) % n], ease(x - Math.floor(x))), (i + ease(x - Math.floor(x))) / (n - 1 || 1)];
+    return [blend(frames[i], frames[(i + 1) % n], ease(x - Math.floor(x)), spec.arc), (i + ease(x - Math.floor(x))) / (n - 1 || 1)];
   }
   // Ping-pong with holds at each end.
   if (t < 0.12) return [frames[0], 0];
   if (t < 0.48) {
     const k = ease((t - 0.12) / 0.36);
-    return [blend(frames[0], frames[1], k), k];
+    return [along(k), k];
   }
-  if (t < 0.6) return [frames[1], 1];
+  if (t < 0.6) return [frames[frames.length - 1], 1];
   const k = ease((t - 0.6) / 0.4);
-  return [blend(frames[1], frames[0], k), 1 - k];
+  return [along(1 - k), 1 - k];
 }
 
 // Patterns where the spine itself flexes (crunching), and how much.
@@ -358,21 +403,39 @@ export function buildProps(spec, ex, j, t) {
 
   for (const p of spec.props || []) {
     if (p.type === 'box') {
-      const corners = boxCorners(p.min, p.max).map((c) => (p.space === 'body' ? orientP(c, j.orient) : c));
+      const middle = mid(p.min, p.max);
+      const corners = boxCorners(p.min, p.max).map((c) => (p.space === 'body' ? orientP(c, j.orient) : p.tilt ? add(rotX(sub(c, middle), p.tilt), middle) : c));
       poly(corners, p.pad ? PAD : 'rgba(255,255,255,0.035)', PAD_STROKE, { type: 'box', corners, pad: !!p.pad });
     } else if (p.type === 'line') line(p.a, p.b, p.w || 0.03, STEEL);
     else if (p.type === 'cable') {
-      const anchors = p.to === 'both' ? [[p.anchor, j.wrR], [[-p.anchor[0], p.anchor[1], p.anchor[2]], j.wrL]] : [[p.anchor, p.to === 'mid' ? handsMid : p.to === 'footR' ? j.anR : j.wrR]];
+      const anchors = p.to === 'both' ? [[p.anchor, j.wrR], [[-p.anchor[0], p.anchor[1], p.anchor[2]], j.wrL]] : [[p.anchor, p.to === 'mid' && !spec.oneHand ? handsMid : p.to === 'footR' ? j.anR : j.wrR]];
+      if (p.to === 'rope') {
+        // The cable ends in a rope with a tail for each hand.
+        const fork = add(handsMid, mul(norm(sub(p.anchor, handsMid)), Math.min(0.2, len(sub(p.anchor, handsMid)) * 0.4)));
+        for (const w of spec.oneHand ? [] : [j.wrR, j.wrL]) line(fork, w, 0.02, ex.prop === 'band' ? 'rgba(255,69,58,0.75)' : CABLE);
+        anchors[0][1] = spec.oneHand ? j.wrR : fork;
+      }
       for (const [a, b] of anchors) {
         line(a, b, 0.008, ex.prop === 'band' ? 'rgba(255,69,58,0.75)' : CABLE);
         out.push({ kind: 'dot', c: a, r: 0.035, color: 'rgba(255,255,255,0.5)' });
       }
+    } else if (p.type === 'loop') {
+      // A band around the legs, just above the knees.
+      const at = (s) => lerpV(j[`kn${s}`], j[`hip${s}`], 0.22);
+      const side = mul(norm(sub(at('R'), at('L'))), 0.07);
+      const front = mul(norm(cross(sub(j.knR, j.hipR), side)), 0.075);
+      const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => add(add(at(a > 0 ? 'R' : 'L'), mul(side, a)), mul(front, b)));
+      ring.forEach((q, i) => line(q, ring[(i + 1) % 4], 0.022, 'rgba(255,69,58,0.85)'));
+    } else if (p.type === 'seat') {
+      const at = add(j.pelvis, [0, -0.15, -0.02]);
+      const corners = boxCorners(add(at, [-0.16, -0.035, -0.13]), add(at, [0.16, 0.025, 0.13]));
+      poly(corners, PAD, PAD_STROKE, { type: 'box', corners, pad: true });
     } else if (p.type === 'wheel') {
       wheel(add(handsMid, [0, -0.02, 0]), [1, 0, 0], 0.09, PLATE, 'rgba(255,255,255,0.35)', 14, 0.025);
       line(add(handsMid, [-0.14, 0, 0]), add(handsMid, [0.14, 0, 0]), 0.025, STEEL);
     } else if (p.type === 'footplate') {
-      const c = mid(j.toeR, j.toeL);
-      const n = norm(sub(mid(j.anR, j.anL), mid(j.hipR, j.hipL)));
+      const c = ex.mod === 'one' ? [0, j.toeR[1], j.toeR[2]] : mid(j.toeR, j.toeL);
+      const n = norm([0, 0.34, 0.94]);
       const u = norm(cross(n, [1, 0, 0]));
       const plate = [add(add(c, [0.3, 0, 0]), mul(u, 0.26)), add(add(c, [-0.3, 0, 0]), mul(u, 0.26)), add(add(c, [-0.3, 0, 0]), mul(u, -0.26)), add(add(c, [0.3, 0, 0]), mul(u, -0.26))].map((q) => add(q, mul(n, 0.03)));
       const back = plate.map((q) => add(q, mul(n, 0.04)));
@@ -382,13 +445,13 @@ export function buildProps(spec, ex, j, t) {
 
   if (spec.gait === 'bike') {
     const cr = orientP([0, 0.36, 0.3], j.orient);
-    line([0, 0.92, -0.14], cr, 0.03, STEEL);
-    line([0, 0.92, -0.1], [0, 1.12, 0.5], 0.03, STEEL);
-    line([-0.26, 1.12, 0.56], [0.26, 1.12, 0.56], 0.03, STEEL);
+    line([0, 0.82, -0.14], cr, 0.03, STEEL);
+    line([0, 0.82, -0.1], [0, 1.14, 0.54], 0.03, STEEL);
+    line([-0.3, 1.14, 0.54], [0.3, 1.14, 0.54], 0.03, STEEL);
     line(cr, [0, 0.05, 0.2], 0.04, STEEL);
-    wheel(cr, [1, 0, 0], 0.17, 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0.3)', 14, 0.015);
+    wheel(cr, [1, 0, 0], 0.13, 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0.3)', 14, 0.015);
     {
-      const corners = boxCorners([-0.1, 0.9, -0.3], [0.1, 0.95, 0.0]);
+      const corners = boxCorners([-0.09, 0.82, -0.28], [0.09, 0.875, 0.0]);
       poly(corners, PAD, PAD_STROKE, { type: 'box', corners, pad: true });
     }
   }
@@ -406,13 +469,16 @@ export function buildProps(spec, ex, j, t) {
 
   // What the hands hold.
   const ax = j.xAxis;
-  if (hp === 'bar' || hp === 'ezbar') {
+  // Handles and dumbbells lie across the palm, so they turn with the hand.
+  const held = [[j.wrR, j.gripR], [j.wrL, j.gripL]].slice(0, spec.oneHand ? 1 : 2);
+  if ((hp === 'bar' || hp === 'ezbar') && !spec.props?.some((p) => p.to === 'rope')) {
     const half = hp === 'ezbar' ? 0.62 : 1.05;
     const plateAt = hp === 'ezbar' ? 0.45 : 0.82;
     const r = hp === 'ezbar' ? 0.13 : ['hinge', 'rdl', 'row', 'squat', 'bench', 'incline', 'hipthrust', 'shrug'].includes(ex.pattern) ? 0.225 : 0.18;
     let axis = sub(j.wrL, j.wrR);
     axis = len(axis) < 0.08 ? ax : norm(axis);
-    const c = handsMid;
+    const c = spec.oneHand ? j.wrR : handsMid;
+    if (spec.oneHand) axis = ax;
     line(add(c, mul(axis, -half)), add(c, mul(axis, half)), 0.028, STEEL);
     if (!['pulldown', 'seatedrow', 'pushdown', 'straightarm', 'facepull'].includes(ex.pattern) && ex.load === 'bar') {
       for (const s of [-1, 1]) {
@@ -421,16 +487,18 @@ export function buildProps(spec, ex, j, t) {
       }
     }
   } else if (hp === 'db') {
-    for (const w of [j.wrR, j.wrL]) {
+    for (const [w, g] of held) {
+      const ax = g || j.xAxis;
       line(add(w, mul(ax, -0.12)), add(w, mul(ax, 0.12)), 0.03, STEEL);
       for (const s of [-1, 1]) wheel(add(w, mul(ax, s * 0.12)), ax, 0.075, PLATE, 'rgba(255,255,255,0.3)', 10, 0.035);
     }
   } else if (hp === 'kb') {
-    for (const w of [j.wrR, j.wrL]) out.push({ kind: 'dot', c: add(w, [0, -0.12, 0]), r: 0.09, color: PLATE, stroke: 'rgba(255,255,255,0.3)' });
+    for (const [w] of held) out.push({ kind: 'dot', c: add(w, [0, -0.12, 0]), r: 0.09, color: PLATE, stroke: 'rgba(255,255,255,0.3)' });
   } else if (hp === 'kbmid') {
     out.push({ kind: 'dot', c: add(handsMid, [0, -0.13, 0]), r: 0.1, color: PLATE, stroke: 'rgba(255,255,255,0.3)' });
   } else if (hp === 'goblet' || hp === 'dbmid') {
-    const up = norm(sub(j.neck, j.pelvis));
+    // Overhead it hangs straight down from the hands.
+    const up = hp === 'goblet' ? norm(sub(j.neck, j.pelvis)) : [0, 1, 0];
     const c = add(handsMid, mul(up, hp === 'goblet' ? -0.04 : -0.1));
     line(add(c, mul(up, -0.13)), add(c, mul(up, 0.13)), 0.035, STEEL);
     for (const s of [-1, 1]) wheel(add(c, mul(up, s * 0.13)), up, 0.085, PLATE, 'rgba(255,255,255,0.3)', 10, 0.035);
@@ -443,12 +511,12 @@ export function buildProps(spec, ex, j, t) {
       line(add(c, [s * 0.42, 0, 0]), add(c, [s * 0.95, 0, 0]), 0.028, STEEL);
       wheel(add(c, [s * 0.78, 0, 0]), [1, 0, 0], 0.225, PLATE, 'rgba(255,255,255,0.28)', 14, 0.035);
     }
-  } else if (hp !== 'none' && (spec.props || []).some((p) => p.type === 'cable' && p.to === 'mid') && len(sub(j.wrR, j.wrL)) > 0.16) {
+  } else if ((spec.props || []).some((p) => p.type === 'cable' && p.to === 'mid') && !spec.oneHand && len(sub(j.wrR, j.wrL)) > 0.16) {
     // Two hands on one cable: they share a bar.
     const d = mul(norm(sub(j.wrR, j.wrL)), 0.09);
     line(add(j.wrR, d), sub(j.wrL, d), 0.028, STEEL);
   } else if (hp === 'cable' || hp === 'band' || hp === 'machine') {
-    for (const w of [j.wrR, j.wrL]) line(add(w, mul(ax, -0.06)), add(w, mul(ax, 0.06)), 0.025, hp === 'band' ? 'rgba(255,69,58,0.85)' : STEEL);
+    for (const [w, g] of held) line(add(w, mul(g || ax, -0.06)), add(w, mul(g || ax, 0.06)), 0.025, hp === 'band' ? 'rgba(255,69,58,0.85)' : STEEL);
   }
   return out;
 }

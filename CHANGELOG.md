@@ -15,6 +15,20 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - No saved fields changed, and nothing new to show in the demo data.
 
+## 2026-12-29: Exercise animations: joints and clipping
+**Fixed**
+- Shoulders, elbows and knees no longer twist, flip or pinch while an exercise plays. Ankles and forearms stay within what a real joint can do.
+- Hands and feet follow curved paths, reach what they hold or stand on, and stop passing through the body, the weights or the floor.
+- Every exercise position was rechecked and most were redone. Leg press, rower and machine press look like the real machines, and the banded side walk now stands and steps instead of sitting.
+- One-arm exercises hold the weight in one hand only.
+
+**Added**
+- Their own movement instead of a borrowed one: single-leg press, decline push-up, plank shoulder taps, slider curl, vertical climber, preacher, spider and drag curls, chest-supported row, seated reverse pec deck and seated rotary torso.
+- `scripts/body/check.mjs` measures joints and clipping for every exercise.
+
+**Data (backward compatible)**
+- Drawing only. Exercise ids, workouts and saved data are untouched, so demo data is unchanged.
+
 ## 2026-12-29: Ready-made iPhone shortcuts
 **Added**
 - Install buttons for APEX Health Sync (Settings › Apple Health) and Tell APEX (Settings › Hey Siri). Nothing to build. The build-by-hand steps are still there.
@@ -279,6 +293,7 @@ Newest first. Dates are when the change was made.
 
 **Data (backward compatible)**
 - New optional `calendar.sources.google.fails` (failed syncs in a row, reset on success). Older saves without it work as before.
+
 ## 2026-12-02: Watch workouts from a day of Health data
 **Changed**
 - The Apple Watch workout part of the Health shortcut now filters "Start Date is in the last 1 day" (Shortcuts has no hours option). The setup steps say so.
@@ -358,6 +373,7 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - New top-level `game: { enabled, intensity, calm, nudge, startedAt, quests, rerolls, bosses, rewards, redeemed, seen }`, filled in for older saves by the default merge. Levels, stats, coins, HP, streaks and badges are worked out from history and never stored. Picks older than 60 days are cleared. Existing data and the existing XP numbers are unchanged; the old XP total is the starting point of the game level.
 - `latestWeight` caches its lookup when it's handed a frozen `days` object (only Game mode's replay does this), so long histories stay fast. Behaviour is unchanged.
+
 ## 2026-12-02: Muscle recovery, workout score and detailed exercise figure
 **Added**
 - Runs, rides and walks now drain your muscles on the recovery map. How much depends on minutes (or miles), how leg-heavy the activity is (a run counts about 5 times more than a walk) and how hard it was (1 to 10). An unrated session counts as moderate until you rate it.
