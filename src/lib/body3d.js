@@ -15,9 +15,10 @@ export const REGIONS = ['chest', 'frontDelts', 'sideDelts', 'rearDelts', 'traps'
 const MESH = { pelvis: 0, lower: 1, upper: 2, neck: 3, head: 4 };
 const SIDE = { R: { clav: 15, thigh: 16, shin: 17, foot: 18, uarm: 19, farm: 20, hand: 21, fprox: 22, fdist: 23, thumb: 24 }, L: { clav: 5, thigh: 6, shin: 7, foot: 8, uarm: 9, farm: 10, hand: 11, fprox: 12, fdist: 13, thumb: 14 } };
 // Extra bones that keep joints full when they bend: *Half sit halfway between
-// two bones; uarmTop swings with the arm without twisting; farmEnd turns with the hand.
-const NB = 41;
-const X = { R: { shHalf: 25, uTop: 26, elHalf: 27, fEnd: 28, hipHalf: 29, knHalf: 30, anHalf: 31, wrHalf: 32 }, L: { shHalf: 33, uTop: 34, elHalf: 35, fEnd: 36, hipHalf: 37, knHalf: 38, anHalf: 39, wrHalf: 40 } };
+// two bones; uTop swings with the arm without twisting; fEnd turns with the hand;
+// uMid and fMid sit between, so a twist is spread along the whole limb.
+const NB = 45;
+const X = { R: { shHalf: 25, uTop: 26, elHalf: 27, fEnd: 28, hipHalf: 29, knHalf: 30, anHalf: 31, wrHalf: 32, uMid: 41, fMid: 42 }, L: { shHalf: 33, uTop: 34, elHalf: 35, fEnd: 36, hipHalf: 37, knHalf: 38, anHalf: 39, wrHalf: 40, uMid: 43, fMid: 44 } };
 
 const frame = (y, z) => {
   const b = norm(y);
@@ -26,6 +27,14 @@ const frame = (y, z) => {
   c = norm(sub(c, mul(b, dot(c, b))));
   return [cross(b, c), b, c];
 };
+// A bone along y that bends around `hinge`.
+const hinged = (y, hinge) => {
+  const b = norm(y);
+  const a = norm(sub(hinge, mul(b, dot(hinge, b))));
+  return [a, b, cross(a, b)];
+};
+// Signed angle from a to b around axis k, in degrees.
+const angleAbout = (a, b, k) => (Math.atan2(dot(cross(a, b), k), dot(a, b)) * 180) / Math.PI;
 // 3x3 matrices are three column vectors.
 const mv = (m, v) => add(add(mul(m[0], v[0]), mul(m[1], v[1])), mul(m[2], v[2]));
 const tr = (m) => [0, 1, 2].map((i) => [m[0][i], m[1][i], m[2][i]]);
@@ -153,8 +162,9 @@ function reskin(n, pos, jin, win, rest) {
     const ua = acc[S.uarm];
     if (ua > 0) {
       const m = Math.max(0, Math.min(1, (along(S.uarm, S.farm) - 0.1) / 0.75));
-      acc[S.uarm] = ua * m;
-      acc[E.uTop] += ua * (1 - m);
+      acc[S.uarm] = ua * Math.max(0, 2 * m - 1);
+      acc[E.uMid] += ua * (1 - Math.abs(2 * m - 1));
+      acc[E.uTop] += ua * Math.max(0, 1 - 2 * m);
       // Shoulder: whatever is shared with the torso leans on the half bone.
       const tors = acc[S.clav] + acc[MESH.upper];
       if (tors > 0.02 && acc[E.uTop] > 0) {
@@ -171,8 +181,9 @@ function reskin(n, pos, jin, win, rest) {
     const fa = acc[S.farm];
     if (fa > 0) {
       const m = Math.max(0, Math.min(1, (along(S.farm, S.hand) - 0.15) / 0.8));
-      acc[S.farm] = fa * (1 - m);
-      acc[E.fEnd] += fa * m;
+      acc[S.farm] = fa * Math.max(0, 1 - 2 * m);
+      acc[E.fMid] += fa * (1 - Math.abs(2 * m - 1));
+      acc[E.fEnd] += fa * Math.max(0, 2 * m - 1);
     }
     let left = 255;
     let sum = 0;
@@ -267,6 +278,7 @@ export function loadBody() {
     });
   return loading;
 }
+export const body = () => B; // for scripts/body/check.mjs
 export const bodyReady = () => !!B && !dead;
 
 // ---------- posing ----------
@@ -275,7 +287,7 @@ const UNDERHAND = /curl|chin|underhand|supinated|reverse-grip/;
 const NEUTRAL = /dip|hammer|neutral|rope|farmer|carry/;
 
 // Every bone's place for one frame `p` (from framesAt), plus the points props hang on.
-function solve(p, ex, hold) {
+export function solve(p, ex, holding, spec = {}) {
   const { J, f: rf, info } = B.bind;
   const o = p.orient;
   const curl = p.curl || 0;
@@ -287,8 +299,16 @@ function solve(p, ex, hold) {
   const tw = p.twist || 0;
   // The torso frame already holds the whole twist; the hips take back most of it.
   const untwist = turn(base, tor.dir, -tw * 0.65);
-  const fp = turn(untwist, right, -curl * 26);
-  const fl = turn(turn(base, tor.dir, -tw * 0.3), right, curl * 6);
+  // Past about 70 degrees of hip bend the pelvis tucks under, which is what
+  // makes room for the thighs in a deep squat.
+  const bend = ['R', 'L'].map((s) => {
+    const hip = add(p.pelvis, mul(untwist[0], s === 'R' ? 0.108 : -0.108));
+    const knee = ik(hip, p[`foot${s}`], info[s].tL, info[s].sL, p[`kn${s}`]).mid;
+    return angleAbout(mul(tor.dir, -1), sub(knee, hip), mul(right, -1));
+  });
+  const tuck = Math.max(0, Math.min(24, ((bend[0] + bend[1]) / 2 - 70) * 0.5));
+  const fp = turn(untwist, right, -curl * 26 - tuck);
+  const fl = turn(turn(base, tor.dir, -tw * 0.3), right, curl * 6 - tuck * 0.5);
   const fu = turn(base, right, curl * 34);
   const off = (a, b) => sub(J[b], J[a]);
   const at = (fr, v) => mv(fr, v); // torso rest frames are the identity
@@ -306,6 +326,9 @@ function solve(p, ex, hold) {
   pose[4] = [fh, add(o3, at(fn, off(3, 4)))];
   const tU = { dir: fu[1], fwd: fu[2], right: fu[0] };
   const out = {};
+  const grips = {};
+  const shared = !spec.oneHand && ['cable', 'band', 'machine'].includes(holding) && (spec.props || []).some((q) => q.type === 'cable' && q.to === 'mid');
+  const joints = []; // [name, degrees, least, most] for scripts/body/check.mjs
   for (const s of ['R', 'L']) {
     const S = SIDE[s];
     const I = info[s];
@@ -314,42 +337,58 @@ function solve(p, ex, hold) {
     const sh0 = add(add(o2, at(fu, off(2, S.uarm))), mul(fu[1], p.shrug || 0));
     const sh = girdle(sh0, hand, tU);
     pose[S.clav] = [swing(fu, norm(sub(sh0, clavO)), norm(sub(sh, clavO))), clavO];
-    // Is this hand planted on the floor or a box rather than holding something?
-    const planted = !hold && orientP(hand, o)[1] < 0.6 && Math.abs(orientD(tor.dir, o)[1]) < 0.75 && orientP(sh, o)[1] - orientP(hand, o)[1] > 0.12;
-    const reach = hold ? I.grip : planted ? 0 : 0.02;
+    const planted = p[`plant${s}`] || 0;
+    const hold = planted || (spec.oneHand && s === 'L') ? null : holding;
+    const reach = hold ? I.grip : 0.02 * (1 - planted);
     const arm = ik(sh, hand, I.uL, I.fL + reach, p[`el${s}`]);
     const ud = norm(sub(arm.mid, sh));
     const fd = norm(sub(arm.end, arm.mid));
     const wr = add(arm.mid, mul(fd, I.fL));
     const top = swing(rf[S.uarm].map((v) => at(fu, v)), at(fu, rf[S.uarm][1]), ud);
+    const uF = hinged(ud, arm.hinge);
+    const fF = hinged(fd, arm.hinge);
     pose[X[s].uTop] = [top, sh];
-    pose[S.uarm] = [frame(ud, arm.pole), sh];
-    pose[S.farm] = [frame(fd, arm.pole), arm.mid];
-    // Which way the thumb points.
-    const lateral = mul(cross(fd, arm.pole), I.sgn); // out to the side for a hanging arm
-    let thumb;
-    let hd = fd;
-    if (planted) {
-      hd = norm(add(mul(orientLocal([0, 1, 0], o), -0.12), headward(tor, o)));
-      thumb = mul(right, -I.sgn);
-    } else if (hold) {
-      const bar = hold === 'goblet' || hold === 'dbmid' ? tor.dir : [1, 0, 0];
+    pose[S.uarm] = [uF, sh];
+    pose[S.farm] = [fF, arm.mid];
+    // Which way the thumb points, as a turn of the forearm: 0 = palms facing each
+    // other, 90 = palm down (thumb in), -90 = palm up. Nobody can turn it further.
+    const neutral = mul(fF[2], -1);
+    const inward = mul(cross(neutral, fd), I.sgn);
+    let roll = 25 + (p.grip || 0) * 0.7;
+    let thumb = null;
+    if (hold) {
       const name = `${ex.id} ${ex.pattern}`;
-      if (NEUTRAL.test(name) || hold === 'trap') thumb = add(mul(arm.pole, -1), mul(lateral, 0.05));
-      else if (hold === 'goblet' || hold === 'dbmid') thumb = dot(bar, arm.pole) > 0 ? mul(bar, -1) : bar;
-      else thumb = mul(bar, UNDERHAND.test(name) ? I.sgn : -I.sgn);
-      if (len(cross(norm(thumb), fd)) < 0.35) thumb = mul(arm.pole, -1);
-    } else thumb = add(mul(arm.pole, -1), mul(lateral, -0.15));
-    const fhd = frame(hd, thumb);
+      const under = UNDERHAND.test(name) && !/hammer|reverse-curl/.test(name);
+      if (NEUTRAL.test(name) || hold === 'trap') roll = 0;
+      else {
+        const bar = hold === 'bar' || hold === 'ezbar' || shared;
+        // Along the bar, or up a dumbbell held on end; a free handle turns as the pose says.
+        const across = hold === 'goblet' || hold === 'dbmid' ? mul(tor.dir, dot(tor.dir, neutral) < 0 ? -1 : 1) : mul(fu[0], under ? I.sgn : -I.sgn);
+        const flat = sub(across, mul(fd, dot(across, fd)));
+        const want = bar || hold === 'goblet' || hold === 'dbmid' ? Math.atan2(dot(flat, inward), dot(flat, neutral)) * (180 / Math.PI) : (p.grip || 0);
+        if (bar) thumb = flat;
+        else roll = Math.max(-85, Math.min(85, want));
+        joints.push([`grip${s}`, want, -100, 100]);
+      }
+    }
+    thumb ||= add(mul(neutral, Math.cos((roll * Math.PI) / 180)), mul(inward, Math.sin((roll * Math.PI) / 180)));
+    let fhd = frame(fd, thumb);
+    if (planted) {
+      // Flat on the floor, fingers toward the head.
+      const flat = frame(norm(add(mul(orientLocal([0, 1, 0], o), -0.12), spec.fingers ? orientLocal(spec.fingers, o) : headward(tor, o))), mul(right, -I.sgn));
+      fhd = halfway(fhd, flat, planted);
+      thumb = fhd[2];
+    }
     pose[S.hand] = [fhd, wr];
-    const twisted = frame(fd, planted ? mul(arm.pole, -1) : thumb);
     // The far end of the forearm follows the hand (as a twist about its own length).
+    const twisted = swing(fhd, fhd[1], fd);
     const restTwist = mm(tr(rf[S.farm]), frame(rf[S.farm][1], rf[S.hand][2]));
     pose[X[s].fEnd] = [mm(twisted, tr(restTwist)), arm.mid];
+    joints.push([`upper arm twist${s}`, angleAbout(top[0], uF[0], ud) * I.sgn, -100, 100], [`forearm twist${s}`, Math.atan2(dot(twisted[2], inward), dot(twisted[2], neutral)) * (180 / Math.PI), -100, 100], [`elbow${s}`, (Math.acos(Math.max(-1, Math.min(1, dot(ud, fd)))) * 180) / Math.PI, 0, 150], [`wrist${s}`, (Math.acos(Math.max(-1, Math.min(1, dot(fd, fhd[1])))) * 180) / Math.PI, 0, 95], [`hand gap${s}`, arm.miss * 100, 0, 2]);
     // Fingers: closed around a handle, loose otherwise.
     const palm = mul(cross(fhd[1], fhd[2]), I.sgn);
     const bend = (fr, deg) => swing(fr, fr[1], norm(add(mul(fr[1], Math.cos((deg * Math.PI) / 180)), mul(palmOf(fr, I.sgn), Math.sin((deg * Math.PI) / 180)))));
-    const [c1, c2, c3] = hold ? [78, 88, 42] : planted ? [4, 4, 0] : [24, 30, 10];
+    const [c1, c2, c3] = hold ? [78, 88, 42] : [24, 30, 10].map((v, i) => v + ([4, 4, 0][i] - v) * planted);
     const f1 = bend(fhd, c1);
     const f2 = bend(f1, c2);
     const local = (a, b) => mv(tr(rf[S.hand]), off(a, b));
@@ -361,17 +400,28 @@ function solve(p, ex, hold) {
 
     const hip = add(o0, at(fp, off(0, S.thigh)));
     const leg = ik(hip, p[`foot${s}`], I.tL, I.sL, p[`kn${s}`]);
-    pose[S.thigh] = [frame(sub(leg.mid, hip), leg.pole), hip];
-    pose[S.shin] = [frame(sub(leg.end, leg.mid), leg.pole), leg.mid];
-    const shinUp = sub(leg.mid, leg.end);
-    pose[S.foot] = [frame(p[`toe${s}`], shinUp), leg.end];
+    const td = norm(sub(leg.mid, hip));
+    const sd = norm(sub(leg.end, leg.mid));
+    const tF = hinged(td, leg.hinge);
+    const sF = hinged(sd, leg.hinge);
+    pose[S.thigh] = [tF, hip];
+    pose[S.shin] = [sF, leg.mid];
+    const deg = (v) => (v * 180) / Math.PI;
+    // The ankle only goes so far each way: 90 is a flat foot under an upright shin.
+    let toe = norm(p[`toe${s}`]);
+    const ankle = angleAbout(toe, mul(sd, -1), sF[0]);
+    const fits = Math.max(55, Math.min(150, ankle < -90 ? ankle + 360 : ankle));
+    if (Math.abs(fits - ankle) > 0.01) toe = rotAxis(toe, sF[0], ankle - fits);
+    pose[S.foot] = [hinged(toe, sF[0]), leg.end];
+    joints.push([`hip${s}`, deg(Math.atan2(dot(td, fp[2]), -dot(td, fp[1]))), -35, 132], [`hip out${s}`, deg(Math.asin(dot(td, fp[0]) * I.sgn)), -25, 65], [`knee${s}`, deg(Math.acos(Math.max(-1, Math.min(1, dot(td, sd))))), 0, 150], [`ankle${s}`, ankle < -90 ? ankle + 360 : ankle, 50, 158], [`foot turn${s}`, deg(Math.asin(dot(toe, sF[0]))), -40, 40], [`foot gap${s}`, leg.miss * 100, 0, 2]);
     out[`wr${s}`] = hold ? arm.end : wr;
+    grips[`grip${s}`] = orientD(norm(thumb), o);
     out[`el${s}`] = arm.mid;
     out[`sh${s}`] = sh;
     out[`kn${s}`] = leg.mid;
     out[`an${s}`] = leg.end;
     out[`hip${s}`] = hip;
-    out[`toe${s}`] = add(leg.end, mul(norm(p[`toe${s}`]), 0.15));
+    out[`toe${s}`] = add(leg.end, mul(toe, 0.15));
   }
   // Skin matrices: posed frame x rest frame undone.
   const skin = new Array(NB);
@@ -391,6 +441,8 @@ function solve(p, ex, hold) {
     half(E.knHalf, S.thigh, S.shin, S.shin);
     half(E.anHalf, S.shin, S.foot, S.foot);
     half(E.wrHalf, E.fEnd, S.hand, S.hand);
+    half(E.uMid, E.uTop, S.uarm, S.uarm);
+    half(E.fMid, S.farm, E.fEnd, S.farm);
   }
   const mats = new Float32Array(NB * 16);
   skin.forEach(([m, or, jr], k) => {
@@ -400,7 +452,8 @@ function solve(p, ex, hold) {
   });
   const j = { orient: o, xAxis: orientD([1, 0, 0], o), pelvis: orientP(o0, o), neck: orientP(o3, o), head: orientP(add(pose[4][1], mul(fh[1], 0.09)), o), chest: orientP(add(o2, mul(fu[1], 0.12)), o) };
   for (const k of Object.keys(out)) j[k] = orientP(out[k], o);
-  return { mats, j };
+  Object.assign(j, grips);
+  return { mats, j, joints };
 }
 const palmOf = (fr, sgn) => mul(cross(fr[1], fr[2]), sgn);
 const orientLocal = (v, o) => rotX(rotZneg(v, o.roll), -o.pitch);
@@ -636,6 +689,11 @@ function corners(k = 5) {
       }
     }
   }
+  // The two flat ends: join the four corner points at each pole.
+  for (const a of [0, M - 1]) {
+    const q = [0, 1, 2, 3].map((i) => a * (N + 1) + i * (k + 1));
+    idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+  }
   return { pos, nor, idx };
 }
 
@@ -717,7 +775,7 @@ const LOOK = {
 };
 
 // Turn the shared prop list into solids.
-function solids(props) {
+export function solids(props) {
   const out = [];
   const rod = (a, b, r, look) => {
     const d = sub(b, a);
@@ -787,7 +845,7 @@ function heat(g, work) {
 }
 
 // Pull-up bars, dip bars and racks are held too, though nothing is "in" the hands.
-const HOLD = (hp, spec) => (GRIPPING.has(hp) ? hp : (spec.props || []).some((q) => q.type === 'line') || spec.gait === 'bike' ? 'bar' : null);
+export const HOLD = (hp, spec) => (GRIPPING.has(hp) ? hp : (spec.props || []).some((q) => q.type === 'line' || q.to === 'mid') || spec.gait === 'bike' ? 'bar' : null);
 
 // Draw one frame into a 2D canvas (its width and height are the pixel size).
 // `p` comes from framesAt(); `bounds` from sampleBounds(). Returns false when
@@ -804,7 +862,7 @@ export function drawFigure(target, { p, spec, ex, t, hold, work, bounds, yaw = -
     canvas.width = W;
     canvas.height = H;
   }
-  const { mats, j } = solve(p, ex, HOLD(hold, spec));
+  const { mats, j } = solve(p, ex, HOLD(hold, spec), spec);
   const props = solids(buildProps(spec, ex, j, t));
 
   // Camera: a long lens at the distance where 1 m covers `scale` of the width.
