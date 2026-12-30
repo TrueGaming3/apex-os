@@ -10,6 +10,7 @@ export const HOME_CARDS = [
   ['add', 'Quick add', 'Type or say anything to log it'],
   ['game', 'Game', 'Level, HP, today’s quests'],
   ['rings', 'Rings', 'Readiness, calories, habits'],
+  ['meals', 'Prepped meals', 'What’s ready, and what to eat now'],
   ['needs', 'Needs you', 'Doses, chores, birthdays'],
   ['calendar', 'Calendar', 'Today’s events'],
   ['tips', 'APEX noticed', 'Suggestions with one-tap fixes'],

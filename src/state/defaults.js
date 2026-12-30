@@ -222,6 +222,9 @@ export const defaultState = () => {
     prepSession: null, // { id, items: [{ id, servings }], createdAt, shopped, done: {} } the meal-prep session being planned
     pantry: [],
     staples: [],
+    prepPrefs: null, // last "Plan my prep" choices: { perDay, days, diet } (lib/prepPlan.js)
+    recipeSwaps: {}, // ingredient swaps: { recipeId: { ingredient name: { item, qty, unit, aisle, note, d } } } (lib/swaps.js)
+    prices: {}, // what food costs: { grocery key: { name, price, qty, unit, pack, at } } (lib/prices.js)
     basics: null, // things you always have (salt, butter, oil); null = the starter list in lib/pantry.js DEFAULT_BASICS
     mealPlan: {},
     easeOff: [], // "Not feeling 100%" stretches: { id, reason: sick|sore|busy, from, to } (lib/ease.js)

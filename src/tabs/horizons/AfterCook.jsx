@@ -9,7 +9,8 @@ import { addDays, todayKey } from '../../lib/util.js';
 
 // Shown when you tap Finish in cook mode: log it, save leftovers, and take
 // what you used out of the pantry.
-export function AfterCookSheet({ recipe: r, servings, onClose }) {
+// prepped: opened from a prep session, so every portion is saved unless you eat one now.
+export function AfterCookSheet({ recipe: r, servings, prepped = false, onClose }) {
   const { state, updateMasterState } = useStore();
   const [logged, setLogged] = useState(false);
   const [left, setLeft] = useState(0);
@@ -37,7 +38,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
   useEffect(() => {
     if (!r) return;
     setLogged(false);
-    setLeft(Math.max(0, servings - 1));
+    setLeft(prepped ? servings : Math.max(0, servings - 1));
     setWhere('fridge');
     // Subtract measured amounts by default; "used it all" stays off unless nothing would be left.
     setUse(Object.fromEntries(rows.map((x) => [x.p.id, x.remaining != null])));
@@ -48,6 +49,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
   const log = () => {
     updateMasterState((d) => addFoodItems(d, [{ name: r.name, portion: '1 serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f, grade: r.builtIn ? { score: 90, color: 'green' } : null, source: 'recipe' }]));
     setLogged(true);
+    if (prepped) setLeft((n) => Math.max(0, n - 1));
     toast(`Logged a serving of ${r.name}`);
   };
 
@@ -65,6 +67,8 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
           if (restock(d, item.item || item.name, item.aisle)) restocked++;
         }
       }
+      // The prep session knows which dishes are done.
+      if (d.prepSession?.items?.some((i) => i.id === r.id)) d.prepSession.done = { ...(d.prepSession.done || {}), [r.id]: todayKey() };
       if (left > 0)
         d.pantry.unshift(
           makePantryItem({
@@ -82,7 +86,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
           }),
         );
     });
-    toast([left > 0 ? `Saved ${left} ${left === 1 ? 'serving' : 'servings'} of leftovers` : 'Pantry updated', restocked ? `${restocked} always-in-stock ${restocked === 1 ? 'item' : 'items'} added to groceries` : ''].filter(Boolean).join('. '));
+    toast([left > 0 ? `Saved ${left} ${left === 1 ? 'serving' : 'servings'} ${prepped ? 'for later' : 'of leftovers'}` : 'Pantry updated', restocked ? `${restocked} always-in-stock ${restocked === 1 ? 'item' : 'items'} added to groceries` : ''].filter(Boolean).join('. '));
     onClose();
   };
 
@@ -103,9 +107,9 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
         </Button>
 
         <section>
-          <h3 className="mb-2 px-1 text-headline">Leftovers</h3>
+          <h3 className="mb-2 px-1 text-headline">{prepped ? 'Portions to save' : 'Leftovers'}</h3>
           <div className="flex items-center justify-between rounded-2xl bg-pill pl-4">
-            <span className="text-body">Servings left over</span>
+            <span className="text-body">{prepped ? 'Portions made' : 'Servings left over'}</span>
             <div className="flex items-center">
               <IconBtn icon={Minus} label="Fewer leftovers" filled={false} onClick={() => setLeft((n) => Math.max(0, n - 1))} />
               <span className="w-10 text-center font-round text-[22px] font-bold tabular-nums">{left}</span>
@@ -123,7 +127,7 @@ export function AfterCookSheet({ recipe: r, servings, onClose }) {
                   { value: 'freezer', label: 'Freezer' },
                 ]}
               />
-              <p className="mt-1.5 px-1 text-cap text-label2">{where === 'fridge' ? 'Eat within 4 days. Cool it and refrigerate within 2 hours.' : 'Keeps 2 to 3 months. Thaw in the fridge overnight.'} They show in your pantry, ready to log a serving.</p>
+              <p className="mt-1.5 px-1 text-cap text-label2">{where === 'fridge' ? 'Eat within 4 days. Cool it and refrigerate within 2 hours.' : 'Keeps 2 to 3 months. Thaw in the fridge overnight.'} They show on Home, ready to log with one tap.</p>
             </div>
           )}
         </section>

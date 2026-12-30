@@ -19,6 +19,7 @@ import { RecipeHost } from './tabs/horizons/Kitchen.jsx';
 import { SavedWorkoutHost } from './tabs/train/SavedWorkouts.jsx';
 import { GuidedHost } from './components/Guided.jsx';
 import { EaseHost } from './components/Ease.jsx';
+import { EatNowHost } from './components/Meals.jsx';
 import { PlanRecipeHost } from './tabs/horizons/MealPlan.jsx';
 import { LibraryHost, PrepHost } from './tabs/horizons/RecipeLibrary.jsx';
 import { loadLibrary } from './lib/recipes.js';
@@ -235,6 +236,7 @@ function Shell() {
       {ptr.indicator}
       {unlocked && <FloatingTimers />}
       {unlocked && <Dock cats={cats} nav={here} go={go} badges={badges} />}
+      {unlocked && <EatNowHost />}
       {unlocked && <PrepHost />}
       {unlocked && <LibraryHost />}
       {unlocked && <RecipeHost />}
