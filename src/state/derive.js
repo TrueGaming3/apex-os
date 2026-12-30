@@ -47,7 +47,12 @@ export function targets(state, key = todayKey()) {
   const cm = (p.heightIn || 70) * 2.54;
   const bmr = 10 * kg + 6.25 * cm - 5 * (p.age || 30) + (p.sex === 'female' ? -161 : 5);
   const mult = ACTIVITY_LEVELS[p.activity]?.mult || 1.55;
-  const tdee = bmr * mult;
+  const formula = bmr * mult;
+  // Switched on in "How your targets are set": what you really burn, worked
+  // out from your own food and weight, replaces the formula from that week on.
+  const from = state.settings?.learnedFrom;
+  const learned = from && key >= from ? learnedBurn(state, key) : null;
+  const tdee = learned?.ready ? learned.tdee : formula;
   const phase = getDayRaw(state, key).phase || p.phase;
   const adj = PHASES[phase]?.adj ?? 0;
   const baseKcal = roundTo(tdee * (1 + adj), 10);
@@ -58,7 +63,7 @@ export function targets(state, key = todayKey()) {
   let day = null;
   if (state.settings?.adaptiveCalories !== false) {
     day = dayActivity(state, key, kg);
-    const typical = TYPICAL_EXERCISE[p.activity] ?? TYPICAL_EXERCISE.moderate;
+    const typical = learned?.ready ? learned.exercise : TYPICAL_EXERCISE[p.activity] ?? TYPICAL_EXERCISE.moderate;
     const floor = safeFloor(bmr, p.sex);
     const raw = roundTo((tdee - typical + day.burn) * (1 + adj), 10);
     // Never below the safe floor, and a rest day never drops more than 15%.
@@ -69,7 +74,60 @@ export function targets(state, key = todayKey()) {
     if (day.kind === 'rest') day.ifTrain = Math.max(kcal, roundTo((tdee - typical + SESSION_KCAL(kg)) * (1 + adj), 10));
   }
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), mult, adj, phase, kcal, baseKcal, protein, carbs, fat, weight: w, day };
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), mult, adj, phase, kcal, baseKcal, protein, carbs, fat, weight: w, day, formula: Math.round(formula), learned: learned?.ready ? learned : null };
+}
+
+// ---------- learned calories (what you really burn) ----------
+
+// Food in, against which way your weight is heading: 3,500 kcal a pound. Uses
+// the four weeks before this one, so the number moves once a week, not daily.
+// Only well-logged days count, so a day with one snack in it doesn't make it
+// look like you live on air. Needs 14 of those and 6 weigh-ins over 2 weeks.
+export const LEARN = { days: 28, foodDays: 14, weighIns: 6, span: 13 };
+const learnCache = new WeakMap();
+export function learnedBurn(state, key = todayKey()) {
+  const week = weekStartKey(key);
+  const frozen = Object.isFrozen(state.days);
+  let m = frozen ? learnCache.get(state.days) : null;
+  if (frozen && !m) learnCache.set(state.days, (m = new Map()));
+  if (m?.has(week)) return m.get(week);
+  const out = learn(state, week);
+  m?.set(week, out);
+  return out;
+}
+
+function learn(state, week) {
+  const p = state.profile;
+  const kg = (latestWeight(state, addDays(week, -1)) || 180) * 0.453592;
+  const bmr = 10 * kg + 6.25 * (p.heightIn || 70) * 2.54 - 5 * (p.age || 30) + (p.sex === 'female' ? -161 : 5);
+  const formula = bmr * (ACTIVITY_LEVELS[p.activity]?.mult || 1.55);
+  const food = [];
+  const burns = [];
+  const weights = [];
+  for (let i = LEARN.days; i >= 1; i--) {
+    const k = addDays(week, -i);
+    const day = state.days[k];
+    if (!day) continue;
+    const kcal = dayTotals(day).kcal;
+    if (kcal >= bmr * 0.6 && kcal < 8000) {
+      food.push(kcal);
+      burns.push(dayActivity(state, k, kg).burn);
+    }
+    if (Number(day.weight) > 0) weights.push([LEARN.days - i, Number(day.weight)]);
+  }
+  const span = weights.length > 1 ? weights[weights.length - 1][0] - weights[0][0] : 0;
+  const base = { ready: false, foodDays: food.length, weighIns: weights.length, span, formula: Math.round(formula) };
+  if (food.length < LEARN.foodDays || weights.length < LEARN.weighIns || span < LEARN.span) return base;
+  // Straight line through the weigh-ins, so one heavy morning doesn't matter.
+  const mx = avg(weights.map((x) => x[0]));
+  const my = avg(weights.map((x) => x[1]));
+  const slope = clamp(sum(weights.map(([x, y]) => (x - mx) * (y - my))) / sum(weights.map(([x]) => (x - mx) ** 2)), -0.4, 0.4);
+  const eaten = avg(food);
+  const raw = eaten - slope * 3500;
+  // More logged days, more trust. It never strays more than 25% from the formula.
+  const trust = clamp(0.5 + ((food.length - LEARN.foodDays) / (LEARN.days - LEARN.foodDays)) * 0.5, 0.5, 1);
+  const tdee = roundTo(clamp(formula + (raw - formula) * trust, formula * 0.75, formula * 1.25), 10);
+  return { ...base, ready: true, tdee, eaten: Math.round(eaten), perWeek: Math.round(slope * 70) / 10, trust, exercise: Math.round(avg(burns)) };
 }
 
 // ---------- adaptive calories (rest day vs training day) ----------
@@ -306,6 +364,24 @@ export function streak(state) {
 
 // Days off and skipped days neither add to a streak nor break it. Habits with a
 // weekly number count weeks instead of days.
+// Every time you've ever done a habit. A missed day can't take one away.
+const totalsCache = new WeakMap();
+export function habitTotal(state, h) {
+  let c = totalsCache.get(state);
+  if (!c) totalsCache.set(state, (c = { view: { ...state, days: Object.freeze({ ...state.days }) }, n: new Map() }));
+  if (c.n.has(h.id)) return c.n.get(h.id);
+  // Workouts and focus time can sit on days without a saved day of their own.
+  const keys = new Set(Object.keys(state.days));
+  if (h.link === 'workout') for (const w of finishedWorkouts(state)) keys.add(w.date);
+  if (h.link === 'focus') for (const f of state.focus) keys.add(f.date);
+  let n = 0;
+  for (const k of keys) if (habitStatus(c.view, k, h).done) n++;
+  c.n.set(h.id, n);
+  return n;
+}
+export const HABIT_MARKS = [10, 25, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000];
+export const nextMark = (n) => HABIT_MARKS.find((x) => x > n) || Math.ceil((n + 1) / 1000) * 1000;
+
 export function habitStreak(state, habit) {
   const today = todayKey();
   if (habit.perWeek) {
@@ -446,14 +522,20 @@ function fatigueModel(state, now = Date.now()) {
 export function recovery(state, now = Date.now()) {
   const { base, lastBase } = fatigueModel(state, now);
   const out = {};
-  for (const m of Object.keys(MUSCLES)) out[m] = { pct: Math.round(clamp(100 - base[m], 0, 100)), last: lastBase[m] || null };
+  const sore = state.days[dateKey(new Date(now))]?.sore || {};
+  for (const m of Object.keys(MUSCLES)) out[m] = { pct: Math.round(Math.min(clamp(100 - base[m], 0, 100), SORE_CAP[sore[m]] ?? 100)), last: lastBase[m] || null };
   return out;
 }
+
+// Saying a muscle is sore today holds its recovery down for the day, whatever
+// the training log says (lib/soreness.js).
+const SORE_CAP = { 1: 85, 2: 55, 3: 25 };
 
 // The detailed regions the body map draws, with what caused the fatigue.
 export function muscleRecovery(state, now = Date.now()) {
   const { detail, lastDetail, sources } = fatigueModel(state, now);
   const out = {};
+  const sore = state.days[dateKey(new Date(now))]?.sore || {};
   for (const m of DETAIL_KEYS) {
     const src = Object.values(
       (sources[m] || []).reduce((acc, s) => {
@@ -462,9 +544,10 @@ export function muscleRecovery(state, now = Date.now()) {
         return acc;
       }, {}),
     ).sort((a, b) => b.hit - a.hit);
-    const pct = Math.round(clamp(100 - detail[m], 0, 100));
+    const level = sore[DETAIL[m].parent] || 0;
+    const pct = Math.round(Math.min(clamp(100 - detail[m], 0, 100), SORE_CAP[level] ?? 100));
     const hoursLeft = detail[m] > 0 ? Math.ceil((Math.min(100, detail[m]) / 100) * DETAIL[m].window) : 0;
-    out[m] = { pct, last: lastDetail[m] || null, sources: src.slice(0, 3), hoursLeft };
+    out[m] = { pct, last: lastDetail[m] || null, sources: src.slice(0, 3), hoursLeft, sore: level };
   }
   return out;
 }

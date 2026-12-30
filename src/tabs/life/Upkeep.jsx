@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { House, Car, Sprout, PawPrint, User, Plus, Wrench, Check, Trash2, Sparkles, CalendarPlus } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Chip, Sheet, Field, TextInput, NumInput, Select, DateInput, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -21,6 +22,7 @@ export function UpkeepCard() {
   const { state, updateMasterState } = useStore();
   const [area, setArea] = useState('all');
   const [edit, setEdit] = useState(null);
+  useOpenItem('upkeep', (id) => setEdit(state.upkeep.find((x) => x.id === id) || null));
   const [pick, setPick] = useState(false);
   const rows = state.upkeep.map((u) => ({ u, s: upkeepStatus(u) })).sort((a, b) => a.s.left - b.s.left);
   const areas = UPKEEP_AREAS.filter((a) => rows.some((r) => r.u.area === a.value));

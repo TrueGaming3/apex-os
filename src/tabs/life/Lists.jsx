@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ListChecks, NotebookPen, Plus, Trash2, RotateCcw, Pin, Search, Luggage } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, CheckCircle, Sheet, TextInput, TextArea, Field, Toggle, Row, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -15,6 +16,7 @@ const PRESETS = {
 export function ListsCard() {
   const { state, updateMasterState } = useStore();
   const [openId, setOpenId] = useState(null);
+  useOpenItem('list', setOpenId);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const create = (n, items = []) => {
@@ -164,6 +166,7 @@ function ListSheet({ list, onClose }) {
 export function NotesCard() {
   const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
+  useOpenItem('note', (id) => setEdit(state.notes.find((x) => x.id === id) || null));
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const notes = state.notes.filter((n) => !needle || `${n.title} ${n.text}`.toLowerCase().includes(needle)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.at < b.at ? 1 : -1));

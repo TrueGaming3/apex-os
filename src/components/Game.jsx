@@ -2,16 +2,17 @@
 // badges, shop, rules), celebrations, and Settings › Game mode.
 // All numbers come from simulate() in lib/game.js.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Beef, Check, ChevronRight, Crown, Dices, Dumbbell, Flame, Footprints, Gift, Heart, HeartCrack, Medal, Mountain, RotateCcw, Shield, Skull, Smile, Snowflake, Swords, Timer, Trophy, Weight, Plus, Gamepad2 } from 'lucide-react';
+import { Beef, Check, ChevronRight, Crown, Dices, Dumbbell, Flame, Footprints, Gift, Heart, HeartCrack, Medal, Mountain, RotateCcw, Shield, Skull, Smile, Snowflake, Swords, Timer, Trophy, Weight, Plus, Gamepad2, Award, CalendarCheck, Gem, Lock, Repeat, StretchHorizontal } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { Card, ProgressBar, Segmented, Sheet, Toggle, TextInput, NumInput, Field, toast, confirmAsk, cx } from './ui.jsx';
 import { SwipeRow, haptic, withUndo } from './gestures.jsx';
 import { chime } from '../lib/sound.js';
 import { todayKey, fmtDay, sum } from '../lib/util.js';
 import { BadgeMedal, BossArt, Burst, Coin, RankEmblem } from './GameArt.jsx';
-import { BADGES, COINS, GAME_EVENT, INTENSITY, RANKS, STAT, STATS, XP, ensureGame, freezeToday, gameOn, openGame, rankFor, rerollQuest, rewardId, simulate } from '../lib/game.js';
+import { BADGES, COINS, GAME_EVENT, INTENSITY, MONTH_MEDALS, monthWord, RANKS, STAT, STATS, XP, ensureGame, freezeToday, gameOn, openGame, rankFor, rerollQuest, rewardId, simulate } from '../lib/game.js';
+import { LOOKS, closestBadges, lookOf, nextLook, titleOf } from '../lib/unlocks.js';
 
-const BADGE_ICONS = { Trophy, Dumbbell, Medal, Weight, Mountain, Flame, Footprints, Swords, Crown, Skull, Beef, Smile, Timer, RotateCcw, Shield };
+const BADGE_ICONS = { Trophy, Dumbbell, Medal, Weight, Mountain, Flame, Footprints, Swords, Crown, Skull, Beef, Smile, Timer, RotateCcw, Shield, Award, CalendarCheck, Gem, Repeat, StretchHorizontal };
 const n = (x) => Math.round(x || 0).toLocaleString();
 
 // ---------- pieces ----------
@@ -108,6 +109,7 @@ export function GameCard() {
   const rusting = sim.stats.filter((s) => s.rusting);
   const soon = sim.stats.filter((s) => !s.rusting && s.daysLeft === 1);
   const doneQ = sim.quests.filter((q) => q.done).length;
+  const title = titleOf(state, sim);
   return (
     <Card className="!p-0 overflow-hidden">
       <button type="button" onClick={() => openGame('today')} className="block w-full p-4 text-left active:bg-white/[0.03]" aria-label="Open Game mode">
@@ -116,7 +118,7 @@ export function GameCard() {
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate text-headline">
-                Level {sim.level.level} <span className="font-normal" style={{ color: sim.rank.color }}>{sim.rank.name}</span>
+                Level {sim.level.level} <span className="font-normal" style={{ color: sim.rank.color }}>{title || sim.rank.name}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1 font-round text-foot font-semibold tabular-nums text-[#FFD60A]">
                 <Coin size={16} /> {n(sim.coins)}
@@ -270,7 +272,7 @@ function TodayTab({ sim }) {
             {sim.events.slice(0, 15).map((e, i) => (
               <li key={i} className="flex gap-3 rounded-xl bg-pill px-3 py-2 text-foot">
                 <span className="w-14 shrink-0 text-cap text-label2">{fmtDay(e.key, { short: true })}</span>
-                <span className={cx('min-w-0 flex-1', ['boss-lost', 'ko', 'streak-lost', 'rust', 'hp'].includes(e.kind) ? 'text-[#FF9F8A]' : ['boss', 'level', 'revive', 'comeback', 'shield'].includes(e.kind) ? 'text-[#9FE8B0]' : '')}>{e.text}</span>
+                <span className={cx('min-w-0 flex-1', ['boss-lost', 'ko', 'streak-lost', 'rust', 'hp'].includes(e.kind) ? 'text-[#FF9F8A]' : ['boss', 'level', 'revive', 'comeback', 'shield', 'medal'].includes(e.kind) ? 'text-[#9FE8B0]' : '')}>{e.text}</span>
               </li>
             ))}
           </ul>
@@ -357,26 +359,159 @@ function StatsTab({ sim }) {
   );
 }
 
-function BadgesTab({ sim }) {
-  const got = BADGES.filter((b) => sim.badges[b.id]).length;
+// Background colors, one every few levels. The next one shows how far it is.
+function Looks({ sim }) {
+  const { state, updateMasterState } = useStore();
+  const cur = lookOf(state).id;
+  const lv = sim.level.level;
+  const next = nextLook(lv);
+  const pick = (l) => {
+    if (l.level > lv) return toast(`${l.name} unlocks at level ${l.level}.`);
+    if (l.id === cur) return;
+    withUndo(updateMasterState, `Background: ${l.name}`, (d) => {
+      ensureGame(d).look = l.id;
+    });
+    haptic('light');
+  };
   return (
-    <div>
-      <p className="mb-3 text-foot text-label2">
-        {got} of {BADGES.length} earned
-      </p>
-      <ul className="grid grid-cols-3 gap-2">
-        {BADGES.map((b) => {
-          const when = sim.badges[b.id];
-          const I = BADGE_ICONS[b.icon] || Trophy;
+    <section>
+      <div className="mb-2 flex items-baseline justify-between">
+        <h3 className="text-headline">Looks</h3>
+        <span className="text-cap text-label2">{next ? `${next.name} at level ${next.level}` : 'All unlocked'}</span>
+      </div>
+      <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
+        {LOOKS.map((l) => {
+          const open = l.level <= lv;
           return (
-            <li key={b.id} className={cx('flex flex-col items-center rounded-2xl p-2.5 text-center', when ? 'bg-white/[0.09]' : 'bg-white/[0.03]')}>
-              <BadgeMedal id={b.id} icon={I} earned={!!when} size={62} />
-              <span className="mt-1.5 text-cap font-semibold leading-tight">{b.name}</span>
-              <span className="mt-0.5 text-[11px] leading-tight text-label2">{when ? fmtDay(when, { short: true }) : b.desc}</span>
+            <li key={l.id} className="shrink-0">
+              <button type="button" onClick={() => pick(l)} aria-pressed={l.id === cur} aria-label={open ? `Use the ${l.name} background` : `${l.name}, unlocks at level ${l.level}`} className="block w-[82px] text-center active:scale-95">
+                <span
+                  className={cx('relative grid h-[104px] w-full place-items-center overflow-hidden rounded-2xl border-2', l.id === cur ? 'border-white' : 'border-white/10')}
+                  style={{ background: `radial-gradient(circle at 15% 10%, rgba(${l.a},.85), transparent 62%), radial-gradient(circle at 90% 95%, rgba(${l.b},.75), transparent 62%), #0a0b10`, backgroundOrigin: 'border-box', filter: open ? undefined : 'saturate(.55) brightness(.5)' }}
+                >
+                  {l.id === cur && <Check size={22} strokeWidth={3} aria-hidden />}
+                  {!open && <Lock size={18} aria-hidden />}
+                </span>
+                <span className="mt-1 block truncate text-cap font-semibold">{l.name}</span>
+                {!open && <span className="block text-[11px] text-label2">Level {l.level}</span>}
+              </button>
             </li>
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+const MEDAL_ID = { bronze: 'w1', silver: 'w50', gold: 'w100' }; // for the medal's metal
+function MonthMedals({ sim }) {
+  const ym = todayKey().slice(0, 7);
+  const now = sim.medals[ym] || { clears: 0, tier: null };
+  const next = MONTH_MEDALS.find((x) => x.at > now.clears);
+  const past = Object.keys(sim.medals).filter((k) => k !== ym && sim.medals[k].tier).sort().reverse();
+  return (
+    <section>
+      <h3 className="mb-2 text-headline">{monthWord(ym)} medal</h3>
+      <div className="rounded-2xl bg-pill p-3.5">
+        <div className="flex items-center gap-3">
+          <BadgeMedal id={MEDAL_ID[now.tier || next?.key || 'gold']} icon={Award} earned={!!now.tier} size={58} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sub font-semibold">{now.tier ? `${MONTH_MEDALS.find((x) => x.key === now.tier).label} earned` : `${now.clears} of ${next.at} full-clear days`}</p>
+            <p className="mt-0.5 text-cap text-label2">{next ? `${next.at - now.clears} more day${next.at - now.clears === 1 ? '' : 's'} with every quest cleared for ${next.label.toLowerCase()} and ${next.coins} coins.` : 'The best medal there is. A new one starts next month.'}</p>
+            <div className="mt-2">
+              <ProgressBar value={Math.min(now.clears, 20)} max={20} color="#FFD60A" height={6} label="Days toward gold" />
+            </div>
+          </div>
+        </div>
+        {past.length > 0 && (
+          <ul className="no-scrollbar mt-3 flex gap-3 overflow-x-auto">
+            {past.map((k) => (
+              <li key={k} className="shrink-0 text-center">
+                <BadgeMedal id={MEDAL_ID[sim.medals[k].tier]} icon={Award} size={44} />
+                <span className="block text-[11px] text-label2">{fmtDay(`${k}-15`, { short: true }).split(' ')[0]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function BadgesTab({ sim }) {
+  const { state, updateMasterState } = useStore();
+  const got = BADGES.filter((b) => sim.badges[b.id]).length;
+  const close = closestBadges(sim);
+  const worn = titleOf(state, sim) ? state.game.title : '';
+  const wear = (b) => {
+    const off = worn === b.id;
+    withUndo(updateMasterState, off ? `Your title is ${sim.rank.name} again` : `Your title is now “${b.name}”`, (d) => {
+      ensureGame(d).title = off ? '' : b.id;
+    });
+    haptic('light');
+  };
+  // Earned first, then the rest in order.
+  const list = [...BADGES.filter((b) => sim.badges[b.id]), ...BADGES.filter((b) => !sim.badges[b.id])];
+  return (
+    <div className="space-y-5">
+      <Looks sim={sim} />
+      <MonthMedals sim={sim} />
+      {close.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-headline">Almost yours</h3>
+          <ul className="space-y-1.5">
+            {close.map((b) => (
+              <li key={b.id} className="flex items-center gap-3 rounded-2xl bg-pill p-3">
+                <BadgeMedal id={b.id} icon={BADGE_ICONS[b.icon] || Trophy} earned={false} size={46} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-sub font-semibold">{b.name}</span>
+                    <span className="shrink-0 font-round text-cap tabular-nums text-label2">
+                      {n(b.have)} / {n(b.at)}
+                    </span>
+                  </span>
+                  <span className="mb-1.5 block text-cap text-label2">{b.desc}</span>
+                  <ProgressBar value={b.pct * 100} max={100} color="#FF9F0A" height={5} label={b.name} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section>
+        <div className="flex items-baseline justify-between">
+          <h3 className="text-headline">Badges</h3>
+          <span className="text-cap text-label2">
+            {got} of {BADGES.length} earned
+          </span>
+        </div>
+        <p className="mb-2 mt-0.5 text-cap text-label2">Tap one you&rsquo;ve earned to wear its name as your title.</p>
+        <ul className="grid grid-cols-3 gap-2">
+          {list.map((b) => {
+            const when = sim.badges[b.id];
+            const I = BADGE_ICONS[b.icon] || Trophy;
+            const inner = (
+              <>
+                <BadgeMedal id={b.id} icon={I} earned={!!when} size={62} />
+                <span className="mt-1.5 text-cap font-semibold leading-tight">{b.name}</span>
+                <span className="mt-0.5 text-[11px] leading-tight text-label2">{worn === b.id ? 'Your title' : when ? fmtDay(when, { short: true }) : b.desc}</span>
+              </>
+            );
+            const cls = 'flex h-full w-full flex-col items-center rounded-2xl p-2.5 text-center';
+            return (
+              <li key={b.id}>
+                {when ? (
+                  <button type="button" onClick={() => wear(b)} aria-pressed={worn === b.id} className={cx(cls, 'bg-white/[0.09] active:scale-95', worn === b.id && 'ring-2 ring-[#FFD60A]')}>
+                    {inner}
+                  </button>
+                ) : (
+                  <div className={cx(cls, 'bg-white/[0.03]')}>{inner}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
@@ -539,12 +674,13 @@ export function GameRules({ showSwitch = true }) {
 const TABS = [
   { value: 'today', label: 'Today' },
   { value: 'stats', label: 'Stats' },
-  { value: 'badges', label: 'Badges' },
+  { value: 'badges', label: 'Unlocks' },
   { value: 'shop', label: 'Shop' },
   { value: 'rules', label: 'Rules' },
 ];
 
 function GameSheet({ open, tab, setTab, onClose, sim }) {
+  const { state } = useStore();
   return (
     <Sheet open={open} onClose={onClose} title="Game mode">
       <div className="space-y-4">
@@ -552,7 +688,7 @@ function GameSheet({ open, tab, setTab, onClose, sim }) {
           <RankEmblem level={sim.level.level} size={60} glow />
           <div className="min-w-0 flex-1">
             <p className="text-title">
-              Level {sim.level.level} <span style={{ color: sim.rank.color }}>{sim.rank.name}</span>
+              Level {sim.level.level} <span style={{ color: sim.rank.color }}>{titleOf(state, sim) || sim.rank.name}</span>
             </p>
             <div className="mt-1">
               <ProgressBar value={sim.level.into} max={sim.level.need} color={sim.rank.color} />
@@ -640,7 +776,8 @@ export function GameHost() {
     if (!first) {
       if (sim.level.level > seen.level) {
         const prevRank = rankFor(seen.level);
-        items.push({ kind: 'level', level: sim.level.level, eyebrow: sim.rank.index > prevRank.index ? 'New rank' : 'Level up', title: sim.rank.index > prevRank.index ? `${sim.rank.name}` : `Level ${sim.level.level}`, sub: sim.rank.index > prevRank.index ? `You reached level ${sim.level.level}. Most people never get here.` : `+${COINS.level} coins. ${sim.level.need} XP to the next one.` });
+        const newLook = [...LOOKS].reverse().find((l) => l.level > seen.level && l.level <= sim.level.level);
+        items.push({ kind: 'level', level: sim.level.level, eyebrow: sim.rank.index > prevRank.index ? 'New rank' : 'Level up', title: sim.rank.index > prevRank.index ? `${sim.rank.name}` : `Level ${sim.level.level}`, sub: sim.rank.index > prevRank.index ? `You reached level ${sim.level.level}. Most people never get here.${newLook ? ` New look: ${newLook.name}, in Unlocks.` : ''}` : `+${COINS.level} coins. ${sim.level.need} XP to the next one.${newLook ? ` New look: ${newLook.name}, in Unlocks.` : ''}` });
       }
       if (bossNew) items.push({ kind: 'boss', eyebrow: 'Boss defeated', title: sim.boss.name, sub: `+${XP.boss} XP and ${COINS.boss} coins.` });
       for (const id of newBadges.slice(0, 3)) {

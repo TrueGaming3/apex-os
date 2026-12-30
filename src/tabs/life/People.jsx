@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Users, Plus, Cake, CalendarHeart, Trash2, CalendarPlus, RotateCw, Phone, CalendarDays } from 'lucide-react';
 import { useUI } from '../../state/ui.jsx';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, TextArea, Select, DateInput, Toggle, Segmented, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -18,6 +19,7 @@ export const talkedTo = (draft, id) => {
 export function PeopleCard() {
   const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
+  useOpenItem('person', (id) => setEdit(state.people.find((x) => x.id === id) || null));
   const rows = state.people.map((p) => ({ p, r: reachOut(p) })).sort((a, b) => (a.r?.days ?? 9999) - (b.r?.days ?? 9999) || a.p.name.localeCompare(b.p.name));
   return (
     <Card>
@@ -111,6 +113,7 @@ export function BirthdaysCard() {
 export function DatesCard() {
   const { state, updateMasterState } = useStore();
   const [edit, setEdit] = useState(null);
+  useOpenItem('date', (id) => setEdit(state.dates.find((x) => x.id === id) || null));
   const list = upcomingDates(state, 3650).filter((x) => x.kind !== 'birthday');
   return (
     <Card>

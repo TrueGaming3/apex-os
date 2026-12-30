@@ -15,6 +15,7 @@ import { activeHabits, dayTotals, e1rm, finishedWorkouts, focusMinutesOn, habits
 import { getExercise } from '../data/exercises.js';
 import { gameDefaults } from '../state/defaults.js';
 import { easeOn, easedInWeek } from './ease.js';
+import { liftRanks } from './ranks.js';
 import { addDays, clamp, daysBetween, sum, todayKey, weekStartKey } from './util.js';
 
 export const GAME_EVENT = 'apex-open-game';
@@ -213,6 +214,13 @@ export const QUESTS = {
       return { value: p.filter((t) => t.done).length, target: Math.max(1, p.length) };
     },
   },
+  stretch: {
+    since: '2026-12-30',
+    stat: 'end',
+    on: (m) => m.fitbodWorkouts,
+    title: () => 'Do a stretch or warm-up routine',
+    check: (s, k) => ({ value: (s.fitness?.sessions || []).filter((x) => x.date === k && x.kind !== 'interval').length, target: 1 }),
+  },
   tasks: {
     stat: 'disc',
     on: (m) => planOn(m),
@@ -240,7 +248,9 @@ export function questStatus(state, key, id) {
   return { id, stat: q.stat, title, ...r, done, xp: XP.quest, coins: COINS.quest };
 }
 
-const available = (state) => Object.keys(QUESTS).filter((id) => QUESTS[id].on(state.settings.enabledModules || {}, state));
+// `since` keeps a newer quest out of days before it existed, so old days are
+// always replayed with the quests they really had.
+const available = (state, key = todayKey()) => Object.keys(QUESTS).filter((id) => (!QUESTS[id].since || key >= QUESTS[id].since) && QUESTS[id].on(state.settings.enabledModules || {}, state));
 
 // Three quests for a day, chosen from what happened before it: a body quest
 // (train, or recover after back-to-back training), one for your weakest stat
@@ -250,7 +260,7 @@ const HARD_QUESTS = ['train', 'recover', 'cardio', 'steps', 'habits', 'calories'
 export function pickQuests(state, key, ctx = {}, salt = '') {
   // On an easy day, only quests that don't ask for effort.
   const easy = easeOn(state, key);
-  const pool = available(state).filter((id) => !easy || !HARD_QUESTS.includes(id));
+  const pool = available(state, key).filter((id) => !easy || !HARD_QUESTS.includes(id));
   if (!pool.length) return [];
   const rnd = seeded(`${key}:${salt}`);
   const out = [];
@@ -286,6 +296,12 @@ const BOSS_NAMES = [
   ['The Scroll Serpent', 'Coils around your phone at midnight.'],
   ['Slump Titan', 'Strongest on the days you feel weakest.'],
   ['The Plateau Warden', 'Guards the weight you can’t pass.'],
+  // Newer bosses only turn up in weeks from their date on, so a week you
+  // already fought never changes.
+  ['The Frost Colossus', 'Makes every warm bed feel like a trap.', '2027-01-04'],
+  ['Takeout Mimic', 'Looks like dinner. Bites back.', '2027-01-04'],
+  ['The Clutter Kraken', 'One arm for every unfinished thing.', '2027-01-04'],
+  ['The Midnight Owlbear', 'Whispers “one more episode.”', '2027-01-04'],
 ];
 
 const BOSS_PARTS = {
@@ -300,7 +316,8 @@ const BOSS_PARTS = {
 export function pickBoss(state, week) {
   const m = state.settings.enabledModules || {};
   const rnd = seeded(`boss:${week}`);
-  const [name, lore] = BOSS_NAMES[Math.floor(rnd() * BOSS_NAMES.length)];
+  const names = BOSS_NAMES.filter((b) => !b[2] || week >= b[2]);
+  const [name, lore] = names[Math.floor(rnd() * names.length)];
   const scale = cfg(state).scale;
   const pool = Object.keys(BOSS_PARTS).filter((k) => k !== 'quests' && BOSS_PARTS[k].on(m, state));
   const parts = ['quests'];
@@ -364,7 +381,12 @@ function run(original, today) {
   let idle = 0;
   let level = 1;
   const events = [];
-  const counts = { workouts: 0, prs: 0, clears: 0, bosses: 0, quests: 0, miles: 0, volume: 0, checkins: 0, focus: 0, proteinDays: 0, comebacks: 0, hardSets: 0, rustFree: 0 };
+  const counts = { workouts: 0, prs: 0, clears: 0, bosses: 0, quests: 0, miles: 0, volume: 0, checkins: 0, focus: 0, proteinDays: 0, comebacks: 0, hardSets: 0, rustFree: 0, stretches: 0, intervals: 0, gold: 0, program: 0, habits: 0, medals: 0 };
+  const medals = {}; // monthly medals: { '2027-01': { clears, tier } }
+  const goldOn = {};
+  for (const l of liftRanks(state)) if (l.goldAt) goldOn[l.goldAt] = (goldOn[l.goldAt] || 0) + 1;
+  const sessionsOn = {};
+  for (const x of state.fitness?.sessions || []) (sessionsOn[x.date] ||= []).push(x);
   const badges = {};
   const bossLog = {};
   const questsOn = {};
@@ -420,6 +442,10 @@ function run(original, today) {
       }
     }
     if (day?.mood) counts.checkins++;
+    for (const x of sessionsOn[k] || []) counts[x.kind === 'interval' ? 'intervals' : 'stretches']++;
+    for (const w of ws) if (w.programKey) counts.program++;
+    counts.gold += goldOn[k] || 0;
+    counts.habits += habitsDone(state, k).done;
     counts.focus += focusMinutesOn(state, k);
 
     let extra = 0;
@@ -495,6 +521,18 @@ function run(original, today) {
           log(k, 'revive', 'Back on your feet. Cleared every quest, HP back to 50.');
         }
         if (isToday) todayInfo = { ...(todayInfo || {}), chest };
+        const ym = k.slice(0, 7);
+        if (ym >= MEDALS_FROM) {
+          const md = (medals[ym] ||= { clears: 0, tier: null });
+          md.clears++;
+          const won = MONTH_MEDALS.find((x) => x.at === md.clears);
+          if (won) {
+            md.tier = won.key;
+            counts.medals++;
+            if (!ko) coins += won.coins;
+            log(k, 'medal', `${won.label} medal for ${monthWord(ym)}: +${won.coins} coins.`);
+          }
+        }
       }
       // HP settles when the day is over.
       if (!isToday && quests.length) {
@@ -650,7 +688,8 @@ function run(original, today) {
     boss: boss && { ...boss, daysLeft: daysBetween(today, boss.end) },
     events: events.slice(-40).reverse(),
     badges,
-    counts,
+    medals,
+    counts: { ...counts, streak: bestStreak, level: lv.level },
   };
 }
 
@@ -674,42 +713,83 @@ function bossProgress(state, b, from, to, questsOn) {
   return p;
 }
 
+// ---------- monthly medals ----------
+// Every month is a fresh start: one medal to earn by clearing all your quests
+// on enough days. Nothing is taken away if you don't.
+export const MEDALS_FROM = '2026-12';
+export const MONTH_MEDALS = [
+  { key: 'bronze', label: 'Bronze', at: 5, coins: 30 },
+  { key: 'silver', label: 'Silver', at: 12, coins: 60 },
+  { key: 'gold', label: 'Gold', at: 20, coins: 120 },
+];
+export const monthWord = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
 // ---------- badges ----------
 
-const B = (id, name, desc, test, icon = 'Trophy') => ({ id, name, desc, test, icon });
+// Each badge is one count reaching a number, so the screens can show how close
+// you are. The ids are saved, so never change one.
+const B = (id, name, desc, count, at, icon = 'Trophy') => ({ id, name, desc, count, at, icon, test: (c) => (c[count] || 0) >= at });
 export const BADGES = [
-  B('w1', 'First rep', 'Finish your first workout', (c) => c.workouts >= 1, 'Dumbbell'),
-  B('w10', 'Regular', 'Finish 10 workouts', (c) => c.workouts >= 10, 'Dumbbell'),
-  B('w50', 'Gym rat', 'Finish 50 workouts', (c) => c.workouts >= 50, 'Dumbbell'),
-  B('w100', 'Centurion', 'Finish 100 workouts', (c) => c.workouts >= 100, 'Dumbbell'),
-  B('w250', 'Iron for life', 'Finish 250 workouts', (c) => c.workouts >= 250, 'Dumbbell'),
-  B('pr1', 'New best', 'Set your first PR', (c) => c.prs >= 1, 'Medal'),
-  B('pr25', 'Record breaker', 'Set 25 PRs', (c) => c.prs >= 25, 'Medal'),
-  B('pr100', 'Limitless', 'Set 100 PRs', (c) => c.prs >= 100, 'Medal'),
-  B('vol100k', 'Moved a house', 'Lift 100,000 lbs in total', (c) => c.volume >= 100000, 'Weight'),
-  B('vol1m', 'Moved a mountain', 'Lift 1,000,000 lbs in total', (c) => c.volume >= 1000000, 'Mountain'),
-  B('hard50', 'No easy sets', 'Rate 50 sets Hard or All out', (c) => c.hardSets >= 50, 'Flame'),
-  B('mi10', 'Ten miles', 'Run or ride 10 miles in total', (c) => c.miles >= 10, 'Footprints'),
-  B('mi100', 'Road warrior', '100 miles of cardio', (c) => c.miles >= 100, 'Footprints'),
-  B('s7', 'One week', '7-day streak', (c) => c.streak >= 7, 'Flame'),
-  B('s30', 'Locked in', '30-day streak', (c) => c.streak >= 30, 'Flame'),
-  B('s100', 'Unbreakable', '100-day streak', (c) => c.streak >= 100, 'Flame'),
-  B('q1', 'Quest taker', 'Clear your first quest', (c) => c.quests >= 1, 'Swords'),
-  B('c1', 'Full clear', 'Clear all 3 quests in a day', (c) => c.clears >= 1, 'Swords'),
-  B('c25', 'Daily grinder', 'Clear all quests on 25 days', (c) => c.clears >= 25, 'Swords'),
-  B('c100', 'Questmaster', 'Clear all quests on 100 days', (c) => c.clears >= 100, 'Crown'),
-  B('b1', 'Boss slayer', 'Beat your first weekly boss', (c) => c.bosses >= 1, 'Skull'),
-  B('b10', 'Monster hunter', 'Beat 10 bosses', (c) => c.bosses >= 10, 'Skull'),
-  B('b52', 'A year of bosses', 'Beat 52 bosses', (c) => c.bosses >= 52, 'Crown'),
-  B('p30', 'Fueled', 'Hit protein on 30 days', (c) => c.proteinDays >= 30, 'Beef'),
-  B('ci100', 'Self-aware', '100 mood check-ins', (c) => c.checkins >= 100, 'Smile'),
-  B('f1000', 'Deep worker', '1,000 focus minutes', (c) => c.focus >= 1000, 'Timer'),
-  B('cb1', 'Comeback', 'Come back after 3+ days away', (c) => c.comebacks >= 1, 'RotateCcw'),
-  B('l10', 'Grinder', 'Reach level 10', (c) => c.level >= 10, 'Shield'),
-  B('l20', 'Contender', 'Reach level 20', (c) => c.level >= 20, 'Shield'),
-  B('l30', 'Athlete', 'Reach level 30', (c) => c.level >= 30, 'Shield'),
-  B('l40', 'Elite', 'Reach level 40', (c) => c.level >= 40, 'Shield'),
-  B('l50', 'Apex', 'Reach level 50', (c) => c.level >= 50, 'Crown'),
+  B('w1', 'First rep', 'Finish your first workout', 'workouts', 1, 'Dumbbell'),
+  B('w10', 'Regular', 'Finish 10 workouts', 'workouts', 10, 'Dumbbell'),
+  B('w50', 'Gym rat', 'Finish 50 workouts', 'workouts', 50, 'Dumbbell'),
+  B('w100', 'Centurion', 'Finish 100 workouts', 'workouts', 100, 'Dumbbell'),
+  B('w250', 'Iron for life', 'Finish 250 workouts', 'workouts', 250, 'Dumbbell'),
+  B('pr1', 'New best', 'Set your first PR', 'prs', 1, 'Medal'),
+  B('pr25', 'Record breaker', 'Set 25 PRs', 'prs', 25, 'Medal'),
+  B('pr100', 'Limitless', 'Set 100 PRs', 'prs', 100, 'Medal'),
+  B('vol100k', 'Moved a house', 'Lift 100,000 lbs in total', 'volume', 100000, 'Weight'),
+  B('vol1m', 'Moved a mountain', 'Lift 1,000,000 lbs in total', 'volume', 1000000, 'Mountain'),
+  B('hard50', 'No easy sets', 'Rate 50 sets Hard or All out', 'hardSets', 50, 'Flame'),
+  B('mi10', 'Ten miles', 'Run or ride 10 miles in total', 'miles', 10, 'Footprints'),
+  B('mi100', 'Road warrior', '100 miles of cardio', 'miles', 100, 'Footprints'),
+  B('s7', 'One week', '7-day streak', 'streak', 7, 'Flame'),
+  B('s30', 'Locked in', '30-day streak', 'streak', 30, 'Flame'),
+  B('s100', 'Unbreakable', '100-day streak', 'streak', 100, 'Flame'),
+  B('q1', 'Quest taker', 'Clear your first quest', 'quests', 1, 'Swords'),
+  B('c1', 'Full clear', 'Clear all 3 quests in a day', 'clears', 1, 'Swords'),
+  B('c25', 'Daily grinder', 'Clear all quests on 25 days', 'clears', 25, 'Swords'),
+  B('c100', 'Questmaster', 'Clear all quests on 100 days', 'clears', 100, 'Crown'),
+  B('b1', 'Boss slayer', 'Beat your first weekly boss', 'bosses', 1, 'Skull'),
+  B('b10', 'Monster hunter', 'Beat 10 bosses', 'bosses', 10, 'Skull'),
+  B('b52', 'A year of bosses', 'Beat 52 bosses', 'bosses', 52, 'Crown'),
+  B('p30', 'Fueled', 'Hit protein on 30 days', 'proteinDays', 30, 'Beef'),
+  B('ci100', 'Self-aware', '100 mood check-ins', 'checkins', 100, 'Smile'),
+  B('f1000', 'Deep worker', '1,000 focus minutes', 'focus', 1000, 'Timer'),
+  B('cb1', 'Comeback', 'Come back after 3+ days away', 'comebacks', 1, 'RotateCcw'),
+  B('l10', 'Grinder', 'Reach level 10', 'level', 10, 'Shield'),
+  B('l20', 'Contender', 'Reach level 20', 'level', 20, 'Shield'),
+  B('l30', 'Athlete', 'Reach level 30', 'level', 30, 'Shield'),
+  B('l40', 'Elite', 'Reach level 40', 'level', 40, 'Shield'),
+  B('l50', 'Apex', 'Reach level 50', 'level', 50, 'Crown'),
+  B('w500', 'Lifer', 'Finish 500 workouts', 'workouts', 500, 'Dumbbell'),
+  B('w1000', 'Four digits', 'Finish 1,000 workouts', 'workouts', 1000, 'Dumbbell'),
+  B('pr250', 'Always more', 'Set 250 PRs', 'prs', 250, 'Medal'),
+  B('vol5m', 'Moved a skyline', 'Lift 5,000,000 lbs in total', 'volume', 5000000, 'Mountain'),
+  B('gold1', 'Gold standard', 'Take a lift to Gold rank', 'gold', 1, 'Gem'),
+  B('gold5', 'All-around strong', 'Take 5 lifts to Gold rank', 'gold', 5, 'Gem'),
+  B('pg12', 'Stuck to the plan', 'Finish 12 program workouts', 'program', 12, 'CalendarCheck'),
+  B('pg50', 'Program loyal', 'Finish 50 program workouts', 'program', 50, 'CalendarCheck'),
+  B('mi250', 'State line', '250 miles of cardio', 'miles', 250, 'Footprints'),
+  B('mi500', 'Cross country', '500 miles of cardio', 'miles', 500, 'Footprints'),
+  B('st10', 'Loosened up', 'Finish 10 stretch or warm-up routines', 'stretches', 10, 'StretchHorizontal'),
+  B('st50', 'Bendy', 'Finish 50 stretch or warm-up routines', 'stretches', 50, 'StretchHorizontal'),
+  B('iv10', 'Against the clock', 'Finish 10 interval timers', 'intervals', 10, 'Timer'),
+  B('h100', 'Hundred wins', 'Check off 100 habits', 'habits', 100, 'Repeat'),
+  B('h1000', 'Second nature', 'Check off 1,000 habits', 'habits', 1000, 'Repeat'),
+  B('h5000', 'It’s just who you are', 'Check off 5,000 habits', 'habits', 5000, 'Repeat'),
+  B('s200', 'Two hundred', '200-day streak', 'streak', 200, 'Flame'),
+  B('s365', 'A whole year', '365-day streak', 'streak', 365, 'Flame'),
+  B('p100', 'Protein machine', 'Hit protein on 100 days', 'proteinDays', 100, 'Beef'),
+  B('p365', 'Built on protein', 'Hit protein on 365 days', 'proteinDays', 365, 'Beef'),
+  B('ci365', 'Know yourself', '365 mood check-ins', 'checkins', 365, 'Smile'),
+  B('f10k', 'Ten thousand', '10,000 focus minutes', 'focus', 10000, 'Timer'),
+  B('b25', 'Boss breaker', 'Beat 25 bosses', 'bosses', 25, 'Skull'),
+  B('c250', 'Quest legend', 'Clear all quests on 250 days', 'clears', 250, 'Crown'),
+  B('md3', 'Medal case', 'Earn 3 monthly medals', 'medals', 3, 'Award'),
+  B('md12', 'Trophy room', 'Earn 12 monthly medals', 'medals', 12, 'Award'),
+  B('l75', 'Beyond Apex', 'Reach level 75', 'level', 75, 'Crown'),
+  B('l100', 'Triple digits', 'Reach level 100', 'level', 100, 'Crown'),
 ];
 
 // ---------- actions (run inside updateMasterState) ----------
@@ -749,7 +829,7 @@ export function rerollQuest(d, state, id, today = todayKey()) {
   const g = ensureGame(d);
   if (g.rerolls[today]) return false;
   const cur = g.quests[today] || simulate(state, today).quests.map((q) => q.id);
-  const pool = available(state).filter((x) => !cur.includes(x) && x !== 'recover' && !(id !== 'train' && x === 'train'));
+  const pool = available(state, today).filter((x) => !cur.includes(x) && x !== 'recover' && !(id !== 'train' && x === 'train'));
   if (!pool.length) return false;
   const next = pool[Math.floor(seeded(`reroll:${today}:${id}`)() * pool.length)];
   g.quests[today] = cur.map((x) => (x === id ? next : x));

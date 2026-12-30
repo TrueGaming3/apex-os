@@ -257,3 +257,30 @@ Pure function over today's open timed tasks and calendar events. Only shows when
 
 ## Look back (`tabs/life/LookBack.jsx`)
 The one calendar for past days: Life › Agenda › Look back (`go('life', 'agenda', 'back')`), also from the Home date and Train › History. Read from the same `derive.js` helpers as everything else, no saved data of its own. It edits a day only through `habits` and by opening Fuel on that day (`openFuelOn(key)` then `go('food', 'fuel', 'fuel')`). The planned training calendar should grow from this screen, not a new one.
+
+## Guided sessions (`components/Guided.jsx`, `components/Mobility.jsx`, `data/mobility.js`)
+`openGuided(session)` plays timed steps (stretches, warm-ups, intervals) with voice (`lib/voice.js`). It saves itself under the live key `guided`, so it resumes after iPhone closes APEX. Finished ones go to `fitness.sessions` `{ id, date, at, kind: stretch|warmup|interval, name, minutes }`; minutes are real time, not skipped time.
+
+## Lifting programs and the training calendar (`lib/programs.js`, `lib/schedule.js`, `tabs/train/Programs.jsx`)
+A program is stored as settings only (`fitness.program = { id, key, start, days, moved, skipped }`); sessions are worked out from it. A finished workout links back through `programKey` and `programSession`. `trainingDays(state)` merges done workouts, program sessions, run-plan sessions and `fitness.planned` into one map by date with a status; move, skip and add go through that file. Nothing is lost for missing a day: `catchUp` lines the open sessions up again from today.
+
+## Lift ranks, soreness, lift voice (`lib/ranks.js`, `lib/soreness.js`, `lib/liftVoice.js`)
+Ranks compare the best estimated one-rep max to bodyweight on that day, with APEX's own yardsticks (not competition standards). `goldAt` feeds the Gold badges. Soreness (`days[k].sore = { muscle: 1-3 }`) caps recovery in derive.js and trims sets in `lib/workout.js`. Voice is off unless `settings.liftVoice`.
+
+## Learned calorie target (`learnedBurn` in `state/derive.js`)
+Average calories eaten minus the weight trend, over days with enough logging. Used by `targets()` only when `settings.learnedFrom` is set, and only from that date, so past days never change.
+
+## Game unlocks (`lib/unlocks.js`, `lib/game.js`)
+Looks, titles, badges and medals are all worked out by the replay; only the choice is saved (`game.look`, `game.title`). A badge is `{ count, at }` over `sim.counts`; ids are saved, never rename them. Anything new that could change an already played day needs a start date: quests use `since`, bosses a third entry in `BOSS_NAMES`, medals `MEDALS_FROM`. A new boss needs art in `GameArt.jsx`.
+
+## Search (`lib/search.js`, `lib/searchWords.js`, `lib/openItem.js`, `components/Search.jsx`)
+`searchAll(state, q, { library, pages })` returns groups of `{ title, sub, open }`. `open` is a screen (`go`), a thing on it (`item: [kind, id]`), a day, or a sheet that opens on top. A card supports being opened from search with `useOpenItem(kind, fn)`. New kinds of saved things should get an `add(...)` line; new screens get extra words in searchWords.js.
+
+## Routine timing (`lib/routine.js`)
+`trimSteps(steps, seconds)`: shrink to no less than half, then drop the longest unpinned step until it fits. A trim only changes the run in progress.
+
+## Year of moods (`tabs/mind/YearMoods.jsx`)
+Reads `days[k].mood` with the colors from `MOODS` in CheckinCard. Nothing new is stored.
+
+## Forecast (`lib/weather.js`, `components/Weather.jsx`)
+Open-Meteo (free for personal use, no key), asked for at most once an hour while a card shows it, cached in localStorage `apex_weather`. `settings.weather`: null = not asked, false = no thanks, else `{ name, lat, lon }` rounded to 2 decimals. `demo: true` uses made-up weather and never goes online. Place search uses the same Nominatim helper as gyms.
