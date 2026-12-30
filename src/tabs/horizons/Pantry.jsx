@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Package, ScanBarcode, Plus, X, Camera, Keyboard, Refrigerator, Snowflake, Archive, Hourglass, CookingPot, Sparkles, LoaderCircle, Utensils, Trash2, Check, ChevronRight, Salad, RotateCcw, KeyRound, Clock3, CircleCheck } from 'lucide-react';
-import { useStore, getDay } from '../../state/store.jsx';
+import { useStore } from '../../state/store.jsx';
 import { useUI } from '../../state/ui.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Select, Empty, Toggle, Chip, toast, confirmAsk, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -10,11 +10,10 @@ import { myRecipes, useLibrary } from '../../lib/recipes.js';
 import { LOCATIONS, DEFAULT_BASICS, basicsOf, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
 import { UNITS, fmtAmount, groceryAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
-import { pantryFromPhotos, pantryIdeas, pantryRecipe } from '../../lib/claude.js';
+import { pantryFromPhotos } from '../../lib/claude.js';
 import { compressImage } from '../../lib/image.js';
-import { dayTotals, targets } from '../../state/derive.js';
 import { addDays, todayKey, uid } from '../../lib/util.js';
-import { toRecipe } from './Kitchen.jsx';
+import { ClaudeIdeas } from '../../components/ClaudeIdeas.jsx';
 import { fmtHave, portionNote } from '../../lib/portions.js';
 import { eatPrepped, mealNutrition } from '../../lib/eat.js';
 import { markBought } from '../../lib/autopilot.js';
@@ -860,21 +859,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
 function CookFromPantrySheet({ open, onClose }) {
   const { state, updateMasterState } = useStore();
   const lib = useLibrary();
-  const { go } = useUI();
   const pantry = usablePantry(state.pantry || []);
-  const [wish, setWish] = useState('');
-  const [ideas, setIdeas] = useState(null);
-  const [busy, setBusy] = useState(null); // 'ideas' | idea name
-  const [err, setErr] = useState('');
-  const abort = useRef(null);
-
-  useEffect(() => {
-    if (!open) {
-      abort.current?.abort();
-      setBusy(null);
-      setErr('');
-    }
-  }, [open]);
 
   const ready = useMemo(() => {
     if (!open) return [];
@@ -893,46 +878,6 @@ function CookFromPantrySheet({ open, onClose }) {
     updateMasterState((d) => eatPrepped(d, x.id));
     toast(`Logged a serving of ${x.item || x.name}`);
   };
-  const soonNames = pantry.filter((p) => (useByStatus(p.expires)?.days ?? 99) <= 3).map((p) => p.item || p.name);
-  const hasKey = !!state.settings.apiKey;
-
-  const getIdeas = async () => {
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    setBusy('ideas');
-    setErr('');
-    try {
-      const t = targets(state);
-      const eaten = dayTotals(getDay(state));
-      const left = { kcal: Math.max(0, t.kcal - eaten.kcal), p: Math.max(0, t.protein - eaten.p) };
-      setIdeas(await pantryIdeas({ apiKey: state.settings.apiKey, pantry, soon: soonNames, wish, macros: left, signal: ctrl.signal }));
-    } catch (e) {
-      if (e.kind !== 'aborted') setErr(e.message);
-    }
-    setBusy(null);
-  };
-
-  const writeRecipe = async (idea) => {
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    setBusy(idea.name);
-    setErr('');
-    try {
-      const x = await pantryRecipe({ apiKey: state.settings.apiKey, idea, pantry, signal: ctrl.signal });
-      if (!x.steps?.length || !x.ingredients?.length) throw new Error('Claude didn’t return a full recipe. Try again.');
-      const recipe = toRecipe({ ...x, author: '' }, { url: '', kind: 'pantry' });
-      updateMasterState((d) => {
-        d.recipes = [recipe, ...(d.recipes || [])];
-      });
-      toast(`Saved ${recipe.name} to your recipes`);
-      onClose();
-      setTimeout(() => openRecipe(recipe.id), 50);
-    } catch (e) {
-      if (e.kind !== 'aborted') setErr(e.message);
-    }
-    setBusy(null);
-  };
-
   const missingToGrocery = (names, from) => {
     updateMasterState((d) => {
       for (const n of names) if (!d.grocery.some((g) => !g.checked && g.name.toLowerCase() === n.toLowerCase())) d.grocery.push({ id: uid(), name: n, key: n.toLowerCase(), amounts: [], aisle: guessAisle(n), checked: false, source: from, sources: [from] });
@@ -1005,65 +950,7 @@ function CookFromPantrySheet({ open, onClose }) {
           )}
         </section>
 
-        <section>
-          <h3 className="mb-1 flex items-center gap-1.5 px-1 text-headline">
-            <Sparkles size={16} className="text-[#BF5AF2]" aria-hidden />
-            New ideas from Claude
-          </h3>
-          <p className="mb-2 px-1 text-foot text-label2">Built from your pantry{soonNames.length ? ', using what expires first' : ''}, and sized to the calories and protein you have left today.</p>
-          {!hasKey ? (
-            <Button
-              full
-              icon={KeyRound}
-              onClick={() => {
-                onClose();
-                go('more', 'ai');
-              }}
-            >
-              Add your API key in Settings
-            </Button>
-          ) : (
-            <>
-              <div className="flex gap-2">
-                <TextInput value={wish} onChange={(e) => setWish(e.target.value)} placeholder="In the mood for? e.g. something spicy" />
-              </div>
-              <Button variant="primary" full className="mt-2" icon={busy === 'ideas' ? Spin : Sparkles} disabled={!!busy} onClick={getIdeas}>
-                {busy === 'ideas' ? 'Thinking…' : ideas ? 'Get 4 new ideas' : 'Get 4 ideas'}
-              </Button>
-              <p className="mt-1.5 text-center text-cap text-label3">Uses Claude Haiku on your API key, usually under a cent.</p>
-            </>
-          )}
-          {err && <p className="mt-2 rounded-2xl bg-flare/10 p-3 text-foot text-flare">{err}</p>}
-          {ideas && (
-            <ul className="mt-3 space-y-2">
-              {ideas.map((idea) => (
-                <li key={idea.name} className="rounded-[20px] bg-pill p-3">
-                  <p className="text-sub font-semibold">{idea.name}</p>
-                  <p className="mt-0.5 text-foot text-label2">{idea.why}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2.5 font-round text-cap tabular-nums text-label2">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock3 size={12} aria-hidden />
-                      {Math.round(idea.minutes)} min
-                    </span>
-                    <span>
-                      {Math.round(idea.kcal)} kcal <span className="text-vital">P {Math.round(idea.p)}</span>
-                    </span>
-                  </p>
-                  {idea.uses?.length > 0 && (
-                    <p className="mt-1 flex gap-1 text-cap text-label2">
-                      <CircleCheck size={12} className="mt-0.5 shrink-0 text-vital" aria-hidden />
-                      <span>Uses {idea.uses.join(', ')}</span>
-                    </p>
-                  )}
-                  {idea.missing?.length > 0 && <p className="mt-0.5 text-cap text-ember">You’d need: {idea.missing.join(', ')}</p>}
-                  <Button size="sm" variant="vital" full className="mt-2" icon={busy === idea.name ? Spin : CookingPot} disabled={!!busy} onClick={() => writeRecipe(idea)}>
-                    {busy === idea.name ? 'Writing the recipe…' : 'Write the full recipe'}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <ClaudeIdeas open={open} onClose={onClose} />
       </div>
     </Sheet>
   );

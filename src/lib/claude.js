@@ -355,15 +355,16 @@ const IDEAS_SCHEMA = obj({
 });
 
 // Quick ideas (cheap): names, what they use, what's missing.
-export async function pantryIdeas({ apiKey, pantry, soon = [], wish = '', macros = null, diet = [], signal }) {
+export async function pantryIdeas({ apiKey, pantry, soon = [], wish = '', macros = null, diet = [], avoid = [], signal }) {
   const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}${p.location ? `, ${p.location}` : ''}`).join('\n');
   const text = [
-    `Here is what I have at home:\n${list}`,
+    list ? `Here is what I have at home:\n${list}` : 'I have not listed what is in my kitchen. Suggest meals from a few common, cheap groceries.',
+    avoid.length ? `You already suggested these, so pick different ones: ${avoid.join(', ')}.` : '',
     soon.length ? `Use these first, they spoil soon: ${soon.join(', ')}.` : '',
     macros ? `I still have about ${macros.kcal} kcal and ${macros.p} g protein left today.` : '',
     diet.length ? `Diet: ${diet.join(', ')}.` : '',
     wish ? `What I feel like: ${wish}` : '',
-    'Suggest 4 different meals I can make mostly from this. I am a beginner cook, so keep them simple (under 45 minutes). Prefer high-protein meals. Assume I have salt, pepper, cooking oil, common dried spices and water. Each idea may need at most 2 items I do not have; list those in "missing" (empty if none). "uses" lists the pantry items it uses, by the names above. "why" is one short sentence. Estimate kcal and protein (p, grams) per serving.',
+    `${list ? 'Suggest 4 different meals I can make mostly from this.' : 'Suggest 4 different meals.'} I am a beginner cook, so keep them simple (under 45 minutes). Prefer high-protein meals. Assume I have salt, pepper, cooking oil, common dried spices and water. Each idea may need at most ${list ? 2 : 6} items I do not have; list those in "missing" (empty if none). "uses" lists the pantry items it uses, by the names above. "why" is one short sentence. Estimate kcal and protein (p, grams) per serving.`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -376,6 +377,41 @@ export async function pantryRecipe({ apiKey, idea, pantry, signal }) {
   const list = pantry.map((p) => `- ${p.item || p.name}${p.qty ? ` (${p.qty} ${p.unit || ''})`.replace(' )', ')') : ''}`).join('\n');
   const content = `Write a complete original recipe for "${idea.name}" (${idea.why}) using mainly what I have:\n${list}\n\nIt should use: ${idea.uses.join(', ') || 'what fits'}.${idea.missing.length ? ` I would buy: ${idea.missing.join(', ')}.` : ''} Assume salt, pepper, cooking oil and water. Serves 2 unless the dish is clearly a batch recipe. Use real, tested cooking times and temperatures. Set found to true and author to "".`;
   return askClaude({ apiKey, system: REWRITE_SYSTEM.replace('Stay faithful to the original: same dish, same ingredients and amounts, same method. Do not invent a different recipe. If the material does not contain a real recipe (ingredients and a method), set found to false, explain in "problem" in one plain sentence what is missing, and leave the other fields empty or 0.', 'You are writing an original recipe from the ingredients the cook has. Make it reliable and simple.'), content, schema: RECIPE_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+}
+
+// Swaps for one ingredient, thought through for this exact dish. Asks for the
+// nutrition of both amounts, and the change per serving is worked out here.
+const NUTRI = { kcal: num, p: num, c: num, f: num };
+const SWAPS_SCHEMA = obj({
+  original: obj(NUTRI),
+  swaps: arr(obj({ item: str, qty: num, unit: { type: 'string', enum: UNIT_ENUM }, aisle: { type: 'string', enum: AISLE_ENUM }, note: str, ...NUTRI })),
+});
+
+export async function smartSwaps({ apiKey, recipe, ing, pantry = [], wish = '', signal }) {
+  const line = (i) => `- ${i.qty ?? ''} ${i.unit || ''} ${i.item}`.replace(/\s+/g, ' ');
+  const text = [
+    `Recipe: ${recipe.name}, serves ${recipe.servings || 1}.\nIngredients:\n${recipe.ingredients.map(line).join('\n')}`,
+    `Steps:\n${(recipe.steps || []).map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`,
+    `I need to replace: ${line(ing).slice(2)}`,
+    pantry.length ? `What I have at home: ${pantry.map((p) => p.item || p.name).join(', ')}.` : '',
+    wish ? `What matters to me: ${wish}` : '',
+    'Give 3 replacements that really work in this dish, best first. Think about what the ingredient does here (flavor, moisture, thickening, structure). Prefer things I have at home, never something already in the recipe unless more of it truly works. If I said something matters, such as an allergy or diet, every replacement must fit it. "item" is a plain shopping name. "qty" and "unit" are for the whole recipe as written. "note" is one or two short plain sentences for a beginner cook: how it changes the dish and anything to do differently, with a safe inside temperature in Fahrenheit for raw meat or fish. "original" is the nutrition of the full amount being replaced, and each swap has the nutrition of its own full amount (kcal, and grams of protein, carbs and fat).',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const r = await askClaude({ apiKey, schema: SWAPS_SCHEMA, maxTokens: 2000, signal, system: 'You are a practical home-cooking coach inside a private nutrition app. Respond only with JSON that matches the schema. Sentence case, no emoji.', content: text });
+  const n = recipe.servings || 1;
+  return (r.swaps || [])
+    .filter((x) => x.item?.trim())
+    .slice(0, 3)
+    .map((x) => ({
+      item: x.item.trim(),
+      qty: x.qty > 0 ? x.qty : null,
+      unit: x.unit || '',
+      aisle: x.aisle || 'other',
+      note: x.note || '',
+      d: Object.fromEntries(['kcal', 'p', 'c', 'f'].map((k) => [k, Math.round((((Number(x[k]) || 0) - (Number(r.original?.[k]) || 0)) / n) * 10) / 10])),
+    }));
 }
 
 // Lists food items from photos of a fridge, shelf, grocery haul or receipt.
