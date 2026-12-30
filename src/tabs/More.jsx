@@ -12,9 +12,10 @@ import { CalendarSettings } from '../components/Calendar.jsx';
 import { StravaSettings } from '../components/Strava.jsx';
 import { HealthImportCard } from '../components/HealthImport.jsx';
 import { HeaderCard } from './today/HeaderCard.jsx';
+import { WeatherSetting } from '../components/Weather.jsx';
 import { GameSettings } from '../components/Game.jsx';
 
-const PAGES = [
+export const PAGES = [
   ['insights', 'Insights', 'Trends, patterns, streak and XP', ChartLine, '#0A84FF'],
   ['game', 'Game mode', 'Levels, quests, bosses and what slacking costs', Gamepad2, '#FFD60A'],
   ['archive', 'Journal archive', 'Search everything you wrote', NotebookPen, '#FFD60A'],
@@ -71,7 +72,12 @@ export default function More({ page }) {
       {page === 'archive' && <JournalCard />}
       {page === 'autopilot' && <AutopilotSettings />}
       {page === 'modules' && <Switchboard />}
-      {page === 'profile' && <ProfileCard />}
+      {page === 'profile' && (
+        <>
+          <ProfileCard />
+          <WeatherSetting />
+        </>
+      )}
       {page === 'ai' && (
         <>
           <AICard />

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Mountain, Plus, Minus, Target, Trash2, Link2, Pencil } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Sheet, Field, TextInput, NumInput, Empty, CheckCircle, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { Holdable, withUndo } from '../../components/gestures.jsx';
@@ -18,6 +19,11 @@ export function GoalBoard() {
   const { state, updateMasterState } = useStore();
   const [horizon, setHorizon] = useState('week');
   const [edit, setEdit] = useState(null);
+  useOpenItem('goal', (id) => {
+    const g = state.goals.find((x) => x.id === id);
+    if (g) setHorizon(g.horizon);
+    setEdit(g || null);
+  });
   const goals = state.goals.filter((g) => !g.archived && g.horizon === horizon);
   const [start, end] = periodRange(horizon);
   const total = daysBetween(start, end) + 1;

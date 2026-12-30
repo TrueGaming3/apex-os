@@ -7,6 +7,7 @@ import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
 import { makePantryItem } from '../lib/pantry.js';
+import { catchUp, makeProgram, programSessions } from '../lib/programs.js';
 import * as CAL from '../lib/calendar.js';
 const { storeEvents } = CAL;
 
@@ -173,6 +174,13 @@ export function loadDemo(d) {
     d.game.bosses[lastWk] = { name: 'Sugar Wraith', lore: 'Haunts the snack drawer after 9 PM.', parts: [{ key: 'workouts', target: 3 }, { key: 'quests', target: 10 }] };
     tag.game.boss = lastWk;
   }
+  // A background and a title you'd have unlocked by now, only if you haven't
+  // picked your own.
+  if (d.game.look === 'midnight' && !d.game.title) {
+    d.game.look = 'violet';
+    d.game.title = 'w10';
+    tag.game.unlocks = true;
+  }
   const rewards = [
     ['demo-rw-1', 'Cheat meal', 300],
     ['demo-rw-2', 'Movie night', 200],
@@ -219,6 +227,11 @@ export function loadDemo(d) {
     d.goals.push({ id: 'demo-g2', title: 'Launch side project', horizon: 'month', kind: 'milestone', target: 0, unit: '', perTask: 1, manual: 0, milestones: [{ id: 'demo-m1', text: 'Write the plan', done: true }, { id: 'demo-m2', text: 'Build the first version', done: false }, { id: 'demo-m3', text: 'Share with 5 people', done: false }], archived: false, anchor: today, createdAt: tag.at });
   }
   if (!d.badHabits.some((b) => b.id === 'demo-b1')) d.badHabits.push({ id: 'demo-b1', name: 'Late-night scrolling', replacement: 'Read 5 pages in bed', icon: 'Smartphone', startedAt: new Date(Date.now() - 6.4 * 864e5).toISOString(), bestMs: 9 * 864e5, resets: [] });
+  // A routine with pinned steps, to try "Short on time" on.
+  if (!d.routines.some((r) => r.id === 'demo-rt1')) {
+    const st = (n, text, min, keep = false) => ({ id: `demo-rt1-${n}`, text, seconds: min * 60, keep });
+    d.routines.push({ id: 'demo-rt1', name: 'Out the door', icon: 'Timer', steps: [st(1, 'Shower', 8, true), st(2, 'Skincare', 3), st(3, 'Make breakfast', 10), st(4, 'Pack gym bag', 4, true), st(5, 'Tidy the kitchen', 6), st(6, 'Check today’s plan', 2)] });
+  }
   if (!d.favorites.some((f) => f.id === 'demo-fav1')) d.favorites.push({ id: 'demo-fav1', name: 'Protein shake', portion: '1 scoop + milk', kcal: 250, p: 40, c: 10, f: 5 });
   // A second, detailed gym so the gym editor has something to show: a pinned
   // location, a machine out of order, notes and per-machine weight settings.
@@ -249,9 +262,11 @@ export function loadDemo(d) {
   addSavedDemo(d, tag);
   // Shows the "steps coming in too high" fix on Readiness, as if a real total
   // of 7,900 was typed against a synced 15,200 (removed with the demo).
+  if (!d.settings.weather) d.settings.weather = { name: 'Sample town', lat: 0, lon: 0, demo: true, was: d.settings.weather ?? null };
   if (!d.settings.stepsCheck) d.settings.stepsCheck = { synced: 15200, real: 7900, ratio: 1.92, at: new Date().toISOString(), demo: true };
   addAgendaDemo(d, today, tag);
   addPlanningDemo(d, today, tag);
+  addTrainingDemo(d, today, tag);
   // What the demo wrote on each day, so removing it later keeps your own logs.
   tag.base = Object.fromEntries(tag.days.map((k) => [k, { ...structuredClone(d.days[k]), food: [] }]));
   d.meta.demo = tag;
@@ -407,6 +422,63 @@ function addPlanningDemo(d, today, tag) {
     });
 }
 
+// The rest of the top 25: five months of lighter days further back (so the year
+// of moods, the lifetime habit counts and the learned calorie target have
+// something to show), a push/pull/legs program the demo workouts count toward
+// with one day that slipped by, stretch sessions, and today's soreness.
+function addTrainingDemo(d, today, tag) {
+  for (let i = 14; i <= 150; i++) {
+    const k = addDays(today, -i);
+    if (d.days[k] && dayHasOwn(d.days[k])) continue;
+    // A few days with nothing on them, the way real months look.
+    if (i > 40 && i % 11 === 0) continue;
+    const swing = Math.sin(i / 9) * 0.9;
+    const day = { ...emptyDay(), ...(d.days[k] || {}), demo: true, mood: Math.max(1, Math.min(5, Math.round(3.5 + swing + r(-0.9, 0.9)))) };
+    day.energy = Math.max(1, Math.min(5, day.mood + pick([-1, 0, 0, 1])));
+    if (Math.random() > 0.25) day.habits = { 'h-caffeine': true };
+    if (i <= 36) {
+      day.weight = Math.round((182.4 + (i - 13) * 0.08 + r(-0.5, 0.5)) * 10) / 10;
+      day.food = [
+        ['Eggs, oats and berries', 620, 38, 62, 22, '8:00'],
+        ['Chicken burrito bowl', 820, 58, 84, 25, '12:30'],
+        ['Protein shake and a banana', 360, 42, 38, 5, '16:00'],
+        ['Steak, rice and greens', ri(740, 960), 60, 70, 34, '19:00'],
+      ].map(([name, kcal, p, c, f, time], j) => ({ id: `demo-f-${k}-${j}`, name, kcal, p, c, f, qty: 1, time, grade: null, source: 'demo', portion: '1 serving' }));
+    }
+    d.days[k] = day;
+    tag.days.push(k);
+  }
+  const f = d.fitness;
+  const at = (k, t) => new Date(`${k}T${t}:00`).toISOString();
+  f.sessions = f.sessions || [];
+  [['Leg day warm-up', 'warmup', 5, 2, '17:20'], ['After legs', 'stretch', 6, 2, '18:35'], ['Morning wake-up', 'stretch', 5, 1, '07:10'], ['Tabata', 'interval', 4, 4, '12:10']].forEach(([name, kind, minutes, ago, t], j) => {
+    const k = addDays(today, -ago);
+    f.sessions.push({ id: `demo-ses-${j}`, date: k, at: at(k, t), kind, name, minutes });
+  });
+  f.planned = f.planned || [];
+  f.planned.push({ id: 'demo-plan-1', date: addDays(today, 6), title: 'Hotel gym 30', templateId: 'demo-tpl-hotel' });
+  if (!f.program) {
+    f.program = { ...makeProgram('ppl', [0, 1, 2, 3, 4, 5], weekStartKey(addDays(today, -13))), key: 'demo-program', demo: true };
+    const open = programSessions(d);
+    d.workouts
+      .filter((w) => String(w.id).startsWith('demo-w-'))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .forEach((w) => {
+        const s = open.find((x) => !x.used && x.splitDay === w.splitDay);
+        if (!s) return;
+        s.used = true;
+        w.programKey = 'demo-program';
+        w.programSession = s.id;
+      });
+    catchUp(d, today);
+    const next = programSessions(d).filter((s) => !s.done);
+    if (next[0]) f.program.moved[next[0].id] = addDays(today, -1);
+    if (next[1]) f.program.moved[next[1].id] = today;
+  }
+  const day = d.days[today];
+  if (day?.demo) day.sore = { quads: 2, hamstrings: 1, chest: 0, back: 0, shoulders: 0, biceps: 0, triceps: 0, core: 0, glutes: 1, calves: 0 };
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) {
@@ -424,6 +496,7 @@ export function removeDemo(d) {
   d.workouts = d.workouts.filter(notDemo);
   d.goals = d.goals.filter(notDemo);
   d.badHabits = d.badHabits.filter(notDemo);
+  d.routines = d.routines.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
   d.templates = (d.templates || []).filter(notDemo);
   const favByDemo = new Set(d.meta.demo?.favRecipes || []);
@@ -433,6 +506,10 @@ export function removeDemo(d) {
     if (tg) {
       for (const k of tg.quests || []) delete d.game.quests[k];
       if (tg.boss) delete d.game.bosses[tg.boss];
+      if (tg.unlocks) {
+        if (d.game.look === 'violet') d.game.look = 'midnight';
+        if (d.game.title === 'w10') d.game.title = '';
+      }
       if ('startedAt' in tg) d.game.startedAt = tg.startedAt;
     }
     d.game.rewards = (d.game.rewards || []).filter(notDemo);
@@ -445,6 +522,8 @@ export function removeDemo(d) {
   if (d.fitness) {
     for (const k of ['measurements', 'liftGoals', 'shoes']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
     if (d.fitness.runPlan?.demo) d.fitness.runPlan = null;
+    if (d.fitness.program?.demo) d.fitness.program = null;
+    for (const k of ['sessions', 'planned']) d.fitness[k] = (d.fitness[k] || []).filter(notDemo);
   }
   // Kitchen: only what the demo added. Recipes you saved yourself stay saved.
   const savedByDemo = new Set(d.meta.demo?.savedLibrary || []);
@@ -455,6 +534,7 @@ export function removeDemo(d) {
     const own = (d.prepSession.items || []).filter((i) => !demoIds.includes(i.id));
     d.prepSession = own.length ? { ...d.prepSession, items: own, demo: false } : null;
   }
+  if (d.settings.weather?.demo) d.settings.weather = d.settings.weather.was ?? null;
   if (d.settings.stepsCheck?.demo) d.settings.stepsCheck = null;
   d.pantry = (d.pantry || []).filter(notDemo);
   d.recipes = (d.recipes || []).filter(notDemo);

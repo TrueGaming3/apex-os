@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play, Check } from 'lucide-react';
+import { Repeat, Plus, Minus, Pencil, Trash2, Flame, SkipForward, Pause, Play, Check, Award } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore, ensureDay } from '../../state/store.jsx';
-import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, Empty, Select, confirmAsk, cx } from '../../components/ui.jsx';
+import { Card, CardHeader, IconBtn, Sheet, Field, TextInput, NumInput, Button, Segmented, Empty, Select, ProgressBar, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, haptic, withUndo } from '../../components/gestures.jsx';
 import { ContributionGrid } from '../../components/charts.jsx';
 import { iconFor, HABIT_ICON_CHOICES } from '../../components/icons.js';
-import { activeHabits, habitDue, habitSkipped, habitStatus, habitWeekCount, habitsDone, habitStreak } from '../../state/derive.js';
+import { activeHabits, habitDue, habitSkipped, habitStatus, habitWeekCount, habitsDone, habitStreak, habitTotal, nextMark, HABIT_MARKS } from '../../state/derive.js';
 import { DayDots } from '../../components/RepeatPicker.jsx';
 import { DOW_SHORT } from '../../lib/recur.js';
 import { fmt, todayKey, uid } from '../../lib/util.js';
@@ -30,6 +31,7 @@ export function HabitsCard() {
   const summary = habitsDone(state, today);
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
+  useOpenItem('habit', (id) => setDetail(state.habits.find((x) => x.id === id) || null));
 
   const gridValue = useMemo(() => {
     const cache = {};
@@ -42,12 +44,15 @@ export function HabitsCard() {
     };
   }, [state]);
 
-  const toggle = (h) =>
+  const toggle = (h) => {
+    const n = habitTotal(state, h) + 1;
+    if (!habitStatus(state, today, h).done && HABIT_MARKS.includes(n)) toast(`🎖️ ${h.name}: you’ve now done this ${fmt(n)} times`);
     updateMasterState((d) => {
       const day = ensureDay(d, today);
       if (day.habits[h.id] === true) delete day.habits[h.id];
       else day.habits[h.id] = true;
     });
+  };
 
   const bump = (h, delta) =>
     updateMasterState((d) => {
@@ -127,10 +132,19 @@ export function HabitsCard() {
                         </span>
                       )}
                     </span>
-                    {habitStreak(state, h) > 1 && (
-                      <span className="flex items-center gap-0.5 font-round text-cap tabular-nums text-ember">
-                        <Flame size={12} aria-hidden />
-                        {habitStreak(state, h)}
+                    {(habitTotal(state, h) > 0 || habitStreak(state, h) > 1) && (
+                      <span className="shrink-0 pr-2 text-right font-round text-cap leading-4 tabular-nums">
+                        {habitStreak(state, h) > 1 && (
+                          <span className="flex items-center justify-end gap-0.5 text-ember" aria-label={`${habitStreak(state, h)} in a row`}>
+                            <Flame size={12} aria-hidden />
+                            {habitStreak(state, h)}
+                          </span>
+                        )}
+                        {habitTotal(state, h) > 0 && (
+                          <span className="block text-label2" aria-label={`Done ${habitTotal(state, h)} times ever`}>
+                            {fmt(habitTotal(state, h))}×
+                          </span>
+                        )}
                       </span>
                     )}
                   </button>
@@ -293,6 +307,7 @@ function HabitDetail({ habit, onClose, onEdit }) {
           </span>
           <p className="flex-1 text-foot text-label2">{LINK_LABEL[habit.link] || (habit.kind === 'count' ? `Count goal: ${habit.target} ${habit.unit}` : 'Check it off each day')}</p>
         </div>
+        <LifetimeCount habit={live} />
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-pill p-3">
             <p className="text-cap text-label2">Current streak</p>
@@ -318,6 +333,29 @@ function HabitDetail({ habit, onClose, onEdit }) {
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+// Every time you've ever done it. Streaks can break; this only goes up.
+function LifetimeCount({ habit }) {
+  const { state } = useStore();
+  const n = habitTotal(state, habit);
+  const next = nextMark(n);
+  const last = [...HABIT_MARKS].reverse().find((x) => x <= n) || 0;
+  return (
+    <div className="rounded-[20px] bg-vital/10 p-4">
+      <div className="flex items-center gap-3">
+        <p className="font-round text-[44px] font-bold leading-none tabular-nums text-vital">{fmt(n)}</p>
+        <p className="flex-1 text-sub">{n ? <>You&rsquo;ve done this {n === 1 ? 'once' : `${fmt(n)} times`}. <span className="text-label2">A missed day can&rsquo;t take that away.</span></> : <>Your first one starts the count. <span className="text-label2">It only ever goes up.</span></>}</p>
+        {n >= 10 && <Award size={26} className="shrink-0 text-[#FFD60A]" aria-hidden />}
+      </div>
+      <div className="mt-3">
+        <ProgressBar value={n - last} max={next - last} color="#30D158" height={6} label={`Progress to ${next} times`} />
+      </div>
+      <p className="mt-1.5 text-cap text-label2">
+        {next - n} more to {fmt(next)}
+      </p>
+    </div>
   );
 }
 

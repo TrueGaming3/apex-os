@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check, Repeat, CalendarPlus, ChevronDown, CalendarDays } from 'lucide-react';
+import { ListTodo, Plus, Star, Wand2, Clock3, Flag, Trash2, ArrowRight, Play, Check, Repeat, CalendarPlus, ChevronDown, CalendarDays, ChevronRight, Dumbbell, Footprints } from 'lucide-react';
+import { WeatherLine } from '../../components/Weather.jsx';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Sheet, Field, TextInput, Select, Toggle, Chip, CheckCircle, Empty, Segmented, DateInput, NumInput, toast, cx } from '../../components/ui.jsx';
 import { tasksOn, goalProgress } from '../../state/derive.js';
@@ -13,6 +14,8 @@ import { addToCalendar } from '../../lib/ics.js';
 import { breakDownTask } from '../../lib/claude.js';
 import { unlockAudio } from '../../lib/sound.js';
 import { eventsOn } from '../../lib/calendar.js';
+import { trainingToday } from '../../lib/schedule.js';
+import { useUI } from '../../state/ui.jsx';
 import { CalendarSheet } from '../../components/Calendar.jsx';
 import { ReplanButton } from './Replan.jsx';
 import { ConnectCalendarRow, DateLine, EventLine, useAgendaExtras } from '../life/agendaParts.jsx';
@@ -24,6 +27,29 @@ export function sortTasks(a, b) {
   if (a.time) return -1;
   if (b.time) return 1;
   return (a.createdAt || '') < (b.createdAt || '') ? -1 : 1;
+}
+
+// The workout or run planned for today (lib/schedule.js), beside your tasks.
+function TrainingToday() {
+  const { state } = useStore();
+  const { go } = useUI();
+  const m = state.settings.enabledModules;
+  const list = trainingToday(state).filter((x) => (x.kind === 'run' ? m.runCoach : m.fitbodWorkouts));
+  if (!list.length) return null;
+  return (
+    <ul className="mb-3 space-y-1.5">
+      {list.map((x) => (
+        <li key={`${x.kind}-${x.id}`}>
+          <button type="button" onClick={() => (x.kind === 'run' ? go('train', 'run', 'plan') : go('train', 'workout'))} className="flex min-h-[48px] w-full items-center gap-2.5 rounded-2xl bg-pill px-3.5 text-left active:scale-[0.99]">
+            {x.kind === 'run' ? <Footprints size={18} className="shrink-0 text-vital" aria-hidden /> : <Dumbbell size={18} className="shrink-0 text-[#4DA8FF]" aria-hidden />}
+            <span className="min-w-0 flex-1 truncate text-sub">{x.title}</span>
+            <span className="shrink-0 text-cap text-label2">Training today</span>
+            <ChevronRight size={16} className="shrink-0 text-label3" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function PlanCard() {
@@ -83,6 +109,8 @@ export function PlanCard() {
       <div className="mb-3">
         <QuickAdd plain="today" placeholder="Add a task. Try “dentist Friday 2pm”" />
       </div>
+      <WeatherLine ask className="mb-3" />
+      <TrainingToday />
       {m.calendarSync && !calLinked && <ConnectCalendarRow />}
       {(todayDates.length > 0 || listEvents.length > 0) && (
         <div className="mb-3">

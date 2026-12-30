@@ -29,6 +29,32 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - Drawing only. Exercise ids, workouts and saved data are untouched, so demo data is unchanged.
 
+## 2026-12-29: The rest of the top 25 features
+**Added: training**
+- **Lifting programs** (Train › Workout › Programs): multi-week plans that fit your gym, add weight as you go, and line up again from today with one tap if you miss some.
+- **Training calendar** (Train › History): done, planned and missed days in one month. Tap a day to move, skip or add a workout. Missed ones offer a better day instead of a scolding.
+- **Soreness check**: say how sore each muscle is and today's workout does fewer sets there.
+- **A rank for each lift**, Iron to Apex, against your bodyweight. Ranks come from your best ever and never drop.
+- **Stretch and warm-up routines** and an **interval timer**, with a guided player that speaks and survives closing the app.
+- **Voice coach for lifting**: says when rest is over and what's next. Optional, off by default (Workout settings).
+
+**Added: food, habits and mind**
+- **Learned calorie target**: works out what you really burn from your weight trend and food log. Optional, off by default (tap your target on Fuel).
+- **Lifetime habit count**: how many times you've ever done a habit, and the next mark.
+- **A year of moods** (Mind › Journal › Year): a colored square for each day. Tap one to see it or fill in a mood you missed.
+- **Routine finish time**: "Done by 7:42" on each routine and while it runs. *Short on time* fits it into the minutes you have: steps shrink to at most half, then the longest ones drop out, never the ones you pin.
+
+**Added: everywhere**
+- **Search everything**: the magnifying glass on Home finds notes, tasks, recipes, workouts, exercises, habits, people, lists, logged food, journal lines and the app's own screens, and opens the exact thing.
+- **Forecast** beside your day, the days ahead and your runs, with the best time to go. Off until you pick a place. Free from Open-Meteo, no key; only the place rounded to about a kilometre is sent.
+- **Today's training** shows in Life › Agenda next to your tasks.
+- **Game mode unlocks**: 14 background looks by level, any earned badge as your title, a monthly medal for full-clear days (5, 12, 20), 28 more badges with "Almost yours" progress, a stretch quest, and 4 new bosses from January 4.
+
+**Data (backward compatible)**
+- New, all optional with safe defaults: `days[date].sore`; `fitness.program`, `planned`, `sessions`; `runPlan.moved/skipped`; `settings.liftVoice`, `guidedVoice`, `interval`, `learnedFrom`, `weather`; `game.look`, `game.title`; `keep` on routine steps. Older saves and backups load as before.
+- Past quests and bosses are untouched: the new ones only count from their start date. December's full-clear days already count toward this month's medal, so your coins can go up a little.
+- Demo data shows all of it, with made-up weather that never goes online, and removes cleanly.
+
 ## 2026-12-29: Ready-made iPhone shortcuts
 **Added**
 - Install buttons for APEX Health Sync (Settings › Apple Health) and Tell APEX (Settings › Hey Siri). Nothing to build. The build-by-hand steps are still there.

@@ -21,6 +21,7 @@ import { InboxCard, ReviewCard } from './plan/Plan.jsx';
 import { AgendaView } from './life/Agenda.jsx';
 import { CalmCard, SleepCard, SoundsCard } from './mind/Calm.jsx';
 import { OnThisDayCard, PromptsCard } from './mind/Journal.jsx';
+import { YearMoodsCard } from './mind/YearMoods.jsx';
 import { UpkeepCard } from './life/Upkeep.jsx';
 import { MedsCard } from './life/Meds.jsx';
 import { BirthdaysCard, DatesCard, PeopleCard } from './life/People.jsx';
@@ -112,7 +113,7 @@ export function Screen({ cat, sub }) {
     case 'mind.focus':
       return <RoutinesCard />;
     case 'mind.journal':
-      return <Views label="Journal" views={[['checkin', 'Check-in', CheckinCard], ['prompts', 'Prompts', PromptsCard], ['back', 'Look back', OnThisDayCard]]} />;
+      return <Views label="Journal" views={[['checkin', 'Check-in', CheckinCard], ['prompts', 'Prompts', PromptsCard], ['year', 'Year', YearMoodsCard], ['back', 'Look back', OnThisDayCard]]} />;
     case 'mind.calm':
       return (
         <>

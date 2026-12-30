@@ -245,6 +245,85 @@ const BOSSES = {
       </>
     ),
   },
+  'The Frost Colossus': {
+    glow: '#8FD8FF',
+    defs: (a) => (<><Lin id={`${a}b`} x2={1} stops={[[0, '#f2fcff'], [0.5, '#86c9ee'], [1, '#27608f']]} /><Lin id={`${a}s`} stops={[[0, '#ffffff'], [1, '#9adcff']]} /></>),
+    art: (a) => (
+      <>
+        <g fill={`url(#${a}b)`} stroke="#0d2f4d" strokeWidth="2" strokeLinejoin="round">
+          <path d="M34 80 L56 78 L54 108 H28 Z M64 78 L86 80 L92 108 H66 Z" />
+          <path d="M22 46 L6 60 L4 82 L12 100 L26 94 L24 78 L32 60 Z M98 46 L114 60 L116 82 L108 100 L94 94 L96 78 L88 60 Z" />
+          <path d="M20 44 L40 34 H80 L100 44 L92 76 L74 86 H46 L28 76 Z" />
+          <path d="M42 36 L40 20 L50 10 H70 L80 20 L78 36 L68 46 H52 Z" />
+        </g>
+        <path d="M20 44 L14 22 L30 32 L34 14 L42 34 Z M100 44 L106 22 L90 32 L86 14 L78 34 Z M50 10 L52 -2 L58 8 L62 -4 L66 8 L72 0 L70 12 Z" fill={`url(#${a}s)`} stroke="#0d2f4d" strokeWidth="1.8" strokeLinejoin="round" />
+        <g fill="#fff" opacity="0.45"><path d="M20 44 L40 34 H58 L34 54 Z" /><path d="M40 20 L50 10 H60 L46 28 Z" /><path d="M6 60 L18 50 L14 68 Z" /></g>
+        <path d="M45 24 L56 29 M75 24 L64 29" stroke="#0d2f4d" strokeWidth="3.4" strokeLinecap="round" />
+        <Eye x={52} y={31} r={2.8} c="#2fd0ff" /><Eye x={68} y={31} r={2.8} c="#2fd0ff" />
+        <path d="M50 38 L54 42 L58 38 L62 42 L66 38 L70 41" stroke="#0d2f4d" strokeWidth="2.4" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <g stroke="#e9fbff" strokeWidth="2.6" strokeLinecap="round"><path d="M60 52 V76 M49.6 58 L70.4 70 M70.4 58 L49.6 70" /><path d="M56 54 l4 3.4 l4 -3.4 M56 74 l4 -3.4 l4 3.4" fill="none" strokeWidth="1.8" /></g>
+        <path d="M46 86 l3 9 l3 -9 M68 86 l3 11 l3 -11 M10 100 l2 7 l3 -7 M104 98 l3 8 l2 -8" fill="#dff6ff" stroke="#0d2f4d" strokeWidth="1.2" strokeLinejoin="round" />
+      </>
+    ),
+  },
+  'Takeout Mimic': {
+    glow: '#FF7A45',
+    defs: (a) => (<><Lin id={`${a}b`} stops={[[0, '#ffffff'], [1, '#c9c3b6']]} /><Lin id={`${a}s`} stops={[[0, '#ff6b52'], [1, '#a3161a']]} /></>),
+    art: (a) => (
+      <>
+        <path d="M40 34 C38 4 82 4 80 34" fill="none" stroke="#4a4e59" strokeWidth="3.6" strokeLinecap="round" />
+        <g fill="none" stroke="#7a4b12" strokeWidth="6.4" strokeLinecap="round"><path d="M34 44 C22 38 24 24 14 22 C8 21 6 28 11 30" /><path d="M88 44 C98 36 94 24 105 20 C112 18 115 26 109 28" /></g>
+        <g fill="none" stroke="#ffd37a" strokeWidth="3.8" strokeLinecap="round"><path d="M34 44 C22 38 24 24 14 22 C8 21 6 28 11 30" /><path d="M88 44 C98 36 94 24 105 20 C112 18 115 26 109 28" /></g>
+        <path d="M24 38 L36 26 L60 32 L84 26 L96 38 L88 52 H32 Z" fill={`url(#${a}b)`} stroke="#3a2f22" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M28 48 H92 L90 66 H30 Z" fill="#3b0a10" stroke="#3a2f22" strokeWidth="2" />
+        <path d="M29 48 l5 9 l5 -9 l5 10 l5 -10 l5 9 l6 -9 l6 9 l5 -9 l5 10 l5 -10 l5 9 l5 -9 Z" fill="#fff" stroke="#3a2f22" strokeWidth="1" strokeLinejoin="round" />
+        <path d="M31 68 L38 104 H82 L89 68 l-5 -8 l-6 8 l-6 -8 l-6 8 l-6 -8 l-6 8 l-6 -8 l-6 8 l-6 -8 Z" fill={`url(#${a}b)`} stroke="#3a2f22" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M52 62 C54 74 50 82 58 92 C64 98 74 92 68 84 C64 78 70 70 68 62 Z" fill="#ff5d73" stroke="#7c1c2b" strokeWidth="1.8" /><path d="M60 64 C60 74 58 80 63 88" stroke="#7c1c2b" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <path d="M42 78 h5 M41 84 h7 M76 78 h4 M74 84 h7" stroke={`url(#${a}s)`} strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M37 33 L52 39 M83 33 L68 39" stroke="#3a2f22" strokeWidth="3.4" strokeLinecap="round" />
+        <Eye x={47} y={42} r={3.4} c="#FF9F0A" slit /><Eye x={73} y={42} r={3.4} c="#FF9F0A" slit />
+        <path d="M40 104 l-5 7 h13 l2 -7 M80 104 l5 7 H72 l-2 -7" fill="#8e8678" stroke="#3a2f22" strokeWidth="1.8" strokeLinejoin="round" />
+      </>
+    ),
+  },
+  'The Clutter Kraken': {
+    glow: '#C77DFF',
+    defs: (a) => (<><Lin id={`${a}b`} stops={[[0, '#e2a8ff'], [0.5, '#9444cf'], [1, '#3b1163']]} /></>),
+    art: (a) => {
+      const arms = ['M42 74 C22 70 24 50 10 48 C2 48 2 58 9 58', 'M38 82 C22 84 20 98 6 94', 'M78 74 C98 70 96 50 110 48 C118 48 118 58 111 58', 'M82 82 C98 84 100 98 114 94', 'M50 88 C46 100 36 98 32 110', 'M70 88 C74 100 84 98 88 110'];
+      return (
+        <>
+          <g transform="rotate(-14 10 42)"><rect x="2" y="30" width="19" height="15" rx="2" fill="#fff3d1" stroke="#26093f" strokeWidth="1.6" /><path d="M5 35 h13 M5 39 h9" stroke="#b08b3e" strokeWidth="1.6" strokeLinecap="round" /></g>
+          <g transform="rotate(12 110 40)"><rect x="101" y="26" width="17" height="19" rx="2.5" fill="#64D2FF" stroke="#26093f" strokeWidth="1.6" /><path d="M104 32 l3 3 l5 -5 M104 40 h11" stroke="#0a3a6b" strokeWidth="1.8" fill="none" strokeLinecap="round" /></g>
+          <g fill="none" strokeLinecap="round"><g stroke="#26093f" strokeWidth="12.5">{arms.map((d) => <path key={d} d={d} />)}</g><g stroke={`url(#${a}b)`} strokeWidth="9">{arms.map((d) => <path key={d} d={d} />)}</g><g stroke="#f6dcff" strokeWidth="2.2" strokeDasharray="0.1 6">{arms.map((d) => <path key={d} d={d} />)}</g></g>
+          <path d="M60 6 C38 6 28 26 30 46 C31 58 36 62 36 72 C36 86 46 94 60 94 C74 94 84 86 84 72 C84 62 89 58 90 46 C92 26 82 6 60 6 Z" fill={`url(#${a}b)`} stroke="#26093f" strokeWidth="2" />
+          <path d="M42 20 C46 13 52 10 58 10" stroke="#fff" strokeOpacity="0.65" strokeWidth="3" fill="none" strokeLinecap="round" /><circle cx="70" cy="24" r="4" fill="#fff" opacity="0.16" /><circle cx="78" cy="36" r="3" fill="#fff" opacity="0.16" /><circle cx="44" cy="36" r="3.4" fill="#fff" opacity="0.16" />
+          <path d="M39 50 L55 57 M81 50 L65 57" stroke="#26093f" strokeWidth="3.8" strokeLinecap="round" />
+          <Eye x={49} y={62} r={4.2} c="#FFD60A" slit /><Eye x={71} y={62} r={4.2} c="#FFD60A" slit />
+          <path d="M50 78 C56 73 64 73 70 78 L60 88 Z" fill="#ffcf5a" stroke="#26093f" strokeWidth="1.8" strokeLinejoin="round" /><path d="M50 78 C56 80 64 80 70 78" stroke="#26093f" strokeWidth="1.6" fill="none" />
+        </>
+      );
+    },
+  },
+  'The Midnight Owlbear': {
+    glow: '#FFB340',
+    defs: (a) => (<><Lin id={`${a}b`} stops={[[0, '#a5795a'], [1, '#3a2219']]} /><Lin id={`${a}s`} stops={[[0, '#f0dcc0'], [1, '#a98560']]} /></>),
+    art: (a) => (
+      <>
+        <path d="M100 8 A15 15 0 1 0 114 28 A12 12 0 0 1 100 8 Z" fill="#ffe9a8" />
+        <path d="M14 108 C10 78 26 62 42 58 H78 C94 62 110 78 106 108 Z" fill={`url(#${a}b)`} stroke="#1c0e08" strokeWidth="2" />
+        <path d="M38 108 C36 88 46 76 60 76 C74 76 84 88 82 108 Z" fill={`url(#${a}s)`} stroke="#1c0e08" strokeWidth="1.6" />
+        <path d="M48 86 l4 4 l4 -4 l4 4 l4 -4 l4 4 l4 -4 M46 95 l4 4 l4 -4 l6 4 l6 -4 l4 4 l4 -4" stroke="#7a5638" strokeWidth="2" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <path d="M60 22 C36 22 26 38 28 54 C30 72 44 82 60 82 C76 82 90 72 92 54 C94 38 84 22 60 22 Z" fill={`url(#${a}b)`} stroke="#1c0e08" strokeWidth="2" />
+        <path d="M32 40 L20 10 L48 25 C54 28 57 34 60 42 C63 34 66 28 72 25 L100 10 L88 40 C78 32 68 36 60 48 C52 36 42 32 32 40 Z" fill={`url(#${a}b)`} stroke="#1c0e08" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="46" cy="52" r="12.5" fill={`url(#${a}s)`} stroke="#1c0e08" strokeWidth="1.8" /><circle cx="74" cy="52" r="12.5" fill={`url(#${a}s)`} stroke="#1c0e08" strokeWidth="1.8" />
+        <circle cx="46" cy="52" r="7.6" fill="#FFB340" stroke="#1c0e08" strokeWidth="1.4" /><circle cx="74" cy="52" r="7.6" fill="#FFB340" stroke="#1c0e08" strokeWidth="1.4" /><circle cx="46" cy="52" r="3.8" fill="#0a0a0c" /><circle cx="74" cy="52" r="3.8" fill="#0a0a0c" /><circle cx="44.4" cy="50" r="1.5" fill="#fff" /><circle cx="72.4" cy="50" r="1.5" fill="#fff" />
+        <path d="M33 46 C38 42 52 44 58 50 M87 46 C82 42 68 44 62 50" stroke="#1c0e08" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+        <path d="M54 58 C58 55 62 55 66 58 L60 72 Z" fill="#ffcf5a" stroke="#1c0e08" strokeWidth="1.8" strokeLinejoin="round" />
+        <g fill="#f4ead6" stroke="#1c0e08" strokeWidth="1.3" strokeLinejoin="round"><path d="M12 90 l-5 11 l7 -4 l1 9 l6 -7 l4 7 l3 -10" /><path d="M108 90 l5 11 l-7 -4 l-1 9 l-6 -7 l-4 7 l-3 -10" /></g>
+      </>
+    ),
+  },
 };
 const PLAIN_BOSS = BOSSES['The Plateau Warden'];
 
@@ -283,10 +362,10 @@ const TIER = {
   apex: ['#ffe0f0', '#ff4f6d', '#7a1fd0', '#24063f'],
 };
 const TIERS = {
-  bronze: 'w1 pr1 mi10 s7 q1 c1 cb1 w10 b1 l10',
-  silver: 'w50 pr25 vol100k hard50 c25 b10 p30 ci100 l20 f1000 s30',
-  gold: 'w100 mi100 l30 l40 c100 pr100',
-  apex: 'w250 vol1m s100 b52 l50',
+  bronze: 'w1 pr1 mi10 s7 q1 c1 cb1 w10 b1 l10 st10 iv10 h100',
+  silver: 'w50 pr25 vol100k hard50 c25 b10 p30 ci100 l20 f1000 s30 gold1 pg12 st50 md3',
+  gold: 'w100 mi100 l30 l40 c100 pr100 gold5 pg50 mi250 h1000 s200 p100 ci365 b25 md12 pr250',
+  apex: 'w250 vol1m s100 b52 l50 w500 w1000 vol5m mi500 h5000 s365 p365 f10k c250 l75 l100',
 };
 export const badgeTier = (id) => Object.keys(TIERS).find((k) => TIERS[k].split(' ').includes(id)) || 'bronze';
 const HEX = (r, cx = 50, cy = 50) => Array.from({ length: 6 }, (_, i) => `${(cx + r * Math.sin((i * Math.PI) / 3)).toFixed(1)},${(cy - r * Math.cos((i * Math.PI) / 3)).toFixed(1)}`).join(' ');

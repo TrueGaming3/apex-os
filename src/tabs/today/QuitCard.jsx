@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Plus, RotateCcw, Trash2, Sparkles } from 'lucide-react';
+import { useOpenItem } from '../../lib/openItem.js';
 import { useStore, ensureDay } from '../../state/store.jsx';
 import { useNow } from '../../state/ui.jsx';
 import { Card, CardHeader, IconBtn, Button, Sheet, Field, TextInput, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
@@ -21,6 +22,7 @@ export function QuitCard() {
   const { state, updateMasterState } = useStore();
   const now = useNow(state.badHabits.length > 0, 30000);
   const [edit, setEdit] = useState(null);
+  useOpenItem('quit', (id) => setEdit(state.badHabits.find((x) => x.id === id) || null));
   const [urge, setUrge] = useState(null);
 
   const reset = async (b) => {

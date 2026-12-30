@@ -3,6 +3,7 @@
 // measurements with progress photos. Logic lives in lib/fitness.js.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Target, CalendarCheck, Footprints, Play, Pause, Square, Plus, Trophy, Share2, Ruler, Camera, Trash2, ChevronLeft, ChevronRight, Check, Medal, Volume2, Images, Settings2 } from 'lucide-react';
+import { RunWeather } from '../../components/Weather.jsx';
 import { useStore } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, Segmented, Toggle, Chip, Sheet, Empty, ProgressBar, Ring, Stat, Row, Field, NumInput, TextInput, DateInput, Select, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { SwipeRow, withUndo, haptic } from '../../components/gestures.jsx';
@@ -14,6 +15,7 @@ import { useHealthImport } from '../../components/HealthImport.jsx';
 import { getExercise } from '../../data/exercises.js';
 import { idbGetKey, idbSetKey, idbDeleteKey } from '../../state/persist.js';
 import { compressImage } from '../../lib/image.js';
+import { secText, speak } from '../../lib/voice.js';
 import { readLive, saveLive } from '../../lib/live.js';
 import { chime, unlockAudio } from '../../lib/sound.js';
 import { fmt, relDay, todayKey, uid, addDays, dateKey, fmtDay, weekStartKey, shareOrDownload } from '../../lib/util.js';
@@ -495,7 +497,7 @@ function autoLink(draft) {
   const pending = runs(draft).filter((r) => r.date >= plan.start && r.date <= todayKey() && !linked.has(r.w.id) && r.minutes >= 8).reverse();
   if (!pending.length) return pruned;
   const st = planStatus(plan);
-  const open = st.all.filter((s) => !s.done);
+  const open = st.all.filter((s) => !s.done && !s.skipped);
   let changed = pruned;
   let linkedNew = false;
   for (const r of pending) {
@@ -567,6 +569,7 @@ export function RunPlanCard() {
             ))}
           </div>
           <p className="mt-1.5 text-cap text-label2">About {Math.round(up.steps.reduce((a, s) => a + s.sec, 0) / 60)} minutes. Running with your Apple Watch? It checks this off after your next Health sync.</p>
+          <RunWeather date={up.date} />
           <Button variant="primary" full icon={Play} className="mt-3" onClick={() => { unlockAudio(); setGuided(up); }}>
             Start with voice coach
           </Button>
@@ -671,18 +674,6 @@ function PlanSetup({ open, onClose }) {
 
 // ---------- guided run (voice coach) ----------
 
-function speak(text) {
-  try {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.02;
-    window.speechSynthesis.speak(u);
-  } catch {
-    /* no voice */
-  }
-}
-
 const CUE = {
   warm: 'Warm up with a brisk walk.',
   run: 'Run!',
@@ -694,8 +685,6 @@ const CUE = {
   tempo: 'Tempo. Comfortably hard.',
   race: 'Race pace. You trained for this.',
 };
-
-const secText = (s) => (s >= 120 ? `${Math.round(s / 60)} minutes` : s >= 60 ? `${s % 60 ? `${Math.floor(s / 60)} minute ${s % 60} seconds` : '1 minute'}` : `${s} seconds`);
 
 function GuidedRun({ session, onClose }) {
   const { state, updateMasterState } = useStore();
