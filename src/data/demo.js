@@ -508,6 +508,32 @@ function addTrainingDemo(d, today, tag) {
   if (day?.demo) day.sore = { quads: 2, hamstrings: 1, chest: 0, back: 0, shoulders: 0, biceps: 0, triceps: 0, core: 0, glutes: 1, calves: 0 };
 }
 
+// What Autopilot made out of demo data: groceries for the demo meals, favorites
+// from demo food, gift and renewal tasks for demo people. Runs before the demo
+// people are removed. Anything you added to those lines yourself stays.
+function removeDemoAutopilot(d) {
+  const log = d.autopilot?.log || [];
+  const once = d.autopilot?.once || {};
+  const eaten = new Set(Object.values(d.days).flatMap((x) => (x.food || []).map((f) => (f.name || '').trim().toLowerCase())));
+  const isDemoEntry = (e) => (e.undo || []).some((u) => (u[0] === 'planShopped' && String(u[2]).startsWith('demo-')) || (u[0] === 'once' && String(u[1]).includes(':demo-')));
+  const mine = log.filter(isDemoEntry);
+  const meals = new Set(mine.map((e) => e.text.match(/^Added what you need for (.*) to groceries$/)?.[1]).filter(Boolean));
+  const made = (list) => new Set(mine.flatMap((e) => (e.undo || []).filter((u) => u[0] === 'remove' && u[1] === list).map((u) => u[2])));
+  const lines = made('grocery');
+  const tasks = made('tasks');
+  d.grocery = (d.grocery || []).filter((g) => !(lines.has(g.id) && (g.sources || []).every((s) => meals.has(s))));
+  const gifts = new Set((d.people || []).filter((p) => String(p.id).startsWith('demo-')).map((p) => `Get something for ${p.name}’s birthday`));
+  d.tasks = d.tasks.filter((t) => !(t.source === 'autopilot' && !t.done && (tasks.has(t.id) || gifts.has(t.title))));
+  const favs = log.filter((e) => e.rule === 'autoFavorite');
+  const drop = new Set(favs.flatMap((e) => e.undo.map((u) => u[2])));
+  const gone = d.favorites.filter((f) => f.auto && drop.has(f.id) && !eaten.has((f.name || '').trim().toLowerCase()));
+  d.favorites = d.favorites.filter((f) => !gone.includes(f));
+  for (const f of gone) delete once[`fav:${f.name.trim().toLowerCase()}`];
+  for (const k of Object.keys(once)) if (k.includes(':demo-')) delete once[k];
+  const goneIds = new Set(gone.map((f) => f.id));
+  if (d.autopilot) d.autopilot.log = log.filter((e) => !mine.includes(e) && !(e.rule === 'autoFavorite' && e.undo.some((u) => goneIds.has(u[2]))));
+}
+
 export function removeDemo(d) {
   const keys = d.meta.demo?.days || [];
   for (const k of keys) {
@@ -527,6 +553,7 @@ export function removeDemo(d) {
   d.badHabits = d.badHabits.filter(notDemo);
   d.routines = d.routines.filter(notDemo);
   d.favorites = d.favorites.filter(notDemo);
+  removeDemoAutopilot(d);
   d.templates = (d.templates || []).filter(notDemo);
   const favByDemo = new Set(d.meta.demo?.favRecipes || []);
   d.favRecipes = (d.favRecipes || []).filter((id) => !favByDemo.has(id));

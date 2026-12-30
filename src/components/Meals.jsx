@@ -83,7 +83,7 @@ function Option({ o, left, onPick }) {
     o.kind === 'prepped'
       ? `${mealLine(m)}. ${m.frozen ? 'Heat it from frozen' : 'Ready now'}`
       : o.missing.length
-        ? `${fmtMinutes(o.recipe.minutes)}. You’re missing ${o.missing.map((i) => i.item.replace(/\s*\(.*?\)/g, '').split(',')[0]).join(' and ')}`
+        ? `${fmtMinutes(o.recipe.minutes)}. You’re missing ${o.missing.map((i) => i.item.replace(/\s*\(.*?\)/g, '').replace(/^((?:boneless|skinless|bone-in|skin-on)),\s*/i, '$1 ').split(',')[0]).join(' and ')}`
         : `${fmtMinutes(o.recipe.minutes)}. You have everything`;
   return (
     <li>

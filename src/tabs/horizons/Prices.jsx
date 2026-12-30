@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, CircleDollarSign } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Button, NumInput, Select, Sheet, toast, cx } from '../../components/ui.jsx';
+import { Button, NumInput, Select, Sheet, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { UNITS } from '../../lib/kitchen.js';
 import { findPrice, money, recipeCost, savePrice } from '../../lib/prices.js';
 import { plainName } from '../../lib/swaps.js';
@@ -29,7 +29,12 @@ export function PricesSheet({ open, items, onClose, title = 'Prices' }) {
     );
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (i, patch) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch, dirty: true } : x)));
-  const noSize = rows.filter((x) => x.dirty && x.price > 0 && !(x.qty > 0)).length;
+  const lacksSize = (x) => x.dirty && x.price > 0 && !(x.qty > 0);
+  const noSize = rows.find(lacksSize);
+  const close = async () => {
+    if (rows.some((x) => x.dirty) && !(await confirmAsk({ title: 'Close without saving?', message: 'The prices you just typed won’t be kept.', confirm: 'Close', danger: true }))) return;
+    onClose();
+  };
   const save = () => {
     const changed = rows.filter((x) => x.dirty && (x.price > 0 || x.had));
     updateMasterState((d) => {
@@ -41,18 +46,18 @@ export function PricesSheet({ open, items, onClose, title = 'Prices' }) {
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={title}
       footer={
-        <Button variant="primary" full onClick={save} disabled={noSize > 0}>
-          {noSize ? 'Add the size to each price' : 'Save prices'}
+        <Button variant="primary" full onClick={save} disabled={!!noSize}>
+          <span className="truncate">{noSize ? `Add a size for ${plainName(noSize.name)}` : 'Save prices'}</span>
         </Button>
       }
     >
       <p className="mb-3 px-1 text-foot text-label2">Type what you paid and how much you got. Fill in what you know and skip the rest.</p>
       <ul className="space-y-2">
         {rows.map((x, i) => (
-          <li key={`${x.name}${i}`} className="rounded-2xl bg-pill p-3">
+          <li key={`${x.name}${i}`} className={cx('rounded-2xl bg-pill p-3', lacksSize(x) && 'ring-1 ring-ember')}>
             <p className="mb-2 truncate text-sub font-semibold">{plainName(x.name)}</p>
             <div className="grid grid-cols-[1fr_auto_0.8fr_1fr] items-center gap-2">
               <div className="flex items-center gap-1">

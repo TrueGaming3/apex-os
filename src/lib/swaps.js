@@ -7,6 +7,7 @@
 // numbers, so applying it never needs the table. findRecipe() applies it, so the
 // recipe, cook mode, prep session, week plan and grocery list all agree.
 import { pantryMatches } from './pantry.js';
+import { addIngredientsToGrocery, convert, groceryKey } from './kitchen.js';
 import { ingTable } from './ingTable.js';
 
 const G = { g: 1, oz: 28.3495, lb: 453.592 };
@@ -311,6 +312,18 @@ export function saveSwap(d, recipeId, itemName, swap) {
   else delete m[itemName];
   if (Object.keys(m).length) d.recipeSwaps[recipeId] = m;
   else delete d.recipeSwaps[recipeId];
+}
+
+// The recipe's old ingredient is already on the grocery list: buy the new one
+// instead. A line other recipes or you also asked for stays. have = it's at home.
+export function swapOnList(d, recipeName, from, to, have = false) {
+  const key = groceryKey(from.item);
+  const line = (d.grocery || []).find((g) => !g.checked && (g.key || groceryKey(g.name)) === key);
+  if (!line || !line.sources?.length || line.sources.some((x) => x !== recipeName) || key === groceryKey(to.item)) return;
+  const a = (line.amounts || [])[0];
+  const n = a && from.qty ? convert(a.qty, a.unit, from.unit || '') : null;
+  d.grocery = d.grocery.filter((g) => g !== line);
+  if (!have) addIngredientsToGrocery(d, [to], recipeName, n ? n / from.qty : 1);
 }
 
 // The swapped ingredients a step talks about, so "add the mirin" says what to use.

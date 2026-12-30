@@ -538,6 +538,7 @@ function run(original, today) {
       if (!isToday && quests.length) {
         const missed = quests.length - doneQ.length;
         if (clear) hp = Math.min(100, hp + 15);
+        else if (missed && gentleStart(start, k)) log(k, 'ease', 'First day: no HP lost.');
         else if (missed && eased) log(k, 'ease', 'Easy day: no HP lost.');
         else if (missed) {
           hp -= missed * c.hpMiss;
@@ -837,6 +838,18 @@ export function rerollQuest(d, state, id, today = todayKey()) {
   return QUESTS[next].title(state, today);
 }
 
+// Your very first day never costs HP. Games started before this rule keep their history.
+const gentleStart = (start, k) => k === start && start >= '2026-12-29';
+
+// Starting an easy day: swap today's unfinished effort quests for gentle ones.
+export function softenToday(d, today = todayKey()) {
+  if (!d.game?.quests?.[today] || !easeOn(d, today)) return;
+  const done = new Set(simulate(d, today).quests.filter((q) => q.done).map((q) => q.id));
+  const cur = d.game.quests[today];
+  const fresh = pickQuests(d, today).filter((id) => !cur.includes(id));
+  d.game.quests[today] = cur.map((id) => (HARD_QUESTS.includes(id) && !done.has(id) ? fresh.shift() : id)).filter(Boolean);
+}
+
 export const rewardId = () => 'rw-' + Math.random().toString(36).slice(2, 9);
 
 // What the evening nudge says, or null.
@@ -849,7 +862,7 @@ export function nudge(state, now = new Date()) {
   const c = cfg(state);
   const bossLeft = sim.boss && !sim.boss.beaten ? sum(sim.boss.parts.map((p) => Math.max(0, p.target - (sim.boss.progress[p.key] || 0)))) : 0;
   const them = left.length > 1 ? 'them' : 'it';
-  const risk = sim.hp - left.length * c.hpMiss <= 0 && c.ko ? ` Miss ${them} and you’re knocked out.` : ` Miss ${them} and you lose ${left.length * c.hpMiss} HP.`;
+  const risk = gentleStart(state.game.startedAt || todayKey(), todayKey()) ? ' Your first day is free: nothing to lose.' : sim.hp - left.length * c.hpMiss <= 0 && c.ko ? ` Miss ${them} and you’re knocked out.` : ` Miss ${them} and you lose ${left.length * c.hpMiss} HP.`;
   return {
     title: `${left.length} quest${left.length > 1 ? 's' : ''} left: ${left.map((q) => q.title).join(', ')}`,
     sub: `Worth ${left.length * XP.quest} XP and ${left.length * COINS.quest} coins.${risk}${bossLeft && sim.boss.daysLeft <= 1 ? ` ${sim.boss.name} escapes ${sim.boss.daysLeft ? 'tomorrow night' : 'tonight'}.` : ''}`,

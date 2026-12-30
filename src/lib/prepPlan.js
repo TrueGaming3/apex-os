@@ -64,9 +64,11 @@ export function planPrep(state, lib, { perDay = 2, days = 4, diet = '' }, { keep
   slots.forEach((s, i) => {
     if (picks[i]) return;
     const used = picks.filter(Boolean);
+    // A diet with no breakfast recipes (carnivore) still gets its morning portions.
+    const fits = (x) => x.breakfast === s.breakfast || (s.breakfast && !list.some((y) => y.breakfast));
     const free = (strict) =>
       list
-        .filter((x) => x.breakfast === s.breakfast && !used.some((u) => u.r.id === x.r.id) && (!strict || !avoid.has(x.r.id)))
+        .filter((x) => fits(x) && !used.some((u) => u.r.id === x.r.id) && (!strict || !avoid.has(x.r.id)))
         .map((x) => ({ x, v: x.score + (used.some((u) => u.main === x.main) ? 1.2 : 0) + (used.some((u) => u.r.cuisine && u.r.cuisine === x.r.cuisine) ? 0.3 : 0) }))
         .sort((a, b) => a.v - b.v)[0]?.x;
     picks[i] = free(true) || free(false) || null;

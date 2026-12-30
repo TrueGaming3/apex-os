@@ -344,8 +344,11 @@ export function swapCandidates(state, exId, gym, limit = 8) {
   const ex = getExercise(exId, state.customExercises);
   if (!ex) return [];
   const prefs = state.exPrefs || {};
+  // Overhead presses and rear-shoulder pulls both say "shoulders" but aren't a swap.
+  const side = (e) => (/^ohp/.test(e.pattern || '') ? 'press' : /^(facepull|reardelt)/.test(e.pattern || '') ? 'pull' : '');
+  const against = { press: 'pull', pull: 'press' }[side(ex)];
   return allExercises(state.customExercises)
-    .filter((c) => c.id !== ex.id && c.mode === ex.mode && isAvailable(c, gym) && !prefs[c.id]?.excluded && c.primary.some((m) => ex.primary.includes(m)))
+    .filter((c) => c.id !== ex.id && !(against && side(c) === against) && c.mode === ex.mode && isAvailable(c, gym) && !prefs[c.id]?.excluded && c.primary.some((m) => ex.primary.includes(m)))
     .map((c) => ({ c, s: (c.pattern === ex.pattern ? 4 : 0) + (c.compound === ex.compound ? 2 : 0) + c.rank + (c.primary[0] === ex.primary[0] ? 2 : 0) + (prefs[c.id]?.fav ? 2 : 0) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)

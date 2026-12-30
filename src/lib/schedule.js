@@ -72,6 +72,12 @@ export function moveTraining(d, item, date) {
   }
 }
 
+// ". That day also has Push A" for the note after moving something onto a full day.
+export function alsoOn(state, date, item) {
+  const other = trainingToday(state, date).find((x) => x.id !== item.id);
+  return other ? `. That day also has ${other.title}` : '';
+}
+
 export function skipTraining(d, item, on = true) {
   if (item.kind === 'plan') {
     const p = list(d).find((x) => x.id === item.id);

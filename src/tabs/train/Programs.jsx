@@ -8,7 +8,7 @@ import { Button, Card, CardHeader, DateInput, IconBtn, ProgressBar, Segmented, S
 import { haptic, withUndo } from '../../components/gestures.jsx';
 import { MUSCLES, getExercise } from '../../data/exercises.js';
 import { PROGRAMS, catchUp, defaultDays, makeProgram, programStatus, sessionItems, workoutFromSession } from '../../lib/programs.js';
-import { moveTraining, skipTraining } from '../../lib/schedule.js';
+import { alsoOn, moveTraining, skipTraining } from '../../lib/schedule.js';
 import { SORE, likelySore, soreAnswered, soreList, soreToday } from '../../lib/soreness.js';
 import { easeOn } from '../../lib/ease.js';
 import { addDays, cap1, dayWord, todayKey, weekStartKey } from '../../lib/util.js';
@@ -88,7 +88,7 @@ export function ProgramCard() {
           <div className="mt-3 rounded-2xl bg-pill p-3">
             <p className="text-cap font-semibold uppercase tracking-wide text-label2">
               {label}
-              {next.light ? ' · light week' : ''}
+              {eased ? ' · easy version' : next.light ? ' · light week' : ''}
             </p>
             <button type="button" onClick={() => setOpen(next)} className="mt-0.5 flex w-full items-center gap-2 text-left">
               <span className="min-w-0 flex-1">
@@ -189,7 +189,7 @@ export function SessionSheet({ session, onClose }) {
           <MovePicker
             date={session.date}
             onMove={(date) => {
-              withUndo(updateMasterState, `${session.title} moved to ${dayWord(date)}`, (d) => moveTraining(d, item, date));
+              withUndo(updateMasterState, `${session.title} moved to ${dayWord(date)}${alsoOn(state, date, item)}`, (d) => moveTraining(d, item, date));
               onClose();
             }}
           />

@@ -10,6 +10,7 @@ A React + Vite single-page app, installed to the iPhone home screen as a PWA and
   - Restore points: IndexedDB store `snapshots`, one per day (newest 7) plus the newest 5 `before-import-<time>` / `before-restore-<time>` points. `looksLikeBackup` (lib/backup.js) checks a file before it is imported.
   - In-progress things (`src/lib/live.js`): `saveLive/readLive/clearLive` keep a running voice-coach run, cooking step and kitchen timers in `localStorage` (`apex_live_run|cook|timers`), outside the saved state. The one exception to "never use localStorage directly". Cleared by `eraseAllData()`.
   - Demo: `meta`-tracked demo days store what the demo wrote (`base`), so `removeDemo` takes out only that.
+  - `removeDemoAutopilot` (in `demo.js`) reads the Autopilot log's undo lists to also remove groceries, favorites and tasks Autopilot made from demo data. New Autopilot rules that create things need an undo entry for this to work.
   - Optional fields added 2026-12-28 (old data without them works): task `due`, `missedTime`, `expires`, `didMilestone`; goal `manualFor`; `prepSession.shoppedFor`.
 - **Loading** is async: `StoreProvider` shows a blank screen until `loadState()` finishes. It reads both copies and uses whichever has the newer `meta.savedAt`. The first time after the upgrade it copies localStorage data into IndexedDB, reads it back to check it, then moves old localStorage restore points over and frees their space. The localStorage master copy is never deleted. If IndexedDB isn't available, the app keeps working on localStorage alone (`storageMode: 'ls'`).
 - **Saving**: IndexedDB writes run one at a time, newest last. If IndexedDB fails, the change goes straight to localStorage. `saveError` is set only when no copy saved, and `App.jsx` shows a banner (Save a backup / Try again).
@@ -181,6 +182,8 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `shopSkip(pantry, basics)(ing, need)` returns `{ qty }` when the pantry has some but not enough; `addIngredientsToGrocery` then adds only the shortfall (counted items round up).
 
 ## Eating, prep planning, swaps and prices
+- `groceryKey` keeps leading cuts ("boneless, skinless chicken thighs") and drops the rest after a comma. In library recipes, never put a comma in a `key=shown name`: everything after it becomes the note.
+- `swapOnList` (`swaps.js`) replaces the old ingredient on the grocery list, only when that line belongs to this recipe alone.
 - Prepped meals are pantry items with `leftover: true`; `qty` is the servings left. `preppedMeals(state)` lists them and `eatPrepped(d, id)` in `lib/eat.js` is the only place one is logged and counted down. UI: `components/Meals.jsx` (`MealsCard` on Home, key `meals`; `EatNowHost`, opened by `openEatNow()`).
 - `eatOptions(state, lib)`: prepped meals, then recipes missing 2 or fewer ingredients, ranked by calories and protein left.
 - `lib/prepPlan.js`: `planPrep(state, lib, { perDay, days, diet }, { keep, avoid })` scores library recipes with `store.prep === 'great'`. `usePlan(d, picks)` (RecipeLibrary.jsx) replaces the session and calls `shopPrep`; lines only the replaced plan needed come off the list. The `apex-cooked` event opens `AfterCookSheet` for a session dish, and `prepSession.done[id]` marks it.
@@ -254,6 +257,7 @@ Fuel keeps the shown day in local state (empty = today, so it follows midnight) 
 
 ## Not feeling 100% (`lib/ease.js`, `components/Ease.jsx`)
 - `state.easeOff = [{ id, reason: sick|sore|busy, from, to }]`, never overlapping. `easeOn(state, key)` is the one question to ask.
+- Starting an easy day also calls `softenToday` (`game.js`), because today's quests are already saved by then. `sessionItems` shortens program workouts itself.
 - `habitDue` is false on an eased day, `streak()`, `habitStreak()` and `weekStreak()` hold through it, and `game.js` skips HP loss, streak loss, rust and boss theft. Anything new that punishes a missed day must check `easeOn`.
 - Ending early sets `to` to yesterday, so past easy days keep protecting history.
 

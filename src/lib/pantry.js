@@ -430,7 +430,7 @@ function toProduct(code, p) {
       ? null
       : { portion: serving || '1 serving', basis, kcal: round(kcal), p: round(pick('proteins'), 1) || 0, c: round(pick('carbohydrates'), 1) || 0, f: round(pick('fat'), 1) || 0 };
 
-  const name = (p.product_name || p.generic_name || '').trim();
+  const name = (p.product_name || p.generic_name || '').trim().replace(/[.,;:]+$/, '');
   const generic = genericName(p, name);
   const ingredients = p.ingredients_text_en || p.ingredients_text || '';
   const unitMap = { g: 'g', gr: 'g', grams: 'g', kg: 'g', ml: 'ml', l: 'ml', cl: 'ml', oz: 'oz', lb: 'lb', 'fl oz': 'ml' };
@@ -497,7 +497,7 @@ export function productAisle(tags = [], generic = '', name = '') {
 function genericName(p, name) {
   const cats = (p.categories_tags || []).filter((c) => c.startsWith('en:')).map((c) => c.slice(3).replace(/-/g, ' '));
   const last = cats[cats.length - 1];
-  if (p.generic_name && p.generic_name.length <= 30) return p.generic_name.toLowerCase();
+  if (p.generic_name && p.generic_name.length <= 30) return p.generic_name.trim().toLowerCase().replace(/[.,;:]+$/, '');
   if (last && last.length <= 30 && !/^(plant based|beverages|foods|groceries|snacks)/.test(last)) return last.replace(/s$/, '');
   return name.toLowerCase();
 }

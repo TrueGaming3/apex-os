@@ -142,7 +142,7 @@ export function HabitsCard() {
                         )}
                         {habitTotal(state, h) > 0 && (
                           <span className="block text-label2" aria-label={`Done ${habitTotal(state, h)} times ever`}>
-                            {fmt(habitTotal(state, h))}×
+                            {fmt(habitTotal(state, h))} total
                           </span>
                         )}
                       </span>
