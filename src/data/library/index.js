@@ -10,6 +10,8 @@ import { buildEveryday } from './everyday.js';
 import { buildClassics1 } from './classics1.js';
 import { buildClassics2 } from './classics2.js';
 
+export { ING } from './ing.js';
+
 export const LIBRARY_SIZE = 1000;
 
 function build() {

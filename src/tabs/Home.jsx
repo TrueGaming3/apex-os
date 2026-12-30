@@ -11,6 +11,7 @@ import { TipsCard } from '../components/Autopilot.jsx';
 import { CalendarCard } from '../components/Calendar.jsx';
 import { GameCard } from '../components/Game.jsx';
 import { EaseBanner, EaseButton } from '../components/Ease.jsx';
+import { MealsCard } from '../components/Meals.jsx';
 import { ArrangeHomeSheet, homeHidden, homeOrder } from './HomeLayout.jsx';
 import { gameOn } from '../lib/game.js';
 import { daySummary } from '../lib/autopilot.js';
@@ -118,6 +119,7 @@ export default function Home() {
           </div>
         </Card>
       ),
+    meals: m.macrosAndMFP && <MealsCard />,
     needs: needs.length > 0 && (
         <Card>
           <h2 className="mb-2 px-1 text-headline">Needs you</h2>

@@ -109,16 +109,29 @@ const rawTokens = (s = '') =>
 
 // "Cheddar cheese" and "shredded cheddar" are the same; "cream cheese" isn't cheese you grate.
 const KEEP_CHEESE = new Set(['cream', 'cottage', 'string', 'goat', 'blue']);
-export const tokens = (s = '') => {
+// Names repeat a lot (1,000 recipes share a few hundred ingredients), so each
+// one is worked out once. Callers never change the returned arrays.
+const remember = (fn) => {
+  const seen = new Map();
+  return (s = '') => {
+    let v = seen.get(s);
+    if (v === undefined) {
+      if (seen.size > 5000) seen.clear();
+      seen.set(s, (v = fn(s)));
+    }
+    return v;
+  };
+};
+export const tokens = remember((s) => {
   let all = rawTokens(mainPhrase(s)).filter((w) => w.length > 1);
   const n = all.length;
   if (n > 1 && all[n - 1] === 'cheese' && !KEEP_CHEESE.has(all[n - 2])) all = all.slice(0, -1);
   const meat = all.some((w) => MEATS.has(w));
   return all.filter((w) => w !== 'or' && !IGNORE.has(w) && (w !== 'ground' || meat));
-};
+});
 
 // "butter or ghee", "chicken broth/stock" -> each choice on its own.
-const choices = (s = '') => {
+const choices = remember((s) => {
   const main = mainPhrase(s);
   const alts = main.split(/\s+or\s+|\//i).map((x) => x.trim()).filter(Boolean);
   if (alts.length < 2) return [main];
@@ -126,7 +139,7 @@ const choices = (s = '') => {
   const last = alts[alts.length - 1].split(/\s+/);
   const head = last[last.length - 1];
   return alts.map((a, i) => (i < alts.length - 1 && last.length > 1 && !/\s/.test(a) && a.toLowerCase() !== head.toLowerCase() ? `${a} ${head}` : a));
-};
+});
 
 // Does `big` describe the same food as `small`, just more specifically?
 function covers(big, small) {
@@ -455,8 +468,29 @@ function toProduct(code, p) {
     nutrition,
     ingredients,
     grade: gradeIngredients(ingredients, p.additives_tags || [], p.nova_group, n),
-    aisle: guessAisle(`${generic} ${(p.categories_tags || []).join(' ')}`),
+    aisle: productAisle(p.categories_tags, generic, name),
   };
+}
+
+// The store aisle for a scanned product. Its categories are a long list from
+// broad to narrow ("...salty-snacks, crisps, sour-cream-and-onion..."), so exact
+// category tags decide first, then its everyday name, then the rest.
+const TAG_AISLES = [
+  ['frozen', ['frozen-foods', 'ice-creams', 'frozen-desserts']],
+  ['pantry', ['snacks', 'salty-snacks', 'sweet-snacks', 'crisps', 'chips-and-fries', 'crackers', 'biscuits-and-cakes', 'biscuits', 'confectioneries', 'chocolates', 'breakfast-cereals', 'sodas', 'carbonated-drinks', 'energy-drinks', 'canned-foods', 'pastas', 'rices', 'sauces', 'dips', 'spreads', 'nuts-and-their-products', 'dietary-supplements']],
+  ['spices', ['spices', 'condiments-spices', 'vegetable-oils', 'olive-oils', 'vinegars', 'salts', 'seasonings']],
+  ['bakery', ['breads', 'tortillas', 'flatbreads', 'buns', 'bagels']],
+  ['dairy', ['milks', 'yogurts', 'cheeses', 'eggs', 'butters', 'creams', 'dairies']],
+  ['meat', ['meats', 'fresh-meats', 'poultries', 'seafood', 'fishes', 'meats-and-their-products', 'sausages', 'hams']],
+  ['produce', ['fresh-fruits', 'fresh-vegetables', 'salads']],
+];
+export function productAisle(tags = [], generic = '', name = '') {
+  const have = new Set((tags || []).map((t) => t.replace(/^en:/, '')));
+  for (const [aisle, list] of TAG_AISLES) if (list.some((t) => have.has(t))) return aisle;
+  const g = guessAisle(generic);
+  if (g !== 'other') return g;
+  const n = guessAisle(name);
+  return n !== 'other' ? n : guessAisle([...have].join(' '));
 }
 
 // A short everyday name ("penne", "greek yogurt") used to match recipes.

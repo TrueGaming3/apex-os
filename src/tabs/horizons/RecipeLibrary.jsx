@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, X, Clock3, ChevronRight, Bookmark, BookmarkCheck, Boxes, Egg, Beef, Flame, Leaf, Drumstick, Globe, Fish, Ham, Wind, Zap, CookingPot, Hourglass, Soup, Sun, Wheat, Salad,
-  Sandwich, Coffee, Heart, Carrot, Cookie, CakeSlice, CupSoda, LayoutGrid, Plus, Minus, Check, ShoppingBasket, Refrigerator, Snowflake, Microwave, Trash2, LoaderCircle, Thermometer, ListOrdered,
+  Sandwich, Coffee, Heart, Carrot, Cookie, CakeSlice, CupSoda, LayoutGrid, Plus, Minus, Check, ShoppingBasket, Refrigerator, Snowflake, Microwave, Trash2, LoaderCircle, Thermometer, ListOrdered, Wand2, CircleCheck, CircleDollarSign,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { Button, IconBtn, Segmented, Sheet, TextInput, Chip, Empty, confirmAsk, toast, cx } from '../../components/ui.jsx';
 import { addIngredientsToGrocery, ovenTemp } from '../../lib/kitchen.js';
 import { basicsOf, shopSkipShared, usablePantry } from '../../lib/pantry.js';
 import { LIB_CATS, LIB_DIETS, LIB_SORTS, fmtMinutes, findRecipe, isSaved, prepOrder, saveLibraryRecipe, searchLibrary, storageLabel, unsaveLibraryRecipe, useLibrary } from '../../lib/recipes.js';
+import { recipeCost, money } from '../../lib/prices.js';
+import { PlanPrepSheet } from './PlanPrep.jsx';
 import { addDays, fmtDay, todayKey, uid } from '../../lib/util.js';
 
 const ICON = { Boxes, Egg, Beef, Flame, Leaf, Drumstick, Globe, Fish, Ham, Wind, Zap, CookingPot, Hourglass, Soup, Sun, Wheat, Salad, Sandwich, Coffee, Heart, Carrot, Cookie, CakeSlice, CupSoda };
@@ -16,7 +18,8 @@ const PAGE = 30;
 
 export const showRecipe = (id, servings) => window.dispatchEvent(new CustomEvent('apex-open-recipe', { detail: { id, servings } }));
 export const openLibrary = (opts = {}) => window.dispatchEvent(new CustomEvent('apex-open-library', { detail: opts }));
-export const openPrep = () => window.dispatchEvent(new CustomEvent('apex-open-prep'));
+// openPrep({ plan: true }) goes straight to Plan my prep.
+export const openPrep = (opts) => window.dispatchEvent(new CustomEvent('apex-open-prep', { detail: opts?.plan ? { plan: true } : {} }));
 
 // ---------- save ----------
 
@@ -49,9 +52,40 @@ export function addToPrep(d, r, servings) {
   d.prepSession = d.prepSession || newSession();
   keepShopped(d.prepSession);
   const x = d.prepSession.items.find((i) => i.id === r.id);
+  if (d.prepSession.done?.[r.id]) delete d.prepSession.done[r.id];
   if (x) x.servings = servings || x.servings;
   else d.prepSession.items.push({ id: r.id, servings: servings || Math.max(4, r.servings || 1) });
   d.prepSession.shopped = false;
+}
+// Puts what the session still needs on the grocery list: one combined list that
+// skips basics and what's in the pantry. again = add everything a second time.
+function shopPrep(d, again = false) {
+  const ps = d.prepSession;
+  if (!ps) return 0;
+  const items = ps.items.map((i) => ({ ...i, r: findRecipe(d, i.id) })).filter((i) => i.r);
+  const buy = (again ? items : toShop(ps)).map((i) => ({ ...i, r: findRecipe(d, i.id) })).filter((i) => i.r);
+  const skip = shopSkipShared(usablePantry(d.pantry || []), basicsOf(d));
+  // What you already shopped for has first claim on the pantry.
+  const had = { ...keepShopped(ps) };
+  for (const i of items) if (had[i.id]) for (const ing of i.r.ingredients || []) if (!ing.have) skip(ing, ing.qty == null ? null : (ing.qty * had[i.id]) / (i.r.servings || 1));
+  for (const i of buy) addIngredientsToGrocery(d, i.r.ingredients || [], i.r.name, i.servings / (i.r.servings || 1), skip);
+  ps.shopped = true;
+  ps.shoppedFor = Object.fromEntries(ps.items.map((i) => [i.id, Math.max(i.servings, had[i.id] || 0)]));
+  return buy.reduce((n, i) => n + i.servings, 0);
+}
+
+// "Plan my prep": a fresh session with these picks, already on the grocery list.
+// Lines that were only there for the plan it replaces come off, so planning
+// twice doesn't leave two shopping lists.
+export function usePlan(d, picks) {
+  const old = d.prepSession;
+  if (old) {
+    const names = new Set(old.items.filter((i) => !old.done?.[i.id]).map((i) => findRecipe(d, i.id)?.name).filter(Boolean));
+    d.grocery = d.grocery.filter((g) => g.checked || !g.sources?.length || !g.sources.every((x) => names.has(x)));
+  }
+  d.prepSession = newSession();
+  for (const x of picks) addToPrep(d, x.r, x.servings);
+  shopPrep(d);
 }
 export const inPrep = (state, id) => !!state.prepSession?.items?.some((i) => i.id === id);
 
@@ -314,8 +348,13 @@ export function PrepSection() {
   const portions = items.reduce((n, i) => n + i.servings, 0);
   return (
     <section className="mt-5">
-      <h4 className="mb-2 px-1 text-headline">Meal prep</h4>
-      <button type="button" onClick={openPrep} className="flex min-h-[64px] w-full items-center gap-3 rounded-[20px] bg-vital/10 px-3.5 py-2.5 text-left active:opacity-80">
+      <div className="mb-1 flex items-center justify-between px-1">
+        <h4 className="text-headline">Meal prep</h4>
+        <button type="button" onClick={() => openPrep({ plan: true })} className="-my-1 flex min-h-[44px] items-center gap-1.5 px-1 text-foot font-semibold text-signal">
+          <Wand2 size={15} aria-hidden /> Plan my prep
+        </button>
+      </div>
+      <button type="button" onClick={() => openPrep()} className="flex min-h-[64px] w-full items-center gap-3 rounded-[20px] bg-vital/10 px-3.5 py-2.5 text-left active:opacity-80">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-vital/20 text-vital">
           <Boxes size={20} aria-hidden />
         </span>
@@ -344,9 +383,16 @@ export function PrepHost() {
   const { state, updateMasterState } = useStore();
   const lib = useLibrary();
   const [open, setOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
   useEffect(() => {
-    const on = () => setOpen(true);
-    const off = () => setOpen(false);
+    const on = (e) => {
+      if (e.detail?.plan) setPlanning(true);
+      else setOpen(true);
+    };
+    const off = () => {
+      setOpen(false);
+      setPlanning(false);
+    };
     window.addEventListener('apex-open-prep', on);
     window.addEventListener('apex-cook-start', off);
     return () => {
@@ -369,6 +415,7 @@ export function PrepHost() {
       const x = d.prepSession?.items.find((i) => i.id === id);
       if (x) x.servings = Math.max(1, Math.min(24, n));
       if (d.prepSession) d.prepSession.shopped = false;
+      if (d.prepSession?.done?.[id]) delete d.prepSession.done[id];
     });
   const remove = (id) =>
     updateMasterState((d) => {
@@ -377,26 +424,16 @@ export function PrepHost() {
   const due = session ? toShop(session) : [];
   const shop = async () => {
     // Only what isn't on the list yet: changing 4 portions to 6 adds 2 portions' worth.
-    let list = due;
-    if (!list.length) {
-      if (!(await confirmAsk({ title: 'Add everything again?', message: 'This session is already on your grocery list. Adding it again doubles the amounts.', confirm: 'Add again' }))) return;
-      list = items;
-    }
-    const buy = list.map((i) => ({ ...i, r: findRecipe(state, i.id) })).filter((i) => i.r);
-    const pantry = usablePantry(state.pantry || []);
+    const again = !due.length;
+    if (again && !(await confirmAsk({ title: 'Add everything again?', message: 'This session is already on your grocery list. Adding it again doubles the amounts.', confirm: 'Add again' }))) return;
+    const n = (again ? items : due).reduce((x, i) => x + i.servings, 0);
     updateMasterState((d) => {
-      const skip = shopSkipShared(pantry, basicsOf(state));
-      // What you already shopped for has first claim on the pantry.
-      const had = d.prepSession ? { ...keepShopped(d.prepSession) } : {};
-      for (const i of items) if (had[i.id]) for (const ing of i.r.ingredients || []) if (!ing.have) skip(ing, ing.qty == null ? null : (ing.qty * had[i.id]) / (i.r.servings || 1));
-      for (const i of buy) addIngredientsToGrocery(d, i.r.ingredients || [], i.r.name, i.servings / (i.r.servings || 1), skip);
-      if (d.prepSession) {
-        d.prepSession.shopped = true;
-        d.prepSession.shoppedFor = Object.fromEntries(d.prepSession.items.map((i) => [i.id, Math.max(i.servings, had[i.id] || 0)]));
-      }
+      shopPrep(d, again);
     });
-    toast(`Added everything for ${buy.reduce((n, i) => n + i.servings, 0)} portions to your grocery list, combined and skipping basics and what's in your pantry`);
+    toast(`Added everything for ${n} portions to your grocery list, combined and skipping basics and what's in your pantry`);
   };
+  const costs = items.map((i) => ({ i, c: recipeCost(state, i.r) }));
+  const cost = costs.length && costs.every((x) => x.c.priced > 0 && !x.c.missing.length) ? costs.reduce((n, x) => n + x.c.perServing * x.i.servings, 0) : null;
   const finish = () => {
     const before = structuredClone(state.prepSession);
     updateMasterState((d) => {
@@ -407,8 +444,9 @@ export function PrepHost() {
   };
 
   return (
+    <>
     <Sheet
-      open={open}
+      open={open && !planning}
       onClose={() => setOpen(false)}
       title="Meal prep session"
       footer={
@@ -417,12 +455,15 @@ export function PrepHost() {
             <Button variant={due.length ? 'primary' : 'secondary'} size="lg" full icon={ShoppingBasket} onClick={shop}>
               {!due.length ? 'On your grocery list ✓' : session?.shoppedFor && Object.keys(session.shoppedFor).length ? 'Add the new portions' : 'Shop for everything'}
             </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" icon={Plus} onClick={() => openLibrary({ pick: true, prepOnly: true })}>
-                Add recipes
+            <div className="grid grid-cols-3 gap-2">
+              <Button size="sm" className="px-1" icon={Plus} onClick={() => openLibrary({ pick: true, prepOnly: true })} aria-label="Add recipes">
+                Add
               </Button>
-              <Button size="sm" icon={Trash2} onClick={finish}>
-                Clear session
+              <Button size="sm" className="px-1" icon={Wand2} onClick={() => setPlanning(true)} aria-label="Plan a new prep">
+                Plan new
+              </Button>
+              <Button size="sm" className="px-1" icon={Trash2} onClick={finish} aria-label="Clear session">
+                Clear
               </Button>
             </div>
           </div>
@@ -434,12 +475,17 @@ export function PrepHost() {
           <Empty
             icon={Boxes}
             title={missing ? 'Loading your prep session' : 'Cook once, eat all week'}
-            text={missing ? 'One moment.' : 'Pick 2 to 4 recipes that keep well. You get one combined grocery list, a cooking order, and when to eat each one by.'}
+            text={missing ? 'One moment.' : 'Say how many meals you want. APEX picks recipes that fit your targets, writes the grocery list and puts the cooking in order.'}
             action={
               !missing && (
-                <Button variant="primary" icon={Plus} onClick={() => openLibrary({ pick: true, prepOnly: true })}>
-                  Pick recipes
-                </Button>
+                <div className="mx-auto grid max-w-[260px] gap-2">
+                  <Button variant="primary" full icon={Wand2} onClick={() => setPlanning(true)}>
+                    Plan my prep
+                  </Button>
+                  <Button full icon={Plus} onClick={() => openLibrary({ pick: true, prepOnly: true })}>
+                    Pick recipes myself
+                  </Button>
+                </div>
               )
             }
           />
@@ -463,6 +509,13 @@ export function PrepHost() {
             ))}
           </div>
 
+          {cost != null && (
+            <p className="flex items-center gap-2 px-1 text-foot text-label2">
+              <CircleDollarSign size={16} className="shrink-0 text-vital" aria-hidden />
+              About {money(cost)} for all of it, {money(cost / portions)} a meal.
+            </p>
+          )}
+
           <section>
             <h3 className="mb-2 px-1 text-headline">What you’re making</h3>
             <ul className="space-y-2">
@@ -485,6 +538,15 @@ export function PrepHost() {
                       <IconBtn icon={Plus} label="More portions" filled={false} size={16} onClick={() => setServings(i.id, i.servings + 1)} />
                     </div>
                   </div>
+                  {session.done?.[i.id] ? (
+                    <p className="flex min-h-[44px] items-center gap-1.5 text-foot font-semibold text-vital">
+                      <CircleCheck size={16} aria-hidden /> Cooked. The portions are on Home
+                    </p>
+                  ) : (
+                    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('apex-cooked', { detail: { id: i.id, servings: i.servings } }))} className="flex min-h-[44px] items-center gap-1.5 text-foot font-semibold text-signal active:opacity-70">
+                      <Check size={16} aria-hidden /> I cooked this
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -529,5 +591,15 @@ export function PrepHost() {
         </div>
       )}
     </Sheet>
+    <PlanPrepSheet
+      open={planning}
+      onClose={() => setPlanning(false)}
+      onDone={() => {
+        setPlanning(false);
+        setOpen(true);
+      }}
+      onUse={usePlan}
+    />
+    </>
   );
 }

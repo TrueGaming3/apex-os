@@ -222,6 +222,11 @@ const AUTO = {
     if (!ready.length) return [];
     const undo = [];
     for (const g of ready) {
+      // Scanned while shopping: already in the pantry, so only the line goes.
+      if (g.inPantry) {
+        undo.push(['restore', 'grocery', g]);
+        continue;
+      }
       const a = (g.amounts || []).length === 1 ? g.amounts[0] : null;
       const p = makePantryItem({ name: g.name, item: g.name, qty: a ? Math.round(a.qty * 100) / 100 : null, unit: a ? a.unit : '', aisle: g.aisle || guessAisle(g.name) });
       d.pantry = d.pantry || [];
@@ -229,7 +234,8 @@ const AUTO = {
       undo.push(['remove', 'pantry', p.id], ['restore', 'grocery', g]);
     }
     d.grocery = d.grocery.filter((g) => !ready.includes(g));
-    return [{ text: `Moved ${ready.length} bought ${ready.length === 1 ? 'item' : 'items'} into the pantry`, undo }];
+    const moved = ready.filter((g) => !g.inPantry).length;
+    return [{ text: moved ? `Moved ${moved} bought ${moved === 1 ? 'item' : 'items'} into the pantry` : `Cleared ${ready.length} scanned ${ready.length === 1 ? 'item' : 'items'} off the grocery list`, undo }];
   },
 
   autoFavorite(d, { today }) {
@@ -482,6 +488,9 @@ export function markBought(d, g) {
     d.autopilot.bought[k] = { n: (d.autopilot.bought[k]?.n || 0) + 1, name: g.name, aisle: g.aisle || '' };
   } else {
     delete g.checkedAt;
+    // Scanned while shopping: it went straight to the pantry, so take it back out.
+    if (g.inPantry) d.pantry = (d.pantry || []).filter((p) => p.id !== g.inPantry);
+    delete g.inPantry;
     const k = g.key || groceryKey(g.name);
     if (d.autopilot.bought[k]) d.autopilot.bought[k].n = Math.max(0, d.autopilot.bought[k].n - 1);
   }

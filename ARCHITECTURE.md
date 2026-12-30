@@ -179,6 +179,15 @@ Hosts mounted in `App.jsx` listen for window events so any screen can open them:
 - `stretch(pantryItem, ing, baseServings)` = what you have in the recipe's unit and how many servings it covers. RecipeSheet shows it on each pantry ingredient, plus "Cook what I have: N servings" (the smallest coverage among pantry ingredients with amounts).
 - `shopSkip(pantry, basics)(ing, need)` returns `{ qty }` when the pantry has some but not enough; `addIngredientsToGrocery` then adds only the shortfall (counted items round up).
 
+## Eating, prep planning, swaps and prices
+- Prepped meals are pantry items with `leftover: true`; `qty` is the servings left. `preppedMeals(state)` lists them and `eatPrepped(d, id)` in `lib/eat.js` is the only place one is logged and counted down. UI: `components/Meals.jsx` (`MealsCard` on Home, key `meals`; `EatNowHost`, opened by `openEatNow()`).
+- `eatOptions(state, lib)`: prepped meals, then recipes missing 2 or fewer ingredients, ranked by calories and protein left.
+- `lib/prepPlan.js`: `planPrep(state, lib, { perDay, days, diet }, { keep, avoid })` scores library recipes with `store.prep === 'great'`. `usePlan(d, picks)` (RecipeLibrary.jsx) replaces the session and calls `shopPrep`; lines only the replaced plan needed come off the list. The `apex-cooked` event opens `AfterCookSheet` for a session dish, and `prepSession.done[id]` marks it.
+- `lib/swaps.js`: `SWAPS` is the table, keyed by `data/library/ing.js` keys. That table loads with the library (`lib/ingTable.js`), so there are no swaps until then. A saved swap in `state.recipeSwaps[recipeId][ingredient]` carries its own amount and macro change; `findRecipe` applies it, so always look recipes up with `findRecipe`. A swapped recipe keeps only the high-protein and healthy tags.
+- `lib/prices.js`: `state.prices[groceryKey]` = `{ name, price, qty, unit, pack, at }`. `recipeCost(state, r)` returns `{ perServing, priced, total, missing }`.
+- `ScannerOverlay purpose="shop"` sets grocery `inPantry` to the new pantry item's id, so "Move to pantry" and Autopilot `boughtToPantry` don't add it twice. Unticking the line removes that pantry item (`markBought`).
+- `productAisle(tags, generic, name)` in `lib/pantry.js` picks the aisle from exact Open Food Facts category tags first.
+
 ## Saved workouts and favorite meals (`lib/saved.js`, `tabs/train/SavedWorkouts.jsx`)
 - A saved workout lives in `state.templates`: `{ id, name, exercises: [{ exId, sets, minutes? }], fav, createdAt }`. Only exercises and set counts are stored. `workoutFromTemplate(state, t)` runs `buildItem` for each, so weights and reps come from `targetFor` (progression); warm-ups go on the first two compound weight lifts when `settings.warmups` is on. The started workout gets `templateId`.
 - `templateFrom(name, items, extra)` turns workout items (builder plan, history, active workout) into the saved shape, skipping warm-ups. `templateStats(state)` counts finished workouts per saved workout (by `templateId`, or by title for workouts without one), memoized per `workouts` array. `sortedTemplates` = favorites, then most recently done, then newest.

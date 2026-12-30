@@ -132,6 +132,9 @@ export const macroLine = (r) => `${Math.round(r.kcal)} kcal, ${Math.round(r.p)} 
 
 const AISLE_WORDS = [
   ['frozen', /frozen|ice cream|\bice\b/],
+  // Packaged snacks and drinks first: "sour cream and onion chips" isn't dairy,
+  // produce or a spice.
+  ['pantry', /\bchips?\b|crisps|pringles|doritos|cheetos|popcorn|pretzel|tortilla chip|cracker|cookies\b|granola|(protein|snack|energy|candy) bar|\bcandy\b|gumm(y|ies)|trail mix|jerky|\bsoda\b|\bcola\b|energy drink|sports drink/],
   ['pantry', /peanut butter|almond butter|nut butter|coconut milk|broth|\bstock\b|crushed tomato|diced tomato|tomato sauce|tomato paste|canned|noodle|pasta|tuna in|chicken in/],
   ['meat', /chicken|beef|steak|sirloin|turkey|pork|bacon|sausage|ham\b|lamb|salmon|tuna steak|cod|tilapia|shrimp|fish|scallop|crab|ground meat|mince/],
   ['dairy', /\beggs?\b|egg white|milk|yogurt|yoghurt|cheese|feta|parmesan|mozzarella|cottage|butter|cream|kefir/],
