@@ -128,7 +128,7 @@ export const WATCH_ERRORS = {
   toolarge: 'That video is too long to send. Try a shorter clip of the recipe.',
   upload: 'The video couldn’t be sent to Gemini. Try again.',
   gemini: 'Gemini couldn’t watch that video. Try again.',
-  update: 'Update your Google script (version 4) so APEX can watch videos.',
+  update: 'Update your Google script in Settings › Calendar so APEX can watch videos.',
   offline: 'Your Google script didn’t answer. Check your connection and try again.',
 };
 
@@ -154,7 +154,7 @@ export async function watchPost(url, { googleUrl = '', geminiKey = '', signal } 
       return { error: /doPost|Script function not found/i.test(text) ? 'update' : 'offline' };
     }
     if (!j || Number(j.apex) < 4) return { error: 'update' };
-    return { transcript: String(j.transcript || ''), caption: String(j.caption || ''), author: String(j.author || ''), error: j.error || (j.transcript ? '' : 'gemini') };
+    return { transcript: String(j.transcript || ''), caption: String(j.caption || ''), author: String(j.author || ''), error: j.error || (j.transcript ? '' : 'gemini'), detail: String(j.detail || '').slice(0, 200), version: Number(j.apex) || 4 };
   } catch (e) {
     if (signal?.aborted) throw Object.assign(new Error('Stopped'), { kind: 'aborted' });
     return { error: 'offline' };

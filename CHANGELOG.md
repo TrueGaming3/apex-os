@@ -2,6 +2,15 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-30: Instagram reels that hide their video
+**Fixed**
+- Google script version 7: when Instagram's embed page leaves a reel's video out (common now), the script asks Instagram a second way, the same way Instagram's own website does, before giving up.
+- When a reel still can't be watched, the message says which step stopped it ("Instagram hid the video from APEX", "No recipe in that video", "APEX couldn't watch this video") with a short "What happened" line, instead of always "didn't let APEX open this post".
+- Update prompts no longer say "version 4"; Settings › Calendar offers version 7 to anyone with a Gemini key and script 5 or 6.
+
+**Data (backward compatible)**
+- No saved fields changed. The demo video recipe already shows this feature.
+
 ## 2026-12-29: Six food features
 **Added**
 - **What should I eat now?** on Home and Fuel: three meals that fit your calories and protein left today. Prepped meals come first, then what your pantry can make. "Show me 3 others" for more.

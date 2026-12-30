@@ -26,8 +26,8 @@ const MAX_EVENTS = 600;
 export const SOURCES = { google: 'Google', apple: 'iPhone', demo: 'Sample' };
 
 // What J pastes into script.google.com. Read-only: it never changes a calendar.
-export const GOOGLE_SCRIPT_VERSION = 6;
-export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 6. Read-only: it never changes your calendars or Strava.
+export const GOOGLE_SCRIPT_VERSION = 7;
+export const GOOGLE_SCRIPT = String.raw`// APEX OS helper, version 7. Read-only: it never changes your calendars or Strava.
 // 1. Calendar feed for APEX's Home screen and Agenda, plus everyone's birthday
 //    for the next 12 months so APEX can fill in People › Birthdays.
 // 2. Reads the public caption of an Instagram, TikTok, YouTube or Facebook post
@@ -72,7 +72,7 @@ function doGet(e) {
       });
     });
   });
-  var text = JSON.stringify({ apex: 6, tz: tz, events: out.slice(0, 800) });
+  var text = JSON.stringify({ apex: 7, tz: tz, events: out.slice(0, 800) });
   if (text.length < 100000) cache.put(key, text, 300);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
@@ -103,7 +103,7 @@ function birthdays() {
       out.push({ id: ev.getId(), cal: cal.getName(), title: ev.getTitle(), allDay: true, type: t, start: Utilities.formatDate(ev.getAllDayStartDate(), tz, 'yyyy-MM-dd'), end: Utilities.formatDate(ev.getAllDayEndDate(), tz, 'yyyy-MM-dd') });
     });
   });
-  var res = { apex: 6, events: out.slice(0, 1500) };
+  var res = { apex: 7, events: out.slice(0, 1500) };
   var text = JSON.stringify(res);
   if (text.length < 100000) cache.put('apex-bdays', text, 3600);
   return res;
@@ -113,7 +113,7 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
   if (body.watch) return json(watchVideo(String(body.watch), String(body.gk || '')));
-  return json({ apex: 4, error: 'unknown' });
+  return json({ apex: 7, error: 'unknown' });
 }
 
 function json(o) {
@@ -123,6 +123,7 @@ function json(o) {
 // Only these sites, so the script can't be used to open anything else.
 var POST_SITES = /^https:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|vm\.tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch)\//i;
 var PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+var DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 function readPost(url) {
   var out = { apex: 4, caption: '', author: '', title: '' };
@@ -184,7 +185,7 @@ var WATCH_PROMPT = 'This is a cooking video from social media. Watch it and list
   'Do not invent amounts. If this is not a recipe, reply only: NOT A RECIPE';
 
 function watchVideo(url, key) {
-  var out = { apex: 4, transcript: '', caption: '', author: '' };
+  var out = { apex: 7, transcript: '', caption: '', author: '' };
   if (!POST_SITES.test(url)) { out.error = 'unsupported'; return out; }
   if (!/^[\w.-]{20,200}$/.test(key)) { out.error = 'nokey'; return out; }
   var file = null;
@@ -197,9 +198,9 @@ function watchVideo(url, key) {
       var v = findVideo(url, out);
       if (!v) { out.error = 'novideo'; return out; }
       var res = UrlFetchApp.fetch(v, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': PHONE, Referer: 'https://www.instagram.com/' } });
-      if (res.getResponseCode() >= 400) { out.error = 'novideo'; return out; }
+      if (res.getResponseCode() >= 400) { out.error = 'novideo'; out.detail = 'video download ' + res.getResponseCode(); return out; }
       var bytes = res.getBlob().getBytes();
-      if (bytes.length < 1000) { out.error = 'novideo'; return out; }
+      if (bytes.length < 1000) { out.error = 'novideo'; out.detail = 'video download empty'; return out; }
       if (bytes.length > 45000000) { out.error = 'toolarge'; return out; }
       file = upload(bytes, key, out);
       if (!file) { out.error = out.error || 'upload'; return out; }
@@ -220,9 +221,10 @@ function unescapeUrl(u) {
   return u.replace(/\\/g, '');
 }
 
-// The post's video file, plus its caption while we're there.
+// The post's video file, plus its caption while we're there. Each try is
+// noted in out.detail so APEX can say which step Instagram blocked.
 function findVideo(url, out) {
-  var pages = [];
+  var pages = [], tried = [];
   var ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i);
   if (ig) {
     var post = readPost(url);
@@ -236,7 +238,10 @@ function findVideo(url, out) {
   }
   var pats = [/video_url\\*"\s*:\s*\\*"([^"]+?)\\*"/, /<video[^>]+src="([^"]+)"/i, /property="og:video(?::secure_url)?"[^>]+content="([^"]+)"/i, /content="([^"]+)"[^>]+property="og:video/i, /playAddr\\*"\s*:\s*\\*"([^"]+?)\\*"/, /"playable_url(?:_quality_hd)?"\s*:\s*"([^"]+?)"/];
   for (var i = 0; i < pages.length; i++) {
-    var html = get(pages[i]);
+    var res = UrlFetchApp.fetch(pages[i], { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': PHONE, 'Accept-Language': 'en-US,en' } });
+    var code = res.getResponseCode();
+    var html = code < 400 ? res.getContentText() : '';
+    tried.push((i === 0 ? 'embed' : 'page' + i) + ' ' + code);
     if (!html) continue;
     for (var j = 0; j < pats.length; j++) {
       var m = html.match(pats[j]);
@@ -246,7 +251,43 @@ function findVideo(url, out) {
       }
     }
   }
+  if (ig) {
+    var g = igGraphql(ig[1], out, tried);
+    if (g) return g;
+  }
+  out.detail = tried.join(', ');
   return '';
+}
+
+// Instagram's own website asks for a post this way. It often still answers
+// when the embed page leaves the video out (it does for many reels now).
+function igGraphql(code, out, tried) {
+  try {
+    var res = UrlFetchApp.fetch('https://www.instagram.com/graphql/query', {
+      method: 'post', muteHttpExceptions: true, followRedirects: true,
+      contentType: 'application/x-www-form-urlencoded',
+      payload: 'variables=' + encodeURIComponent(JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null })) + '&doc_id=8845758582119845',
+      headers: { 'User-Agent': DESKTOP, 'X-IG-App-ID': '936619743392459', 'X-ASBD-ID': '129477', 'X-Requested-With': 'XMLHttpRequest', 'Accept-Language': 'en-US,en', Referer: 'https://www.instagram.com/reel/' + code + '/' }
+    });
+    var status = res.getResponseCode();
+    var media = null;
+    if (status < 400) {
+      try { var d = JSON.parse(res.getContentText()).data; media = d && (d.xdt_shortcode_media || d.shortcode_media); } catch (x) {}
+    }
+    tried.push('graphql ' + status + (status < 400 && !media ? ' empty' : ''));
+    if (!media) return '';
+    if (!out.caption) {
+      var e = media.edge_media_to_caption && media.edge_media_to_caption.edges;
+      out.caption = e && e[0] && e[0].node ? clean(e[0].node.text || '') : '';
+    }
+    if (!out.author && media.owner) out.author = String(media.owner.username || '');
+    var v = String(media.video_url || '');
+    if (!v) tried.push('graphql no video');
+    return VIDEO_HOSTS.test(v) ? v : '';
+  } catch (err) {
+    tried.push('graphql error');
+    return '';
+  }
 }
 
 function upload(bytes, key, out) {

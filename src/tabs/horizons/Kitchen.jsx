@@ -946,6 +946,10 @@ function SocialHelp({ err, hasGemini, onMode, onSetup, onGemini }) {
   const needUpdate = we === 'update' || err.post?.needsUpdate;
   const needScript = we === 'noscript' || err.post?.needsScript;
   let title = read ? 'The recipe isn’t in the caption' : `${name} didn’t let APEX open this post`;
+  // When Gemini was ready, the title says which step stopped it.
+  if (hasGemini && we === 'novideo') title = `${name} hid the video from APEX`;
+  else if (hasGemini && we === 'notrecipe') title = 'No recipe in that video';
+  else if (hasGemini && we && !needUpdate && !needScript && we !== 'nokey') title = 'APEX couldn’t watch this video';
   let body = read ? 'APEX read the caption, but it doesn’t list the ingredients and steps.' : `${name} blocks apps from reading posts.`;
   if (!hasGemini) body += ' APEX can watch the video and write the recipe down instead, with a free Google AI key.';
   else if (we === 'notrecipe') body = 'Gemini watched the video and says it doesn’t show a recipe.';
@@ -955,6 +959,7 @@ function SocialHelp({ err, hasGemini, onMode, onSetup, onGemini }) {
     <div className="rounded-2xl bg-ember/10 p-3 text-foot">
       <p className="font-semibold text-ember">{title}</p>
       <p className="mt-0.5 text-label2">{body}</p>
+      {!!err.post?.watchDetail && <p className="mt-1 text-cap text-label3">What happened: {err.post.watchDetail}</p>}
       {!hasGemini && (
         <Button variant="primary" size="sm" full className="mt-2" onClick={onGemini}>
           Let APEX watch videos (free, 2 minutes once)
@@ -962,7 +967,7 @@ function SocialHelp({ err, hasGemini, onMode, onSetup, onGemini }) {
       )}
       {(needUpdate || needScript || (hasGemini && we === 'noscript')) && (
         <button type="button" onClick={onSetup} className="mt-2 flex min-h-[44px] w-full items-center gap-2 text-left text-foot font-semibold text-[#64B5FF]">
-          <span className="flex-1">{needUpdate ? 'Update your Google script to version 4 so APEX can watch videos (2 minutes, once)' : 'Set up your free Google helper so APEX can open these links (5 minutes, once)'}</span>
+          <span className="flex-1">{needUpdate ? 'Update your Google script so APEX can watch videos (2 minutes, once)' : 'Set up your free Google helper so APEX can open these links (5 minutes, once)'}</span>
           <ChevronRight size={16} className="shrink-0" aria-hidden />
         </button>
       )}
@@ -1049,7 +1054,7 @@ function ImportSheet({ req, onClose, onSaved }) {
               viaVideo = true;
             }
           }
-          if (!x) post = { ...(post || {}), watchError: notRecipe ? 'notrecipe' : w.error || 'gemini' };
+          if (!x) post = { ...(post || {}), watchError: notRecipe ? 'notrecipe' : w.error || 'gemini', watchDetail: w.detail || '' };
           if (!x) setPhase('finding');
         }
         if (!x) {

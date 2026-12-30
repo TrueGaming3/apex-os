@@ -460,7 +460,7 @@ export function CalendarSettings() {
             <p className="text-foot text-label2">
               {g?.count ?? 0} events from today to the next 6 weeks. New and changed events come in on their own each time you open APEX.
             </p>
-            {(g?.version || 1) === 5 && !!state.settings.geminiKey && <UpdateScript title="Optional: update your Google script" body="Version 6 tries another Gemini model when the first is busy, so recipe videos work more often. About 2 minutes on your computer. Your link stays the same." />}
+            {(g?.version || 1) >= 5 && (g?.version || 1) < 7 && !!state.settings.geminiKey && <UpdateScript title="Update your Google script for Instagram reels" body="Version 7 has a second way to find a reel’s video when Instagram hides it, and tries another Gemini model when the first is busy. About 2 minutes on your computer. Your link stays the same." />}
             {(g?.version || 1) < 5 && ((g?.version || 1) >= 4 ? <UpdateScript title="Optional: update your Google script" body="Version 5 brings in every birthday for the next 12 months at once. Without it, birthdays still come in on their own, about 6 weeks before each one. About 2 minutes on your computer. Your link stays the same." /> : <UpdateScript />)}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" icon={RefreshCw} disabled={busy} onClick={() => syncGoogle(() => latest.current, updateMasterState, { quiet: false })}>
