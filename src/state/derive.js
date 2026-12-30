@@ -730,7 +730,7 @@ export function readiness(state, key = todayKey()) {
   const counted = parts.filter((p) => !p.missing);
   const max = sum(counted.map((p) => p.max));
   const score = clamp(Math.round((sum(counted.map((p) => p.pts)) / (max || 1)) * 100), 0, 100);
-  const label = score >= 80 ? 'Ready to push' : score >= 60 ? 'Good to train' : score >= 40 ? 'Go moderate' : 'Prioritize recovery';
+  const label = counted.length < 2 ? 'Log sleep or a check-in for a real score' : score >= 80 ? 'Ready to push' : score >= 60 ? 'Good to train' : score >= 40 ? 'Go moderate' : 'Prioritize recovery';
   return { score, label, parts, counted: counted.length };
 }
 

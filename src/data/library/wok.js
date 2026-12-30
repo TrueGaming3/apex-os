@@ -9,7 +9,7 @@ const BASMATI3 = riceFor(1, 'basmati-rice');
 
 // ---------- stir-fry proteins (2 servings) ----------
 const SP = {
-  chicken: { word: 'chicken', name: 'chicken', ing: ['1 lb chicken-thigh=boneless, skinless chicken thighs or breasts'], cut: 'Slice the chicken into thin, bite-size strips about ¼ inch thick.', velvet: true, cook: 5, done: 'No pink left inside a cut piece.' },
+  chicken: { word: 'chicken', name: 'chicken', ing: ['1 lb chicken-thigh=boneless skinless chicken thighs or breasts'], cut: 'Slice the chicken into thin, bite-size strips about ¼ inch thick.', velvet: true, cook: 5, done: 'No pink left inside a cut piece.' },
   beef: { word: 'beef', name: 'beef', ing: ['¾ lb flank=flank steak or sirloin'], cut: 'Slice the beef as thin as you can across the grain (across the lines in the meat), then cut long slices in half.', velvet: true, cook: 3, done: 'Browned outside with just a hint of pink.', tip: 'Put the steak in the freezer for 15 minutes first and it slices much more easily.' },
   shrimp: { word: 'shrimp', name: 'shrimp', ing: ['¾ lb shrimp'], cut: 'Thawed frozen shrimp? Pat them very dry with paper towels.', velvet: false, cook: 3, done: 'Pink and curled into a loose C.' },
   pork: { word: 'pork', name: 'pork', ing: ['¾ lb pork-tenderloin'], cut: 'Trim the silver skin off the tenderloin and slice it into thin strips about ¼ inch thick.', velvet: true, cook: 4, done: 'No pink left inside a cut piece.' },

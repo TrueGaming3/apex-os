@@ -3,7 +3,7 @@ import { HeartHandshake, Check } from 'lucide-react';
 import { useStore } from '../state/store.jsx';
 import { Card, Sheet, Button, Chip, Toggle, cx } from './ui.jsx';
 import { withUndo } from './gestures.jsx';
-import { gameOn } from '../lib/game.js';
+import { gameOn, softenToday } from '../lib/game.js';
 import { EASE_REASONS, easeDaysLeft, easeOn, endEase, extendEase, startEase, waitingTasks } from '../lib/ease.js';
 import { addDays, fmtDay, todayKey } from '../lib/util.js';
 
@@ -36,6 +36,7 @@ export function EaseHost() {
   const start = () => {
     withUndo(updateMasterState, `Easing off until ${until(to)}. Take care of yourself.`, (d) => {
       startEase(d, { reason, from: addDays(today, -back), to });
+      softenToday(d);
       if (move) {
         const ids = new Set(waiting.map((t) => t.id));
         for (const t of d.tasks) if (ids.has(t.id)) t.date = after;

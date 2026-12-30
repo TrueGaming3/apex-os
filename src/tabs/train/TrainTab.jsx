@@ -18,7 +18,7 @@ import { detectPRs, muscleRecovery, workoutScore, weeklyEffective, strengthScore
 import { GOALS, EXPERIENCE, SPLITS, DAY_LABEL, EQUIP_FILTERS, activeGym, generateWorkout, nextSplitDay, startWorkoutFromPlan, swapCandidates, buildItem, effectiveGym, moveExercise } from '../../lib/workout.js';
 import { easeOn } from '../../lib/ease.js';
 import { ProgramCard, SessionSheet, MovePicker, SoreRow, startSession } from './Programs.jsx';
-import { SCHEDULE_STATUS, addPlanned, moveTraining, removePlanned, skipTraining, trainingDays } from '../../lib/schedule.js';
+import { SCHEDULE_STATUS, addPlanned, alsoOn, moveTraining, removePlanned, skipTraining, trainingDays } from '../../lib/schedule.js';
 import { programStatus } from '../../lib/programs.js';
 import { soreList } from '../../lib/soreness.js';
 import { LIFT_RANKS, liftRanks } from '../../lib/ranks.js';
@@ -190,6 +190,10 @@ export function RecoveryCard() {
 
 // ---------- builder ----------
 
+// The suggested workout, kept while APEX is open so your order and swaps are still
+// there after a look at another screen. A new day, setting or workout rebuilds it.
+const kept = { key: '', plan: null };
+
 function BuilderCard() {
   const { state, updateMasterState } = useStore();
   const floating = useFloatingCount();
@@ -199,7 +203,11 @@ function BuilderCard() {
   const [pickMuscles, setPickMuscles] = useState(false);
   const [muscles, setMuscles] = useState([]);
   const [cardio, setCardio] = useState(false);
-  const [plan, setPlan] = useState(null);
+  const [plan, showPlan] = useState(null);
+  const setPlan = (p) => {
+    kept.plan = p;
+    showPlan(p);
+  };
   const [swapFor, setSwapFor] = useState(null);
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
@@ -228,7 +236,11 @@ function BuilderCard() {
 
   // Rebuild automatically whenever the inputs change.
   useEffect(() => {
-    if (!pickMuscles || muscles.length) build();
+    const key = JSON.stringify([todayKey(), s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, activeGym(state), filter, activeDay, pickMuscles, muscles, cardio, eased, sore, state.workouts.length, state.exPrefs]);
+    const same = kept.key === key && kept.plan;
+    kept.key = key;
+    if (same) showPlan(kept.plan);
+    else if (!pickMuscles || muscles.length) build();
     else setPlan(null);
   }, [s.split, s.trainingGoal, s.sessionMinutes, s.expressMode, s.experience, s.warmups, state.activeGymId, filter, activeDay, pickMuscles, muscles.join(), cardio, eased, sore]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -831,7 +843,7 @@ function TrainingDaySheet({ date, onClose, onWorkout }) {
                   <MovePicker
                     date={date}
                     onMove={(to) => {
-                      withUndo(updateMasterState, `${x.title} moved to ${dayWord(to)}`, (d) => moveTraining(d, x, to));
+                      withUndo(updateMasterState, `${x.title} moved to ${dayWord(to)}${alsoOn(state, to, x)}`, (d) => moveTraining(d, x, to));
                       onClose();
                     }}
                   />

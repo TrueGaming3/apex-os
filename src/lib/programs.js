@@ -8,6 +8,7 @@
 import { getExercise, isAvailable } from '../data/exercises.js';
 import { finishedWorkouts } from '../state/derive.js';
 import { activeGym, buildItem, roundLoad, startWorkoutFromPlan, swapCandidates } from './workout.js';
+import { easeOn } from './ease.js';
 import { addDays, clamp, daysBetween, todayKey, uid, weekStartKey } from './util.js';
 
 // A slot is "exercise|backup|backup, sets". The first one your gym can do is used.
@@ -160,7 +161,8 @@ export function catchUp(d, today = todayKey()) {
 }
 
 // The exercises for one session at the gym you're in, with today's weights.
-export function sessionItems(state, s, gym = activeGym(state)) {
+// easy: "Not feeling 100%" is on, so 4 exercises and 2 working sets at most.
+export function sessionItems(state, s, gym = activeGym(state), easy = !!easeOn(state, s.date > todayKey() ? s.date : todayKey())) {
   const p = programOf(state);
   const g = p && PROGRAMS[p.id];
   if (!g) return [];
@@ -168,23 +170,25 @@ export function sessionItems(state, s, gym = activeGym(state)) {
   let big = 0;
   const items = [];
   for (const slot of g.days[s.n].slots) {
+    if (easy && items.length >= 4) break;
     const known = slot.ids.map((id) => getExercise(id)).filter((ex) => ex && !used.has(ex.id) && !state.exPrefs?.[ex.id]?.excluded);
     const ex = known.find((x) => isAvailable(x, gym)) || (known[0] && swapCandidates(state, known[0].id, gym, 6).find((x) => !used.has(x.id)));
     if (!ex) continue;
     used.add(ex.id);
     const warm = state.settings.warmups && ex.compound && ex.mode === 'weight' && big++ < 2;
-    const it = buildItem(state, ex, { goal: s.goal, gym, sets: s.light ? Math.max(2, slot.sets - 1) : slot.sets, warmup: warm });
+    const it = buildItem(state, ex, { goal: s.goal, gym, sets: easy ? Math.min(2, slot.sets) : s.light ? Math.max(2, slot.sets - 1) : slot.sets, warmup: warm });
     if (s.light) {
       it.sets = it.sets.map((x) => (x.weight ? { ...x, weight: roundLoad(x.weight * 0.85, ex, gym), ...(x.target ? { target: { ...x.target, weight: roundLoad(x.weight * 0.85, ex, gym) } } : {}) } : x));
       it.note = 'Light week: easy sets on purpose. This is where the last weeks turn into muscle.';
     }
+    if (easy) it.note = 'Easy day: two sets is plenty. Stop sooner if you need to.';
     items.push(it);
   }
   return items;
 }
 
 export function workoutFromSession(state, s) {
-  const items = sessionItems(state, s);
+  const items = sessionItems(state, s, undefined, !!easeOn(state));
   if (!items.length) return null;
   const p = programOf(state);
   const w = startWorkoutFromPlan(state, { title: s.title, items, gymId: state.activeGymId, splitDay: s.splitDay, goal: s.goal });

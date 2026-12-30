@@ -8,10 +8,11 @@
 import React, { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Card, CardHeader, Empty } from '../../components/ui.jsx';
+import { Card, CardHeader, Empty, Sheet } from '../../components/ui.jsx';
 import { DayWeather } from '../../components/Weather.jsx';
 import { PlanCard, TaskRow, TaskSheet, sortTasks } from '../today/PlanCard.jsx';
-import { eventsOn } from '../../lib/calendar.js';
+import { useOpenItem } from '../../lib/openItem.js';
+import { calendarEvents, eventsOn } from '../../lib/calendar.js';
 import { loadMinutes, toggleTask } from '../../lib/tasks.js';
 import { addDays, fmtDay, fmtMinutes, todayKey } from '../../lib/util.js';
 import { AGENDA_DAYS, DateLine, EventLine, useAgendaExtras } from './agendaParts.jsx';
@@ -31,6 +32,9 @@ export function ComingUpCard() {
   const [edit, setEdit] = useState(null);
   const { events, dates } = useAgendaExtras();
   const today = todayKey();
+  // From Search: show that one event, even when it's further out than this list.
+  const [shown, setShown] = useState(null);
+  useOpenItem('event', (key) => setShown(calendarEvents(state, today, addDays(today, 60)).find((e) => e.key === key) || null));
   const toggle = (id) => updateMasterState((d) => toggleTask(d, id));
   const open = state.tasks.filter((t) => !t.done);
   const someday = open.filter((t) => !t.date);
@@ -96,6 +100,13 @@ export function ComingUpCard() {
         </section>
       )}
       {empty && <Empty icon={CalendarRange} title="Nothing coming up" text="Add something with a day above, like “pay rent every month on the 1st”." />}
+      <Sheet open={!!shown} onClose={() => setShown(null)} title={shown ? fmtDay(shown.date) : ''}>
+        {shown && (
+          <ul>
+            <EventLine e={shown} />
+          </ul>
+        )}
+      </Sheet>
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
     </Card>
   );

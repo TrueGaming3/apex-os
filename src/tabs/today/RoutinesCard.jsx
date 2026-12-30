@@ -20,7 +20,11 @@ export function RoutinesCard() {
   const day = getDay(state, today);
   const [run, setRun] = useState(null);
   const [edit, setEdit] = useState(null);
-  useOpenItem('routine', (id) => setRun(state.routines.find((x) => x.id === id) || null));
+  // From Search: ask first, so finding a routine doesn't start its timer.
+  useOpenItem('routine', async (id) => {
+    const r = state.routines.find((x) => x.id === id);
+    if (r && (await confirmAsk({ title: `Start ${r.name}?`, message: `${r.steps.length} ${r.steps.length === 1 ? 'step' : 'steps'}, about ${fmtMinutes(Math.max(1, Math.round(routineSeconds(r.steps) / 60)))}.`, confirm: 'Start' }))) setRun(r);
+  });
   const [cat, setCat] = useState('deep');
   const [mins, setMins] = useState(25);
   const [label, setLabel] = useState('');

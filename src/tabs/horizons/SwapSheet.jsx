@@ -2,11 +2,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
-import { Button, Sheet, TextInput, toast, cx } from '../../components/ui.jsx';
+import { Button, Sheet, TextInput, cx } from '../../components/ui.jsx';
+import { withUndo } from '../../components/gestures.jsx';
 import { fmtAmount, pluralize } from '../../lib/kitchen.js';
 import { basicsOf, findInPantry, isBasic, usablePantry } from '../../lib/pantry.js';
 import { smartSwaps } from '../../lib/claude.js';
-import { plainName, saveSwap, swapsFor } from '../../lib/swaps.js';
+import { plainName, saveSwap, swapOnList, swapsFor } from '../../lib/swaps.js';
 
 const sign = (n) => `${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}`;
 function macroText(d) {
@@ -61,12 +62,14 @@ export function SwapSheet({ recipe, ing, factor, onClose }) {
     if (!ctrl.signal.aborted) setBusy(false);
   };
   const name = plainName(base.item).toLowerCase();
-  const put = (swap) => updateMasterState((d) => saveSwap(d, recipe.id, base.item, swap));
+  const put = (swap, msg, have) =>
+    withUndo(updateMasterState, msg, (d) => {
+      saveSwap(d, recipe.id, base.item, swap);
+      swapOnList(d, recipe.name, ing, swap || base, have);
+    });
   const use = (o) => {
-    const { have: _, ...swap } = o;
-    const before = state.recipeSwaps?.[recipe.id]?.[base.item] || null;
-    put(swap);
-    toast(`Using ${o.item} instead of ${name}`, { action: { label: 'Undo', onClick: () => put(before) } });
+    const { have, ...swap } = o;
+    put(swap, `Using ${o.item} instead of ${name}`, have);
     onClose();
   };
   const row = (o) => {
@@ -95,13 +98,13 @@ export function SwapSheet({ recipe, ing, factor, onClose }) {
       title={`Instead of ${name}`}
       footer={
         ing.swapFrom && (
-          <Button full icon={RotateCcw} onClick={() => { put(null); toast(`Back to ${name}`); onClose(); }}>
+          <Button full icon={RotateCcw} onClick={() => { put(null, `Back to ${name}`); onClose(); }}>
             Go back to {name}
           </Button>
         )
       }
     >
-      <p className="mb-3 px-1 text-foot text-label2">The recipe, its calories, and your grocery list from here on use your pick.</p>
+      <p className="mb-3 px-1 text-foot text-label2">The recipe, its calories, and your grocery list use your pick.</p>
       <ul className="space-y-2">
         {options.map(row)}
       </ul>

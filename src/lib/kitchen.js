@@ -156,6 +156,8 @@ export const groceryKey = (name = '') =>
   name
     .toLowerCase()
     .replace(/\(.*?\)/g, '')
+    // "boneless, skinless chicken thighs" is the thighs, not "boneless".
+    .replace(/^((?:boneless|skinless|bone-in|skin-on)),\s*/, '$1 ')
     .replace(/,.*$/, '')
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')

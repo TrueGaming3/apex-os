@@ -2,6 +2,24 @@
 
 Newest first. Dates are when the change was made.
 
+## 2026-12-30: AI testing, round two: fixes
+**Fixed**
+- Food: chicken could land on the grocery list as just "boneless" (and breasts and thighs could merge into one line). Carnivore prep with three meals a day left out breakfast. Eating the last half serving logged a full one. "Eat by" in the pantry now matches the recipe. Scanned names no longer end in a period.
+- Swapping an ingredient that's already on your grocery list swaps it there too, unless another recipe or you asked for it. Undo puts it back.
+- Prices: the button names the item that still needs a size, and closing asks before throwing away what you typed.
+- Workout: your order, removals and swaps in the suggested workout stay while you look at other screens. Face pulls no longer offer overhead presses as a swap. A weighted lift with no weight says so on the Log button. Moving a workout onto a day that has one tells you.
+- "Not feeling 100%" now also shortens program workouts (4 exercises, 2 sets) and trades today's unfinished effort quests for gentle ones.
+- Search: a calendar event opens that event, and a routine asks before its timer starts.
+- Removing the demo data also removes what Autopilot made from it: groceries, favorites and gift tasks.
+
+**Changed**
+- Game mode: the first day of a new game never costs HP. Games already running keep their history.
+- Readiness asks for sleep or a check-in instead of saying "Ready to push" when it knows nothing yet.
+- The lifetime number on a habit reads "26 total" instead of "26×".
+
+**Data (backward compatible)**
+- No saved fields added or changed. The existing demo data shows all of this.
+
 ## 2026-12-30: Bottom bar no longer floats mid-screen
 **Fixed**
 - After the keyboard closed, an iPhone bug could leave the bottom bar and background glow about a keyboard's height too high, on any screen. APEX now notices when no field is in use and makes the iPhone measure the screen again, keeping your scroll position.

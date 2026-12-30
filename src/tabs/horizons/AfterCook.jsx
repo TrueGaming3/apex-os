@@ -78,8 +78,9 @@ export function AfterCookSheet({ recipe: r, servings, prepped = false, onClose }
             unit: 'serving',
             aisle: 'other',
             location: where,
+            // Same day the recipe and prep session show as "eat by".
             // USDA: cooked leftovers 3 to 4 days in the fridge, 2 to 3 months frozen.
-            expires: addDays(todayKey(), where === 'fridge' ? 4 : 90),
+            expires: addDays(todayKey(), where === 'fridge' ? Math.max(0, (r.store?.fridge || 4) - 1) : 90),
             nutrition: { portion: '1 serving', basis: 'serving', kcal: r.kcal, p: r.p, c: r.c, f: r.f },
             leftover: true,
             recipeId: r.id,

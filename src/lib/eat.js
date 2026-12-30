@@ -32,7 +32,10 @@ export function eatPrepped(d, id, dayKey = todayKey()) {
   const n = x && mealNutrition(d, x);
   if (!n) return false;
   ensureDay(d, dayKey);
-  addFoodItems(d, [{ name: x.item || x.name, portion: '1 serving (leftovers)', kcal: round(n.kcal), p: round(n.p), c: round(n.c), f: round(n.f), source: 'leftovers', ...(x.recipeId ? { recipeId: x.recipeId } : {}) }], dayKey);
+  // The last half serving counts as half, not a full one.
+  const part = Math.min(1, x.qty ?? 1);
+  if (!(part > 0)) return false;
+  addFoodItems(d, [{ name: x.item || x.name, portion: `${part === 1 ? '1 serving' : `${Math.round(part * 100) / 100} of a serving`} (leftovers)`, kcal: round(n.kcal * part), p: round(n.p * part), c: round(n.c * part), f: round(n.f * part), source: 'leftovers', ...(x.recipeId ? { recipeId: x.recipeId } : {}) }], dayKey);
   if ((x.qty ?? 1) <= 1) d.pantry = d.pantry.filter((y) => y.id !== id);
   else x.qty -= 1;
   return true;

@@ -378,7 +378,7 @@ function NextBar({ w, at, floating, customExercises, onLog, onShow, onFinish }) 
     const wt = set.weight ?? set.target?.weight;
     const reps = set.reps ?? set.target?.reps;
     const sec = set.seconds ?? set.target?.seconds;
-    const what = ex?.mode === 'cardio' ? (set.minutes ? `${set.minutes} min` : '') : ex?.mode === 'time' ? (sec ? `${sec} sec` : '') : wt ? `${wt} × ${reps ?? '?'}` : reps ? `${reps} reps` : '';
+    const what = ex?.mode === 'cardio' ? (set.minutes ? `${set.minutes} min` : '') : ex?.mode === 'time' ? (sec ? `${sec} sec` : '') : wt ? `${wt} × ${reps ?? '?'}` : reps ? `${reps} reps${ex?.mode === 'weight' ? ', no weight' : ''}` : '';
     main = { label: `Log ${set.type === 'warmup' ? 'warm-up' : ex?.mode === 'cardio' ? '' : `set ${nth}`}${what ? `${ex?.mode === 'cardio' ? '' : ': '}${what}` : ''}`, icon: Check, variant: 'vital', run: () => onLog(set) };
   } else if (after != null) main = { label: `Next: ${name(after)}`, icon: ChevronRight, variant: 'primary', run: () => onShow(after) };
   else main = { label: 'Finish workout', icon: Flag, variant: 'vital', run: onFinish };

@@ -69,7 +69,7 @@ function AmountRow({ ing, base, value, onChange }) {
   return (
     <li className="rounded-2xl bg-pill p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="min-w-0 truncate text-sub font-semibold">{ing.item.split(',')[0].replace(/\s*\(.*?\)/g, '')}</p>
+        <p className="min-w-0 truncate text-sub font-semibold">{ing.item.replace(/^((?:boneless|skinless|bone-in|skin-on)),\s*/i, '$1 ').split(',')[0].replace(/\s*\(.*?\)/g, '')}</p>
         {Math.abs(d.kcal) >= 1 && (
           <span className={cx('shrink-0 font-round text-cap font-semibold tabular-nums', d.kcal > 0 ? 'text-ember' : 'text-vital')}>
             {d.kcal > 0 ? '+' : ''}
