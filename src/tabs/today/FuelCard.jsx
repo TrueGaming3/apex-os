@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Utensils, Camera, Plus, GlassWater, Info, Star, Trash2, Settings2, ScanBarcode, Copy, ListChecks, ChevronLeft, ChevronRight } from 'lucide-react';
+import { EatNowButton } from '../../components/Meals.jsx';
 import { useStore, getDay, ensureDay } from '../../state/store.jsx';
 import { Card, CardHeader, Button, IconBtn, ProgressBar, Segmented, Sheet, Empty, Toggle, toast } from '../../components/ui.jsx';
 import { SwipeRow, withUndo } from '../../components/gestures.jsx';
@@ -132,6 +133,7 @@ export function FuelCard() {
           +8oz water
         </Button>
       </div>
+      {isToday && <EatNowButton className="mt-2" />}
       <p className="mt-1.5 text-center font-round text-cap tabular-nums text-label2">{day.waterOz || 0} oz water{isToday ? ' today' : ''}</p>
 
       <div className="mt-4">

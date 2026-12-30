@@ -6,6 +6,7 @@ import { emptyDay, gameDefaults } from '../state/defaults.js';
 import { GYM_PRESETS, makeGym } from './gyms.js';
 import { addDays, parseKey, todayKey, weekStartKey } from '../lib/util.js';
 import { makeDrink } from '../lib/alcohol.js';
+import { groceryKey } from '../lib/kitchen.js';
 import { makePantryItem } from '../lib/pantry.js';
 import { catchUp, makeProgram, programSessions } from '../lib/programs.js';
 import * as CAL from '../lib/calendar.js';
@@ -332,9 +333,37 @@ function addKitchenDemo(d, today, tag) {
     ['demo-pan-4', { name: 'Broccoli', aisle: 'produce' }],
     ['demo-pan-5', { name: 'Eggs', item: 'eggs', aisle: 'dairy' }],
     ['demo-pan-6', { name: 'Black beans', aisle: 'pantry' }],
-    ['demo-pan-7', { name: 'Teriyaki chicken meal prep bowls', aisle: 'other', location: 'fridge', leftover: true, recipeId: 'lib-teriyaki-chicken-meal-prep-bowls', expires: addDays(today, 3), qty: 2, unit: 'servings' }],
+    ['demo-pan-7', { name: 'Teriyaki chicken meal prep bowls', aisle: 'other', location: 'fridge', leftover: true, recipeId: 'lib-teriyaki-chicken-meal-prep-bowls', expires: addDays(today, 3), qty: 4, unit: 'serving' }],
+    // A second batch in the freezer, so Prepped meals on Home shows both.
+    ['demo-pan-9', { name: 'Meal-prep breakfast burritos (leftovers)', item: 'Meal-prep breakfast burritos', aisle: 'other', location: 'freezer', leftover: true, recipeId: 'lib-meal-prep-breakfast-burritos', expires: addDays(today, 80), qty: 6, unit: 'serving' }],
   ];
   for (const [id, f] of items) if (!d.pantry.some((p) => p.id === id)) d.pantry.push({ ...makePantryItem(f), id });
+  // A short grocery list for Scan while I shop, and prices so the teriyaki bowls
+  // show a cost per serving. Their mirin is swapped for rice vinegar.
+  for (const [id, name, aisle, qty, unit] of [
+    ['demo-gro-1', 'Greek yogurt', 'dairy', 32, 'oz'],
+    ['demo-gro-2', 'Bell peppers', 'produce', 3, ''],
+    ['demo-gro-3', 'Potato chips', 'pantry', 1, 'package'],
+  ])
+    if (!d.grocery.some((g) => g.id === id || g.key === groceryKey(name))) d.grocery.push({ id, name, key: groceryKey(name), amounts: [{ qty, unit }], aisle, checked: false, source: 'manual' });
+  d.prices = d.prices || {};
+  for (const [name, price, qty, unit] of [
+    ['chicken thighs', 8.98, 2, 'lb'],
+    ['soy sauce', 3.49, 15, 'oz'],
+    ['brown sugar', 2.29, 2, 'lb'],
+    ['rice vinegar', 3.79, 12, 'oz'],
+    ['garlic', 0.79, 10, 'clove'],
+    ['fresh ginger', 1.49, 4, 'oz'],
+    ['cornstarch', 1.99, 16, 'oz'],
+    ['broccoli', 2.49, 1, 'head'],
+    ['long-grain white rice', 3.99, 5, 'lb'],
+    ['sesame seeds', 2.99, 2, 'oz'],
+    ['Greek yogurt', 5.49, 32, 'oz'],
+  ])
+    if (!d.prices[groceryKey(name)]) d.prices[groceryKey(name)] = { name, price, qty, unit, pack: null, at: new Date().toISOString(), demo: true };
+  const bowls = 'lib-teriyaki-chicken-meal-prep-bowls';
+  d.recipeSwaps = d.recipeSwaps || {};
+  if (!d.recipeSwaps[bowls]) d.recipeSwaps[bowls] = { 'mirin (sweet rice wine)': { item: 'rice vinegar', qty: 2, unit: 'tbsp', aisle: 'pantry', note: 'Tangier. Add ½ tsp sugar for each tbsp.', d: { kcal: -16.6, p: 0, c: -3.2, f: 0 }, demo: true } };
 }
 
 // Saved workouts and favorite meals: Push, Pull and Legs (the demo workouts
@@ -537,6 +566,13 @@ export function removeDemo(d) {
   if (d.settings.weather?.demo) d.settings.weather = d.settings.weather.was ?? null;
   if (d.settings.stepsCheck?.demo) d.settings.stepsCheck = null;
   d.pantry = (d.pantry || []).filter(notDemo);
+  // A demo item you scanned or ticked off is gone with the rest.
+  d.grocery = (d.grocery || []).filter(notDemo);
+  for (const k of Object.keys(d.prices || {})) if (d.prices[k].demo) delete d.prices[k];
+  for (const [id, m] of Object.entries(d.recipeSwaps || {})) {
+    for (const k of Object.keys(m)) if (m[k].demo) delete m[k];
+    if (!Object.keys(m).length) delete d.recipeSwaps[id];
+  }
   d.recipes = (d.recipes || []).filter(notDemo);
   for (const k of Object.keys(d.mealPlan || {})) {
     d.mealPlan[k] = d.mealPlan[k].filter(notDemo);

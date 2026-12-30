@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChefHat, Clock3, Plus, Minus, ChevronRight, ChevronLeft, ClipboardPaste, Images, Type, Link2, ShoppingBasket, Utensils, Flame, Thermometer, Timer,
-  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus, RotateCcw, BookmarkCheck, Bookmark, Boxes, Gauge, Globe, Star,
+  CircleCheck, Lightbulb, ListChecks, X, Trash2, ExternalLink, Refrigerator, LoaderCircle, ImagePlus, KeyRound, Eraser, Store, Check, PackagePlus, CalendarPlus, RotateCcw, BookmarkCheck, Bookmark, Boxes, Gauge, Globe, Star, ArrowLeftRight, ScanBarcode, CircleDollarSign,
 } from 'lucide-react';
 import { useStore } from '../../state/store.jsx';
 import { useNow, useUI } from '../../state/ui.jsx';
@@ -17,6 +17,11 @@ import { AISLES, addIngredientsToGrocery, fmtAmount, frac, groceryAmount, grocer
 import { compressImage } from '../../lib/image.js';
 import { fmtHave, niceWeight, pieceOf, portionNote } from '../../lib/portions.js';
 import { AfterCookSheet } from './AfterCook.jsx';
+import { SwapSheet } from './SwapSheet.jsx';
+import { CostRow, PricesSheet } from './Prices.jsx';
+import { ShopScanner } from './ShopScanner.jsx';
+import { hasSwaps, plainName, swapsInStep } from '../../lib/swaps.js';
+import { findPrice } from '../../lib/prices.js';
 import { RecipeLogSheet, openRecipeLog } from '../../components/RecipeLog.jsx';
 import { readLive, saveLive } from '../../lib/live.js';
 import { basicsOf, findInPantry, isBasic, makePantryItem, shopSkip, stretch, missingStaples, restock, usablePantry } from '../../lib/pantry.js';
@@ -220,7 +225,7 @@ export function RecipeHost() {
   const [done, setDone] = useState(null);
   const [openReq, setOpenReq] = useState({ n: 0, servings: null });
   const lib = useLibrary();
-  const open = useMemo(() => findRecipe(state, openId), [state.recipes, openId, lib]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = useMemo(() => findRecipe(state, openId), [state.recipes, state.recipeSwaps, openId, lib]); // eslint-disable-line react-hooks/exhaustive-deps
   const startCooking = (c) => {
     // Close the library or prep session it was opened from, so cooking is on top.
     window.dispatchEvent(new Event('apex-cook-start'));
@@ -243,6 +248,15 @@ export function RecipeHost() {
     window.addEventListener('apex-open-recipe', on);
     return () => window.removeEventListener('apex-open-recipe', on);
   }, []);
+  // "I cooked this" in a prep session: straight to saving the portions.
+  useEffect(() => {
+    const on = (e) => {
+      const recipe = findRecipe(state, e.detail.id);
+      if (recipe) setDone({ recipe, servings: e.detail.servings, prepped: true });
+    };
+    window.addEventListener('apex-cooked', on);
+    return () => window.removeEventListener('apex-cooked', on);
+  }, [state]);
   return (
     <>
       <RecipeLogSheet />
@@ -261,7 +275,7 @@ export function RecipeHost() {
           }}
         />
       )}
-      <AfterCookSheet recipe={done?.recipe} servings={done?.servings || 1} onClose={() => setDone(null)} />
+      <AfterCookSheet recipe={done?.recipe} servings={done?.servings || 1} prepped={!!done?.prepped} onClose={() => setDone(null)} />
     </>
   );
 }
@@ -351,14 +365,14 @@ function ServingsStepper({ value, onChange, base }) {
   );
 }
 
-function IngredientRows({ items, checked, onToggle }) {
+function IngredientRows({ items, checked, onToggle, onSwap }) {
   return (
     <ul className="space-y-1">
       {items.map((ing, i) => {
         const on = checked.has(i);
         return (
-          <li key={i}>
-            <button type="button" aria-pressed={on} onClick={() => onToggle(i)} className="flex min-h-[48px] w-full items-center gap-1 rounded-2xl bg-pill pr-3 text-left active:opacity-80">
+          <li key={i} className="flex items-center rounded-2xl bg-pill">
+            <button type="button" aria-pressed={on} onClick={() => onToggle(i)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-1 pr-3 text-left active:opacity-80">
               <span className="grid h-11 w-11 shrink-0 place-items-center">
                 <span className="grid h-6 w-6 place-items-center rounded-full border-2 transition-colors" style={{ borderColor: on ? '#30D158' : 'rgba(255,255,255,0.3)', background: on ? '#30D158' : 'transparent' }}>
                   {on && <Check size={14} strokeWidth={3} className="text-black" aria-hidden />}
@@ -369,12 +383,19 @@ function IngredientRows({ items, checked, onToggle }) {
                   {ing.amount && <span className="mr-1.5 font-round font-bold tabular-nums">{ing.amount}</span>}
                   <span className={cx(on && 'line-through')}>{ing.name}</span>
                 </span>
+                {ing.swapFrom && <span className="block text-cap font-semibold text-vital">Instead of {plainName(ing.swapFrom.item).toLowerCase()}</span>}
                 {ing.note && <span className="block text-cap text-label2">{ing.note}</span>}
                 {ing.pieces && <span className="block text-cap text-label2">{ing.pieces.charAt(0).toUpperCase() + ing.pieces.slice(1)}</span>}
                 {ing.inPantry && <span className={cx('block text-cap font-semibold', ing.short ? 'text-ember' : 'text-[#64D2FF]')}>In your pantry{ing.pantryText ? `: ${ing.pantryText}` : ''}</span>}
                 {ing.basic && <span className="block text-cap text-label2">Basic, you always have this</span>}
               </span>
             </button>
+            {onSwap && ing.canSwap && (
+              <button type="button" onClick={() => onSwap(i)} aria-label={`Swap ${ing.name} for something else`} className="flex min-h-[44px] shrink-0 items-center gap-1 px-3 text-foot font-semibold text-signal active:opacity-70">
+                <ArrowLeftRight size={15} aria-hidden />
+                Swap
+              </button>
+            )}
           </li>
         );
       })}
@@ -414,6 +435,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
   const pantry = usablePantry(state.pantry || []);
   const [servings, setServings] = useState(1);
   const [checked, setChecked] = useState(() => new Set());
+  const [swap, setSwap] = useState(null); // index of the ingredient being swapped
   const lastId = useRef(null);
   useEffect(() => {
     // Fresh servings and checkmarks each time a recipe is opened (not when
@@ -469,7 +491,10 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
     // (Skipped when the recipe already gives a size, like "about 8 oz each".)
     const pieces = /\d\s*(oz|lb|g)\b/i.test(ing.note || '') ? '' : portionNote(sc.qty, ing.unit, ing.item);
     const note = pieces ? (sc.note || '').split(/;\s*|,\s*/).filter((c) => c && !/\babout\b/i.test(c)).join(', ') : sc.note;
-    return { ...sc, note, pieces, ...pantryState(ing) };
+    const inPantry = pantryState(ing);
+    // Offered for what you don't have, and always on something you swapped.
+    const canSwap = !!ing.swapFrom || (!inPantry.inPantry && !inPantry.basic && hasSwaps(ing));
+    return { ...sc, note, pieces, ...inPantry, canSwap };
   });
   // The most servings your pantry covers for the ingredients it has amounts for.
   const fits = items.filter((i) => i.fit != null && i.fit < 100);
@@ -628,8 +653,9 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
               ))}
             </ul>
           ) : (
-            <IngredientRows items={items} checked={checked} onToggle={toggle} />
+            <IngredientRows items={items} checked={checked} onToggle={toggle} onSwap={setSwap} />
           )}
+          {!out && <div className="mt-2"><CostRow r={r} factor={factor} /></div>}
         </section>
 
         {!out && r.equipment?.length > 0 && (
@@ -653,6 +679,7 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 font-round text-foot font-bold tabular-nums">{i + 1}</span>
                 <div className="min-w-0 flex-1 pt-0.5">
                   <p className="text-sub">{s.text}</p>
+                  <SwapNote r={r} text={s.text} />
                   <StepChips s={s} />
                   {s.done && (
                     <p className="mt-1.5 flex gap-1.5 text-foot text-vital">
@@ -710,10 +737,18 @@ function RecipeSheet({ recipe: r, startServings, openKey, onClose, onCook }) {
             <IconBtn icon={Trash2} label="Delete recipe" tone="text-flare" onClick={remove} />
           </div>
         )}
+        <SwapSheet recipe={r} ing={swap == null ? null : r.ingredients[swap]} factor={factor} onClose={() => setSwap(null)} />
         {r.source?.kind === 'video' && <p className="-mt-2 px-1 text-cap text-label3">Written from the video by Google Gemini. Amounts the creator didn&rsquo;t say are estimates, so check them.</p>}
       </div>
     </Sheet>
   );
+}
+
+// A step still names the original ingredient, so say what you're using.
+function SwapNote({ r, text, large = false }) {
+  const hits = swapsInStep(r, text);
+  if (!hits.length) return null;
+  return <p className={cx('mt-1.5 font-semibold text-vital', large ? 'text-body' : 'text-foot')}>{hits.map((i) => `Use ${i.item} instead of ${plainName(i.swapFrom.item).toLowerCase()}`).join('. ')}.</p>;
 }
 
 // ---------- cook mode ----------
@@ -799,6 +834,7 @@ function CookMode({ recipe: r, servings, checked: startChecked, setChecked: sync
               <span className="text-sub text-label2">of {n}</span>
             </p>
             <p className="mt-3 text-[26px] font-semibold leading-[33px]">{s.text}</p>
+            <SwapNote r={r} text={s.text} large />
             <StepChips s={s} large />
             {s.done && (
               <div className="mt-4 flex gap-3 rounded-[20px] bg-vital/10 p-4">
@@ -1276,6 +1312,12 @@ export function GroceryCard() {
     setText('');
   };
   const bought = items.filter((i) => i.checked);
+  const toMove = bought.filter((i) => !i.inPantry); // scanned items are in the pantry already
+  const [scan, setScan] = useState(false);
+  const [prices, setPrices] = useState(false);
+  // Things to price: what's in your cart, or the whole list before you shop.
+  const toPrice = (bought.length ? bought : items).map((i) => ({ name: i.name, ...((i.amounts || []).length === 1 ? i.amounts[0] : {}) }));
+  const unpriced = toPrice.filter((i) => !findPrice(state, i.name)).length;
   const outOf = missingStaples(state);
   const addStaples = () => {
     updateMasterState((d) => {
@@ -1286,13 +1328,13 @@ export function GroceryCard() {
   const moveToPantry = () => {
     updateMasterState((d) => {
       d.pantry = d.pantry || [];
-      for (const g of d.grocery.filter((i) => i.checked)) {
+      for (const g of d.grocery.filter((i) => i.checked && !i.inPantry)) {
         const a = (g.amounts || []).length === 1 ? g.amounts[0] : null;
         d.pantry.unshift(makePantryItem({ name: g.name, item: g.name, qty: a ? Math.round(a.qty * 100) / 100 : null, unit: a ? a.unit : '', aisle: g.aisle || guessAisle(g.name) }));
       }
       d.grocery = d.grocery.filter((i) => !i.checked);
     });
-    toast(`Moved ${bought.length} ${bought.length === 1 ? 'item' : 'items'} to your pantry, with use-by dates you can change`);
+    toast(`Moved ${toMove.length} ${toMove.length === 1 ? 'item' : 'items'} to your pantry, with use-by dates you can change`);
   };
   const groups = AISLES.map((a) => ({ ...a, items: items.filter((i) => (i.aisle || guessAisle(i.name)) === a.key).sort((x, y) => Number(x.checked) - Number(y.checked)) })).filter((g) => g.items.length);
 
@@ -1321,16 +1363,29 @@ export function GroceryCard() {
         <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && add()} />
         <IconBtn icon={Plus} label="Add item" tone="text-vital" onClick={add} />
       </div>
+      {left > 0 && (
+        <Button full variant="primary" icon={ScanBarcode} className="mt-2" onClick={() => setScan(true)}>
+          Scan while I shop
+        </Button>
+      )}
       {outOf.length > 0 && (
         <Button full icon={Plus} className="mt-2" onClick={addStaples}>
           Add {outOf.length} staple{outOf.length === 1 ? '' : 's'} you&rsquo;re out of
         </Button>
       )}
-      {bought.length > 0 && (
+      {toMove.length > 0 && (
         <Button full icon={PackagePlus} className="mt-2" onClick={moveToPantry}>
-          Move {bought.length} bought {bought.length === 1 ? 'item' : 'items'} to pantry
+          Move {toMove.length} bought {toMove.length === 1 ? 'item' : 'items'} to pantry
         </Button>
       )}
+      {items.length > 0 && (
+        <button type="button" onClick={() => setPrices(true)} className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-1.5 text-foot font-semibold text-signal">
+          <CircleDollarSign size={16} aria-hidden />
+          {unpriced ? `Add prices${bought.length ? ` for what you got` : ''}` : 'Update prices'}
+        </button>
+      )}
+      <PricesSheet open={prices} items={toPrice} onClose={() => setPrices(false)} />
+      {scan && <ShopScanner onClose={() => setScan(false)} />}
       {groups.map((g) => (
         <section key={g.key} className="mt-4">
           <h4 className="mb-1.5 flex items-baseline justify-between px-1">

@@ -11,6 +11,24 @@ Newest first. Dates are when the change was made.
 **Data (backward compatible)**
 - No saved fields changed. The demo video recipe already shows this feature.
 
+## 2026-12-29: Six food features
+**Added**
+- **What should I eat now?** on Home and Fuel: three meals that fit your calories and protein left today. Prepped meals come first, then what your pantry can make. "Show me 3 others" for more.
+- **Prepped meals on Home**: how many are left and when to eat them by. "Eat one" logs it and counts it down, with Undo.
+- **Plan my prep** (Kitchen): pick meals a day, days and a diet. APEX picks 1 to 3 recipes that fit your targets and keep well, then fills the grocery list and cooking order. Swap any pick for another. "I cooked this" saves the portions.
+- **Scan while I shop** (Shop): a scan finds the item on your list, checks it off and puts it in the pantry. Tap the right line if the match is off.
+- **Swap** on ingredients you don't have (about 150 covered): the new amount, how the macros change and what to watch for. Your pick sticks to that recipe, including in its steps, prep and new groceries.
+- **Cost per serving** in recipes and prep sessions, from prices you type while shopping. Basics without a price aren't counted.
+
+**Fixed**
+- Scanned snacks like Pringles go to the Pantry aisle instead of Spices.
+
+**Changed**
+- Matching recipes to your pantry is much faster.
+
+**Data (backward compatible)**
+- New optional fields: `prices`, `recipeSwaps`, `prepPrefs`, `prepSession.done`, grocery `inPantry`. Nothing renamed or removed. The demo data shows prepped meals, a short grocery list, prices and one swap, and "Remove demo data" takes them out.
+
 ## 2026-12-29: Overnight recheck
 **Fixed**
 - Barcode lookup says when the product database or USDA is busy, instead of "not found".

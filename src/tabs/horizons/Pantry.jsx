@@ -8,7 +8,7 @@ import { SwipeRow, withUndo } from '../../components/gestures.jsx';
 import { addFoodItems, GradeBadge, QtyStepper } from '../../components/food.jsx';
 import { myRecipes, useLibrary } from '../../lib/recipes.js';
 import { LOCATIONS, DEFAULT_BASICS, basicsOf, convertFor, markIngredients, novaText, packNote, estimateUseBy, isStapleItem, pantryMatches, restock, locationFor, lookupBarcode, makePantryItem, recipeCoverage, usablePantry, useByStatus } from '../../lib/pantry.js';
-import { UNITS, fmtAmount, guessAisle } from '../../lib/kitchen.js';
+import { UNITS, fmtAmount, groceryAmount, guessAisle } from '../../lib/kitchen.js';
 import { beep, detectIn, detectInFile, getDetector, normalizeCode, openCamera } from '../../lib/barcode.js';
 import { pantryFromPhotos, pantryIdeas, pantryRecipe } from '../../lib/claude.js';
 import { compressImage } from '../../lib/image.js';
@@ -16,6 +16,10 @@ import { dayTotals, targets } from '../../state/derive.js';
 import { addDays, todayKey, uid } from '../../lib/util.js';
 import { toRecipe } from './Kitchen.jsx';
 import { fmtHave, portionNote } from '../../lib/portions.js';
+import { eatPrepped, mealNutrition } from '../../lib/eat.js';
+import { markBought } from '../../lib/autopilot.js';
+import { findPrice, savePrice } from '../../lib/prices.js';
+import { plainName } from '../../lib/swaps.js';
 import { drinkFromProduct, drinkLine } from '../../lib/alcohol.js';
 
 const Spin = (props) => <LoaderCircle {...props} className="animate-spin" />;
@@ -317,14 +321,7 @@ function PantryItemSheet({ item, onClose }) {
     onClose();
   };
   const eatServing = () => {
-    const n = item.nutrition;
-    updateMasterState((d) => {
-      addFoodItems(d, [{ name: item.item || item.name, portion: '1 serving (leftovers)', kcal: n.kcal, p: n.p, c: n.c, f: n.f, source: 'leftovers' }]);
-      const x = d.pantry.find((y) => y.id === item.id);
-      if (!x) return;
-      if ((x.qty || 1) <= 1) d.pantry = d.pantry.filter((y) => y.id !== item.id);
-      else x.qty = x.qty - 1;
-    });
+    updateMasterState((d) => eatPrepped(d, item.id));
     toast(`Logged a serving of ${item.item || item.name}`);
     onClose();
   };
@@ -486,7 +483,35 @@ function ProductFacts({ p, onLog }) {
 
 // ---------- barcode scanner ----------
 
-// purpose 'pantry' adds items to the pantry; 'log' logs a serving to dayKey (today unless given).
+// Which line of the grocery list a scanned product is. The match comes first,
+// then things from the same aisle.
+function LinePicker({ product, grocery, line, onPick }) {
+  const [all, setAll] = useState(false);
+  const open = grocery.filter((g) => !g.checked);
+  if (!open.length) return null;
+  const rank = (g) => (g.id === line ? 0 : product && (g.aisle || guessAisle(g.name)) === product.aisle ? 1 : 2);
+  const sorted = [...open].sort((a, b) => rank(a) - rank(b));
+  const shown = all ? sorted : sorted.slice(0, 5);
+  const hit = open.find((g) => g.id === line);
+  const need = hit && groceryAmount(hit);
+  return (
+    <div>
+      <p className="mb-2 px-1 text-foot text-label2">{hit ? `On your list${need ? `: you need ${need}` : ''}` : 'Which one on your list is it?'}</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Item on your list">
+        {shown.map((g) => (
+          <Chip key={g.id} tone="vital" active={g.id === line} onClick={() => onPick(g.id === line ? null : g)}>
+            {plainName(g.name)}
+          </Chip>
+        ))}
+        {sorted.length > shown.length && <Chip onClick={() => setAll(true)}>{sorted.length - shown.length} more</Chip>}
+      </div>
+      {!hit && product && <p className="mt-1.5 px-1 text-cap text-label2">Not on the list? Leave these alone and it still goes in your pantry.</p>}
+    </div>
+  );
+}
+
+// purpose 'pantry' adds items to the pantry; 'log' logs a serving to dayKey (today
+// unless given); 'shop' also checks the item off the grocery list.
 export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
   const { state, updateMasterState } = useStore();
   const videoRef = useRef(null);
@@ -502,6 +527,24 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
   const [f, setF] = useState(blankForm);
   const [added, setAdded] = useState(0);
   const [servings, setServings] = useState(1);
+  const shop = purpose === 'shop';
+  const [line, setLine] = useState(null); // shop: id of the grocery line this is, or null
+  const [packs, setPacks] = useState(1);
+  const [price, setPrice] = useState(null);
+  const [more, setMore] = useState(false);
+
+  // Shopping: pick which line on the list this product is.
+  const chooseLine = (g, product) => {
+    setLine(g?.id || null);
+    const known = findPrice(state, g ? g.name : product?.item || '');
+    setPrice(known?.price ?? null);
+    if (g && !product) {
+      const a = (g.amounts || []).length === 1 ? g.amounts[0] : null;
+      const aisle = g.aisle || guessAisle(g.name);
+      const loc = locationFor(aisle, g.name);
+      setF({ ...blankForm, name: plainName(g.name), item: g.name, aisle, location: loc, expires: estimateUseBy(aisle, loc, g.name), ...(a ? { qty: Math.round(a.qty * 100) / 100, unit: a.unit || '' } : {}) });
+    }
+  };
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -573,8 +616,19 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
           ? { name: product.name, item: product.item, qty: product.qty, unit: product.unit, size: product.size, pack: product.pack, aisle: product.aisle, location: locationFor(product.aisle, product.item), expires: estimateUseBy(product.aisle, locationFor(product.aisle, product.item), product.item) }
           : { ...blankForm },
       );
+      if (shop) {
+        setPacks(1);
+        setMore(false);
+        const open = state.grocery.filter((g) => !g.checked);
+        chooseLine(product ? open.find((g) => pantryMatches({ item: product.item }, g.name) || pantryMatches({ item: product.name }, g.name)) : null, product);
+      }
     } catch (e) {
       setResult({ code, product: null, error: e.message });
+      if (shop) {
+        setPacks(1);
+        setMore(false);
+        chooseLine(null, null);
+      }
       setF({ ...blankForm });
     }
     setStatus('result');
@@ -605,6 +659,32 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
     setAdded((n) => n + 1);
     toast(`Added ${f.name.trim()}`);
     scanNext();
+  };
+
+  // Into the pantry, off the list, and the price kept for cost per serving.
+  const gotIt = () => {
+    if (!f.name.trim()) return;
+    const pr = result?.product;
+    const g = state.grocery.find((x) => x.id === line);
+    const item = g ? plainName(g.name) : f.item || f.name;
+    const aisle = g?.aisle || f.aisle || guessAisle(item);
+    updateMasterState((d) => {
+      const x = makePantryItem({ ...f, item, aisle, qty: f.qty == null ? null : f.qty * packs, barcode: result?.code || '', brand: pr?.brand || '', image: pr?.image || '', nutrition: pr?.nutrition || null, grade: pr?.grade || null, ingredients: pr?.ingredients || '' });
+      d.pantry = d.pantry || [];
+      d.pantry.unshift(x);
+      const y = d.grocery.find((z) => z.id === line);
+      if (y) {
+        y.checked = true;
+        y.inPantry = x.id;
+        markBought(d, y);
+      }
+      if (price > 0) savePrice(d, g ? g.name : item, { price, qty: f.qty || 1, unit: f.unit, pack: f.unit === 'package' ? f.pack : null });
+    });
+    setAdded((n) => n + 1);
+    const left = state.grocery.filter((x) => !x.checked && x.id !== line).length;
+    toast(!g ? `${f.name.trim()} is in your pantry` : left ? `Got ${plainName(g.name).toLowerCase()}. ${left} to go` : 'That’s everything on your list. Nice work');
+    if (g && !left) onClose();
+    else scanNext();
   };
 
   const logDrink = () => {
@@ -650,7 +730,7 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
       <div className="relative mx-auto flex h-full max-w-[430px] flex-col px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
         <header className="flex items-center gap-2">
           <IconBtn icon={X} label="Close scanner" onClick={onClose} className="bg-black/50" />
-          <p className="flex-1 text-center text-sub font-semibold">{purpose === 'log' ? 'Scan to log food' : 'Scan to pantry'}</p>
+          <p className="flex-1 text-center text-sub font-semibold">{purpose === 'log' ? 'Scan to log food' : shop ? `Shopping, ${state.grocery.filter((g) => !g.checked).length} to go` : 'Scan to pantry'}</p>
           <span className="min-w-[44px] text-right font-round text-foot font-semibold tabular-nums text-vital">{added ? `${added} added` : ''}</span>
         </header>
 
@@ -723,6 +803,28 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
               ) : (
                 <p className="rounded-2xl bg-ember/10 p-3 text-foot">{p ? 'This product has no nutrition info listed.' : 'This barcode isn’t in the product database yet.'} Use AI scan on the nutrition label, or Log food to type it in.</p>
               )
+            ) : shop ? (
+              <div className="space-y-4">
+                <LinePicker product={p} grocery={state.grocery} line={line} onPick={(g) => chooseLine(g, p)} />
+                {!p && line == null && (
+                  <Field label="Or type what it is">
+                    <TextInput value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Rice crackers" />
+                  </Field>
+                )}
+                <QtyStepper value={packs} onChange={setPacks} label={f.unit === 'package' ? 'How many packages' : 'How many'} by={1} />
+                <Field label="Price of one (optional)">
+                  <NumInput value={price} onChange={setPrice} placeholder="e.g. 5.49" suffix="$" />
+                </Field>
+                <button type="button" aria-expanded={more} onClick={() => setMore((x) => !x)} className="min-h-[44px] text-foot font-semibold text-signal">
+                  {more ? 'Hide details' : 'Use-by date, size and grade'}
+                </button>
+                {more && (
+                  <>
+                    {p && <ProductFacts p={p} />}
+                    <ItemFields f={f} setF={setF} />
+                  </>
+                )}
+              </div>
             ) : (
               <>
                 {p && <ProductFacts p={p} />}
@@ -735,6 +837,10 @@ export function ScannerOverlay({ onClose, purpose = 'pantry', dayKey }) {
             {purpose === 'log' ? (
               <Button variant="vital" icon={Utensils} disabled={!p?.nutrition && !(p?.drink && state.settings.enabledModules.alcoholTracker !== false)} onClick={logScanned}>
                 {p?.drink && state.settings.enabledModules.alcoholTracker !== false ? 'Add to Alcohol' : 'Add to today'}
+              </Button>
+            ) : shop ? (
+              <Button variant="primary" icon={Check} disabled={!f.name.trim()} onClick={gotIt}>
+                {line ? 'Got it, scan next' : 'Add to pantry'}
               </Button>
             ) : (
               <Button variant="primary" icon={Plus} disabled={!f.name.trim()} onClick={addItem}>
@@ -782,16 +888,9 @@ function CookFromPantrySheet({ open, onClose }) {
       .slice(0, 6);
   }, [open, lib, state.recipes, state.pantry, state.hiddenMeals, state.savedLibrary, state.basics]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const leftovers = pantry.filter((x) => x.leftover && x.nutrition).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9'));
+  const leftovers = pantry.filter((x) => x.leftover && mealNutrition(state, x)).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9'));
   const eatLeftover = (x) => {
-    const n = x.nutrition;
-    updateMasterState((d) => {
-      addFoodItems(d, [{ name: x.item || x.name, portion: '1 serving (leftovers)', kcal: n.kcal, p: n.p, c: n.c, f: n.f, source: 'leftovers' }]);
-      const y = d.pantry.find((z) => z.id === x.id);
-      if (!y) return;
-      if ((y.qty || 1) <= 1) d.pantry = d.pantry.filter((z) => z.id !== x.id);
-      else y.qty -= 1;
-    });
+    updateMasterState((d) => eatPrepped(d, x.id));
     toast(`Logged a serving of ${x.item || x.name}`);
   };
   const soonNames = pantry.filter((p) => (useByStatus(p.expires)?.days ?? 99) <= 3).map((p) => p.item || p.name);

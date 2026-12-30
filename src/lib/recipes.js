@@ -5,6 +5,8 @@
 // only stores its id in state.savedLibrary.
 import { useEffect, useState } from 'react';
 import { MEALS, visibleMeals } from '../data/meals.js';
+import { setIngTable } from './ingTable.js';
+import { applySwaps } from './swaps.js';
 
 let LIB = null;
 let BY_ID = null;
@@ -17,6 +19,7 @@ export function loadLibrary() {
     loading = import('../data/library/index.js')
       .then((m) => {
         LIB = m.LIBRARY;
+        setIngTable(m.ING);
         BY_ID = new Map(LIB.map((r) => [r.id, r]));
         for (const f of listeners) f(LIB);
         return LIB;
@@ -51,9 +54,11 @@ export function useLibrary() {
 }
 
 // Any recipe by id. Library recipes resolve once the library has loaded.
+// Ingredient swaps you saved for a recipe are already applied.
 export function findRecipe(s, id) {
   if (!id) return null;
-  return (s.recipes || []).find((r) => r.id === id) || MEALS.find((r) => r.id === id) || libRecipe(id);
+  const r = (s.recipes || []).find((x) => x.id === id) || MEALS.find((x) => x.id === id) || libRecipe(id);
+  return applySwaps(r, s.recipeSwaps?.[id]);
 }
 
 export const savedLibrary = (s) => (s.savedLibrary || []).map(libRecipe).filter(Boolean);
